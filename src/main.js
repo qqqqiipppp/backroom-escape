@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { generateLevel, isWall } from './maze.js';
 import { move, CELL } from './physics.js';
+import { setupTouch } from './touch.js';
 
 const WALL_H = 3, EYE = 1.6, WALK = 3, RUN = 5.5;
+const TOUCH = matchMedia('(pointer: coarse)').matches; // 태블릿·휴대폰
+const LOOK_SPEED = 0.005; // 터치 드래그 1px당 회전(rad)
+if (TOUCH) document.body.classList.add('touch');
 
 // ?seed=123 으로 같은 맵 재현
 const seed = Number(new URLSearchParams(location.search).get('seed')) || (Math.random() * 1e9 | 0);
@@ -12,7 +16,7 @@ document.getElementById('hud').textContent = `seed ${seed}`;
 
 // ---------- 렌더러 · 씬 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2)); // 태블릿은 해상도를 낮춰 프레임 확보
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2a2510);
 scene.fog = new THREE.Fog(0x2a2510, 3, 26);
@@ -99,16 +103,26 @@ scene.add(headLight);
 // ---------- 조작 ----------
 const controls = new PointerLockControls(camera, document.body);
 const startEl = document.getElementById('start');
-startEl.addEventListener('click', () => controls.lock());
+let playing = false; // 터치 기기에서 시작했는지
+if (TOUCH) startEl.querySelector('p').innerHTML = '화면을 눌러 시작<br>왼쪽: 누르고 밀어서 이동 (끝까지 밀면 달리기) · 오른쪽: 밀어서 둘러보기';
+startEl.addEventListener('click', () => {
+  if (!TOUCH) return controls.lock();
+  playing = true; startEl.style.display = 'none';
+  document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+});
 controls.addEventListener('lock', () => (startEl.style.display = 'none'));
 controls.addEventListener('unlock', () => (startEl.style.display = 'flex'));
 
 const keys = new Set();
+const toggleMap = () => (mapEl.style.display = mapEl.style.display === 'block' ? 'none' : 'block');
 addEventListener('keydown', e => {
   keys.add(e.code);
-  if (e.code === 'KeyM') mapEl.style.display = mapEl.style.display === 'block' ? 'none' : 'block';
+  if (e.code === 'KeyM') toggleMap();
 });
 addEventListener('keyup', e => keys.delete(e.code));
+document.getElementById('mapBtn').addEventListener('click', toggleMap);
+const pad = setupTouch(renderer.domElement, document.getElementById('stick'), document.getElementById('knob'));
+const look = new THREE.Euler(0, 0, 0, 'YXZ');
 
 // ---------- 지도 (확인용) ----------
 const ROOM_COLOR = { start: '#4caf50', clue: '#3f8fd8', key: '#e0b030', final: '#e04040' };
@@ -134,13 +148,22 @@ let last = performance.now(), bob = 0, flicker = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
 
-  if (controls.isLocked) {
-    const ix = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft'));
-    const iz = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown'));
+  if (playing && (pad.lookX || pad.lookY)) { // 터치 시점 회전
+    look.setFromQuaternion(camera.quaternion);
+    look.y -= pad.lookX * LOOK_SPEED;
+    look.x = Math.max(-1.4, Math.min(1.4, look.x - pad.lookY * LOOK_SPEED));
+    camera.quaternion.setFromEuler(look);
+    pad.lookX = pad.lookY = 0;
+  }
+  if (controls.isLocked || playing) {
+    let ix = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft'));
+    let iz = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown'));
+    let mag = Math.hypot(ix, iz), run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    if (pad.x || pad.y) { ix = pad.x; iz = -pad.y; mag = 1; run = pad.run; } // 조이스틱: 민 만큼 속도
     if (ix || iz) {
       camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
       side.crossVectors(fwd, camera.up);
-      const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? RUN : WALK) * dt / Math.hypot(ix, iz);
+      const speed = (run ? RUN : WALK) * dt / mag;
       const dx = (fwd.x * iz + side.x * ix) * speed, dz = (fwd.z * iz + side.z * ix) * speed;
       [camera.position.x, camera.position.z] = move(lv, camera.position.x, camera.position.z, dx, dz);
       bob += speed * 2.2;

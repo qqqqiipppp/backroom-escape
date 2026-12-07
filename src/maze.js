@@ -15,7 +15,7 @@ export function makeRng(seed) {
   };
 }
 
-export function generateLevel(seed, { size = 45, roomSize = 5, rooms = DEFAULT_ROOMS, loops = 0.2 } = {}) {
+export function generateLevel(seed, { size = 33, roomSize = 5, rooms = DEFAULT_ROOMS, loops = 0.6 } = {}) {
   const rnd = makeRng(seed);
   const ri = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
   const grid = new Uint8Array(size * size).fill(WALL);
