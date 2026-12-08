@@ -1,8 +1,13 @@
-// 문제 창 · 비밀번호 창 · 알림 (태블릿 기준: 버튼 64px 이상, 문제 글 24px 이상)
-const panel = document.getElementById('panel');
-let onKey = null; // PC 키보드 입력을 받을 함수
+// 창 UI (docs/design/04-ui.md): 1280×800 기준 800×624 창
+// 공통 틀: 제목 + 닫기 / 구분선 / 문제 글 / 조작 영역 / 피드백 줄 / 아래 줄(정답판 · 주 버튼)
+import { ARROWS, LETTERS, dots } from './game.js';
 
-export const isOpen = () => panel.style.display === 'flex';
+const panel = document.getElementById('panel'), boardEl = document.getElementById('board');
+let onKey = null;          // PC 키보드 입력
+export let onBoard = null; // 정답판 내용을 만들어 주는 함수 (main에서 설정)
+export const setBoard = fn => (onBoard = fn);
+
+export const isOpen = () => panel.style.display === 'flex' || boardEl.style.display === 'flex';
 
 export function close() {
   panel.style.display = 'none';
@@ -17,25 +22,44 @@ function el(tag, cls, text) {
   return e;
 }
 
-function open(title) {
+// 공통 창. 반환: { body, fb, primary(label, fn), done(label, fn) }
+function frame(title, onClose, { board = true } = {}) {
   panel.innerHTML = '';
   panel.style.display = 'flex';
-  const box = el('div', 'box');
-  box.append(el('div', 'title', title));
+  onKey = null;
+  const box = el('div', 'box'), head = el('div', 'head'), body = el('div', 'body'), fb = el('div', 'fb'), foot = el('div', 'foot');
+  const x = el('button', 'x', '닫기');
+  x.onclick = () => { close(); onClose?.(); };
+  head.append(el('div', 'title', title), x);
+  if (board) {
+    const b = el('button', 'side', '정답판');
+    b.onclick = openBoard;
+    foot.append(b);
+  } else foot.append(el('span'));
+  box.append(head, el('div', 'rule'), body, fb, foot);
   panel.append(box);
-  return box;
+  let main = null;
+  const primary = (label, fn) => {
+    main?.remove();
+    main = el('button', 'main', label);
+    main.onclick = fn;
+    foot.append(main);
+    return main;
+  };
+  return { box, body, fb, primary, x };
 }
 
-function bottomButton(box, label, onClick) {
-  const b = el('button', 'wide', label);
-  b.onclick = () => { close(); onClick?.(); };
-  box.append(b);
-  return b;
-}
+const feedback = (fb, ok, text) => {
+  fb.className = `fb ${ok ? 'yes' : 'no'}`;
+  fb.textContent = `${ok ? '✓' : '×'} ${text}`;
+  if (!ok) { fb.classList.remove('shake'); void fb.offsetWidth; fb.classList.add('shake'); }
+};
 
-// 숫자 키패드: 칸(labels)마다 값 입력. onSubmit(값 배열)
-function keypad(box, labels, maxLen, onSubmit, autoNext = false) {
-  const vals = labels.map(() => ''), fields = el('div', 'fields');
+// ---------- 입력 부품 ----------
+// 숫자 키패드 (칸 여러 개 가능). 반환: { vals, reset }
+function keypad(area, labels, maxLen, autoNext = false) {
+  const vals = labels.map(() => ''), row = el('div', 'kp');
+  const fields = el('div', 'fields');
   let cur = 0;
   const fs = labels.map((lb, i) => {
     const f = el('div', 'field');
@@ -44,10 +68,10 @@ function keypad(box, labels, maxLen, onSubmit, autoNext = false) {
     fields.append(f);
     return f;
   });
-  const render = () => fs.forEach((f, i) => { f.textContent = vals[i]; f.classList.toggle('on', i === cur); });
+  const render = () => fs.forEach((f, i) => { f.textContent = vals[i]; f.classList.toggle('on', i === cur && labels.length > 1); });
   const press = k => {
-    if (k === '⌫') { if (!vals[cur] && autoNext && cur > 0) cur--; vals[cur] = vals[cur].slice(0, -1); }
-    else if (k === '확인') return onSubmit(vals, () => { vals.fill(''); cur = 0; render(); });
+    if (k === '←') { if (!vals[cur] && autoNext && cur > 0) cur--; vals[cur] = vals[cur].slice(0, -1); }
+    else if (k === '지움') { vals.fill(''); cur = 0; }
     else if (vals[cur].length < maxLen) {
       vals[cur] += k;
       if (autoNext && vals[cur].length === maxLen && cur < vals.length - 1) cur++;
@@ -55,192 +79,232 @@ function keypad(box, labels, maxLen, onSubmit, autoNext = false) {
     render();
   };
   const pad = el('div', 'pad');
-  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫']) {
+  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', maxLen > 1 ? '.' : '지움', '0', '←']) {
     const b = el('button', 'key', k);
     b.onclick = () => press(k);
     pad.append(b);
   }
-  const ok = el('button', 'key ok', '확인');
-  ok.onclick = () => press('확인');
-  pad.append(ok);
-  box.append(fields, pad);
+  const left = el('div', 'kpleft');
+  left.append(fields);
+  if (maxLen > 1) { const c = el('button', 'clear', '지움'); c.onclick = () => press('지움'); left.append(c); }
+  row.append(left, pad);
+  area.append(row);
   onKey = e => {
     if (/^[0-9.]$/.test(e.key)) press(e.key);
-    else if (e.key === 'Backspace') press('⌫');
-    else if (e.key === 'Enter') press('확인');
+    else if (e.key === 'Backspace') press('←');
   };
   render();
+  return { vals, reset: () => press('지움') };
 }
 
-// 문제 창. check(input) → 정답이면 보상 설명 문자열, 오답이면 null
-// mode: dial(숫자 자물쇠 금고) | arrows(방향 자물쇠) | order(순서 버튼 판) | word(단어 자물쇠, wheels 필요)
-//       | pictures(그림 걸기) | board(키패드·보기 버튼)
-export function askQuestion(title, q, check, onClose, mode = 'board', wheels = null) {
-  const box = open(title);
-  box.append(el('div', 'q', q.q));
-  if (q.img) { const im = el('img', 'qimg'); im.src = q.img; box.append(im); }
-  const fb = el('div', 'fb');
-  const area = el('div', 'area');
-  box.append(area, fb);
-  const submit = (input, reset) => {
-    const reward = check(input);
-    if (reward == null) {
-      fb.className = 'fb no';
-      fb.textContent = '다시 확인해 보세요.' + (q.hint ? `  힌트: ${q.hint}` : '');
-      fb.classList.remove('shake'); void fb.offsetWidth; fb.classList.add('shake');
-      reset?.();
-      return;
-    }
-    area.remove();
-    fb.className = 'fb yes';
-    fb.textContent = `✔ ${mode === 'board' ? '정답!' : '열림!'} ${reward}`;
-    if (q.explain) box.insertBefore(el('div', 'explain', q.explain), fb.nextSibling);
-    closeBtn.textContent = '계속하기';
-  };
-  if (mode === 'dial') dials(area, String(q.answer).length, submit);
-  else if (mode === 'word') wordWheels(area, wheels, submit);
-  else if (mode === 'pictures') pictureHang(area, q.items, submit);
-  else if (mode === 'arrows') arrows(area, q.options, submit);
-  else if (mode === 'order') orderButtons(area, q.items, submit);
-  else if (q.type === 'choice') {
-    const g = el('div', 'choices');
-    q.options.forEach((o, i) => {
-      const b = el('button', 'choice', `${i + 1}. ${o}`);
-      b.onclick = () => submit(i);
-      g.append(b);
-    });
-    area.append(g);
-    onKey = e => { const n = Number(e.key); if (n >= 1 && n <= q.options.length) submit(n - 1); };
-  } else {
-    const labels = q.type === 'multi' ? q.labels : [q.unit || ''];
-    keypad(area, labels, 10, (vals, reset) => submit(q.type === 'multi' ? vals : vals[0], reset));
-  }
-  const closeBtn = bottomButton(box, '닫기', onClose);
-}
-
-// 숫자 자물쇠 금고: 다이얼마다 ▲▼를 누르거나 숫자를 위아래로 밀어서 돌림
-function dials(area, n, submit) {
-  const vals = Array(Math.max(2, n)).fill(0), row = el('div', 'dials');
-  vals.forEach((_, i) => {
-    const up = el('button', 'dbtn', '▲'), num = el('div', 'dnum', '0'), dn = el('button', 'dbtn', '▼');
-    const turn = d => { vals[i] = (vals[i] + d + 10) % 10; num.textContent = vals[i]; };
-    up.onclick = () => turn(1);
-    dn.onclick = () => turn(-1);
-    let sy = null;
-    num.onpointerdown = e => { sy = e.clientY; num.setPointerCapture(e.pointerId); };
-    num.onpointermove = e => { if (sy != null && Math.abs(e.clientY - sy) > 28) { turn(e.clientY < sy ? 1 : -1); sy = e.clientY; } };
-    num.onpointerup = num.onpointercancel = () => (sy = null);
-    const col = el('div', 'dial');
-    col.append(up, num, dn);
-    row.append(col);
-  });
-  const go = el('button', 'wide go', '열기');
-  go.onclick = () => submit(vals.join(''));
-  area.append(row, go);
-  onKey = e => { if (e.key === 'Enter') go.onclick(); };
-}
-
-// 단어 자물쇠: 바퀴마다 보기 음절 6개를 ▲▼로 돌려 맞추고 열기
-function wordWheels(area, wheels, submit) {
-  const idx = wheels.map(() => 0), row = el('div', 'dials word');
-  wheels.forEach((w, i) => {
-    const up = el('button', 'dbtn', '▲'), face = el('div', 'dnum', w[0]), dn = el('button', 'dbtn', '▼');
-    const turn = d => { idx[i] = (idx[i] + d + w.length) % w.length; face.textContent = w[idx[i]]; };
-    up.onclick = () => turn(-1);
-    dn.onclick = () => turn(1);
-    const col = el('div', 'dial');
-    col.append(up, face, dn);
-    row.append(col);
-  });
-  const go = el('button', 'wide go', '열기');
-  go.onclick = () => submit(wheels.map((w, i) => w[idx[i]]).join(''));
-  area.append(row, go);
-  onKey = e => { if (e.key === 'Enter') go.onclick(); };
-}
-
-// 그림 걸기: 카드를 누르면 빈 액자에 차례로 걸리고, 걸린 카드를 누르면 다시 내려옴. 다 걸고 확인
-function pictureHang(area, items, submit) {
-  const slots = items.map(() => null), frames = el('div', 'frames'), shelf = el('div', 'shelf');
-  const go = el('button', 'wide go', '확인');
-  const render = () => {
-    frames.innerHTML = '';
-    slots.forEach((it, k) => {
-      const f = el('button', 'pframe' + (it == null ? ' empty' : ''), it == null ? `${k + 1}` : items[it]);
-      f.onclick = () => { slots[k] = null; render(); };
-      frames.append(f);
-    });
-    shelf.innerHTML = '';
-    items.forEach((t, i) => {
-      if (slots.includes(i)) return;
-      const c = el('button', 'pcard', t);
-      c.onclick = () => { slots[slots.indexOf(null)] = i; render(); };
-      shelf.append(c);
-    });
-    go.disabled = slots.includes(null);
-  };
-  go.onclick = () => submit([...slots]); // 틀려도 걸어 둔 배치는 그대로 (02-objects.md)
-  area.append(frames, shelf, go);
-  render();
-}
-
-// 방향 자물쇠: 보기마다 화살표 키 하나. 정답 보기의 화살표를 누름
-function arrows(area, options, submit) {
-  const ARROWS = [['▲', 'up'], ['▶', 'right'], ['▼', 'down'], ['◀', 'left']];
-  const cross = el('div', 'cross');
-  options.forEach((o, i) => {
-    const [a, pos] = ARROWS[i];
-    const b = el('button', `arrow ${pos}`);
-    b.append(el('span', 'ar', a), el('span', null, o));
-    b.onclick = () => submit(i);
-    cross.append(b);
-  });
-  cross.append(el('div', 'knob'));
-  area.append(cross);
-  const KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
-  onKey = e => { if (KEYS[e.key] < options.length) submit(KEYS[e.key]); };
-}
-
-// 순서 버튼 판: 누른 순서대로 번호가 붙고, 다 누르면 채점. 틀리면 처음부터
-function orderButtons(area, items, submit) {
+// 눌러서 순서 매기기 (1단계 순서 문제, 2단계 순서 버튼 판). labels: 버튼 글자
+function orderPad(area, labels, cls = 'obtn') {
   const picked = [], grid = el('div', 'order');
-  const btns = items.map((t, i) => {
-    const b = el('button', 'obtn');
-    b.append(el('span', 'badge'), el('span', null, t));
+  const btns = labels.map((t, i) => {
+    const b = el('button', cls);
+    b.append(el('span', 'badge'), el('span', 'lbl', t));
     b.onclick = () => {
       if (picked.includes(i)) return;
       picked.push(i);
       b.classList.add('on');
       b.firstChild.textContent = picked.length;
-      if (picked.length === items.length) submit([...picked], reset);
     };
     grid.append(b);
     return b;
   });
+  area.append(grid);
   const reset = () => { picked.length = 0; btns.forEach(b => { b.classList.remove('on'); b.firstChild.textContent = ''; }); };
-  const again = el('button', 'wide', '처음부터 다시 누르기');
-  again.onclick = reset;
-  area.append(grid, again);
+  return { picked, reset, full: () => picked.length === labels.length };
 }
 
-// 비밀번호 창: 한 칸에 숫자 하나. check(code) → 결과 문자열이 null이면 성공(창 닫힘)
-export function askCode(title, len, hintText, check, onClose) {
-  const box = open(title);
-  box.append(el('div', 'q', hintText));
-  const fb = el('div', 'fb');
-  keypad(box, Array(len).fill(''), 1, (vals, reset) => {
-    const msg = check(vals.join(''));
-    if (msg == null) return;
-    fb.className = 'fb no'; fb.textContent = msg; reset();
-  }, true);
-  box.append(fb);
-  bottomButton(box, '닫기', onClose);
+// ---------- 1단계: 문제 창 ----------
+// view: { choices?(단어 보기), dotted?(순서 항목에 점 무늬), lettered?(보기에 가나다라) }
+// check(input) → { ok, next, reward } ; next() → 2단계 창 열기
+export function askQuiz(title, q, view, check, onClose, next) {
+  const w = frame(title, onClose);
+  w.body.append(el('div', 'q', q.q));
+  const area = el('div', 'area');
+  if (q.img) { const im = el('img', 'qimg'); im.src = q.img; area.append(im); }
+  w.body.append(area);
+  const done = r => {
+    area.querySelectorAll('button').forEach(b => (b.disabled = true));
+    feedback(w.fb, true, r.next ? '정답이에요. 정답판에 기록했어요.' : `정답이에요! ${r.reward}`);
+    if (q.explain) w.fb.append(el('div', 'explain', q.explain));
+    w.primary(r.next ? '계속' : '확인', () => { close(); r.next ? next() : onClose?.(); });
+    onKey = e => { if (e.key === 'Enter') w.box.querySelector('.main').click(); };
+  };
+  const submit = (input, reset) => {
+    const r = check(input);
+    if (r.ok) return done(r);
+    feedback(w.fb, false, '다시 확인해 보세요.' + (q.hint ? `  힌트: ${q.hint}` : ''));
+    reset?.();
+  };
+  const opts = view.choices || (q.type === 'choice' && q.options);
+  if (opts) {
+    const g = el('div', 'choices');
+    opts.forEach((o, i) => {
+      const b = el('button', 'choice', `${view.lettered ? LETTERS[i] : i + 1}. ${o}`);
+      b.onclick = () => submit(view.choices ? o : i);
+      g.append(b);
+    });
+    area.append(g);
+    onKey = e => { const n = Number(e.key); if (n >= 1 && n <= opts.length) submit(view.choices ? opts[n - 1] : n - 1); };
+  } else if (q.type === 'order') {
+    const p = orderPad(area, q.items.map((t, i) => view.dotted ? `${dots(i)}  ${t}` : t));
+    w.primary('제출', () => p.full() ? submit([...p.picked], p.reset) : feedback(w.fb, false, '모두 순서대로 눌러 주세요.'));
+    const again = el('button', 'ghost', '처음부터 다시 누르기');
+    again.onclick = p.reset;
+    area.append(again);
+  } else {
+    const k = keypad(area, q.type === 'multi' ? q.labels : [q.unit || ''], 10);
+    w.primary('제출', () => submit(q.type === 'multi' ? [...k.vals] : k.vals[0], k.reset));
+    const prev = onKey;
+    onKey = e => (e.key === 'Enter' ? w.box.querySelector('.main').click() : prev(e));
+  }
 }
 
-export function message(title, text, button = '확인', onClose, second) {
-  const box = open(title);
-  box.append(el('div', 'q', text));
-  bottomButton(box, button, onClose);
-  if (second) bottomButton(box, second[0], second[1]); // [글자, 누르면 할 일]
+// ---------- 2단계: 조작 창 ----------
+// mode: dial | arrows | order | word | pictures. data: { q, wheels }
+export function askAction(title, prompt, mode, data, check, onClose) {
+  const w = frame(title, onClose);
+  w.body.append(el('div', 'q', prompt));
+  const area = el('div', 'area');
+  w.body.append(area);
+  const q = data.q;
+  const submit = (input, reset) => {
+    const r = check(input);
+    if (!r.ok) { feedback(w.fb, false, '다시 확인해 보세요.'); reset?.(); return; }
+    area.querySelectorAll('button').forEach(b => (b.disabled = true));
+    feedback(w.fb, true, `열렸어요! ${r.reward}`);
+    w.primary('확인', () => { close(); onClose?.(); });
+  };
+  if (mode === 'dial' || mode === 'word') { // 다이얼 · 글자 바퀴
+    const faces = mode === 'dial' ? Array.from({ length: Math.max(2, String(q.answer).length) }, () => [...'0123456789']) : data.wheels;
+    const idx = faces.map(() => 0), row = el('div', `dials m-${mode}`);
+    faces.forEach((f, i) => {
+      const up = el('button', 'dbtn', '▲'), num = el('div', 'dnum', f[0]), dn = el('button', 'dbtn', '▼');
+      const turn = d => { idx[i] = (idx[i] + d + f.length) % f.length; num.textContent = f[idx[i]]; };
+      up.onclick = () => turn(mode === 'dial' ? 1 : -1);
+      dn.onclick = () => turn(mode === 'dial' ? -1 : 1);
+      let sy = null; // 위아래로 밀어서 돌리기
+      num.onpointerdown = e => { sy = e.clientY; num.setPointerCapture(e.pointerId); };
+      num.onpointermove = e => { if (sy != null && Math.abs(e.clientY - sy) > 28) { turn(e.clientY < sy ? 1 : -1); sy = e.clientY; } };
+      num.onpointerup = num.onpointercancel = () => (sy = null);
+      const col = el('div', 'dial');
+      col.append(up, num, dn);
+      row.append(col);
+    });
+    area.append(row);
+    w.primary('열기', () => submit(faces.map((f, i) => f[idx[i]]).join('')));
+    onKey = e => { if (e.key === 'Enter') w.box.querySelector('.main').click(); };
+  } else if (mode === 'arrows') { // 보기 글자가 적힌 화살표 하나 누르기
+    const cross = el('div', 'cross');
+    q.options.forEach((_, i) => {
+      const b = el('button', `arrow a${i}`);
+      b.append(el('span', 'ar', ARROWS[i]), el('span', null, LETTERS[i]));
+      b.onclick = () => submit(i);
+      cross.append(b);
+    });
+    cross.append(el('div', 'knob'));
+    area.append(cross);
+    const KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
+    onKey = e => { if (KEYS[e.key] < q.options.length) submit(KEYS[e.key]); };
+  } else if (mode === 'order') { // 점 무늬 버튼을 순서대로
+    const p = orderPad(area, q.items.map((_, i) => dots(i)), 'obtn dotbtn');
+    w.primary('확인', () => (p.full() ? submit([...p.picked], p.reset) : feedback(w.fb, false, '버튼을 모두 순서대로 눌러 주세요.')));
+  } else if (mode === 'pictures') { // 카드를 빈 액자에 걸기 (틀려도 배치 유지)
+    const slots = q.items.map(() => null), frames = el('div', 'frames'), shelf = el('div', 'shelf');
+    const render = () => {
+      frames.innerHTML = '';
+      slots.forEach((it, k) => {
+        const f = el('button', 'pframe' + (it == null ? ' empty' : ''), it == null ? `${k + 1}` : q.items[it]);
+        f.onclick = () => { slots[k] = null; render(); };
+        frames.append(f);
+      });
+      shelf.innerHTML = '';
+      q.items.forEach((t, i) => {
+        if (slots.includes(i)) return;
+        const c = el('button', 'pcard', t);
+        c.onclick = () => { slots[slots.indexOf(null)] = i; render(); };
+        shelf.append(c);
+      });
+      w.box.querySelector('.main').disabled = slots.includes(null);
+    };
+    area.append(frames, shelf);
+    w.primary('확인', () => submit([...slots]));
+    render();
+  }
 }
 
-addEventListener('keydown', e => { if (isOpen() && onKey) { onKey(e); e.stopPropagation(); } }, true);
+// 비밀번호 4칸. check(code) → 오류 문장 또는 null(성공)
+export function askCode(title, len, text, check, onClose) {
+  const w = frame(title, onClose);
+  w.body.append(el('div', 'q', text));
+  const area = el('div', 'area');
+  w.body.append(area);
+  const k = keypad(area, Array(len).fill(''), 1, true);
+  w.primary('탈출하기', () => {
+    const msg = check(k.vals.join(''));
+    if (msg) { feedback(w.fb, false, msg); k.reset(); }
+  });
+  const prev = onKey;
+  onKey = e => (e.key === 'Enter' ? w.box.querySelector('.main').click() : prev(e));
+}
+
+// 짧은 안내 창. second: [글자, 할 일]
+export function message(title, text, button = '확인', onClick, second) {
+  const w = frame(title, second ? second[1] : onClick, { board: false });
+  w.body.append(el('div', 'q', text));
+  w.primary(button, () => { close(); onClick?.(); });
+  if (second) w.x.textContent = second[0];
+}
+
+// 결과 화면 (탈출 성공 · ENERGY 소진). stats: [[이름, 값], ...]
+export function result(kind, title, text, stats, button, onClick) {
+  panel.innerHTML = '';
+  panel.style.display = 'flex';
+  onKey = null;
+  const box = el('div', `box result ${kind}`);
+  box.append(el('div', 'mark', kind === 'win' ? '✓' : '!'), el('div', 'rtitle', title));
+  if (text) box.append(el('div', 'rtext', text));
+  if (stats) {
+    const s = el('div', 'stats');
+    for (const [k, v] of stats) { const c = el('div', 'stat'); c.append(el('small', null, k), el('b', null, v)); s.append(c); }
+    box.append(s);
+  }
+  const b = el('button', 'main', button);
+  b.onclick = () => { close(); onClick(); };
+  box.append(b);
+  panel.append(box);
+}
+
+// 정답판: 지금 창 위에 겹쳐 열고, 돌아가면 아래 창의 입력이 그대로 남음
+export function openBoard() {
+  const rows = onBoard ? onBoard() : [];
+  boardEl.innerHTML = '';
+  boardEl.style.display = 'flex';
+  const box = el('div', 'box'), head = el('div', 'head'), body = el('div', 'body'), foot = el('div', 'foot');
+  const x = el('button', 'x', '닫기');
+  const back = () => (boardEl.style.display = 'none');
+  x.onclick = back;
+  head.append(el('div', 'title', '정답판'), x);
+  body.append(el('div', 'desc', '문제에서 확인한 정답과 모은 단서를 다시 볼 수 있어요.'));
+  const table = el('div', 'rows');
+  table.append(Object.assign(el('div', 'row hdr'), { innerHTML: '<span>방</span><span>확인한 정답</span><span>모은 단서</span>' }));
+  for (const r of rows) {
+    const d = el('div', 'row');
+    d.append(el('span', null, r.room), el('span', 'ans', r.answer), el('span', 'dig', r.digit));
+    table.append(d);
+  }
+  body.append(table);
+  const b = el('button', 'main', '돌아가기');
+  b.onclick = back;
+  foot.append(el('span'), b);
+  box.append(head, el('div', 'rule'), body, foot);
+  boardEl.append(box);
+}
+
+addEventListener('keydown', e => {
+  if (boardEl.style.display === 'flex') { if (e.key === 'Escape' || e.key === 'Enter') boardEl.style.display = 'none'; e.stopPropagation(); return; }
+  if (panel.style.display === 'flex' && onKey) { onKey(e); e.stopPropagation(); }
+}, true);

@@ -5,110 +5,159 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>숨겨진 다락방</title>
 <style>
+  /* 색과 배치: docs/design/04-ui.md (1280×800 기준) */
+  :root { --text: #fff3dc; --panel: #302219; --dark: #483323; --brass: #b89553; --gold: #f0c77f; --paper: #f4e3bf; --ink: #2c2017;
+    --ok: #9bd3a2; --bad: #d38455; --uv: #bb98ff; --teal: #327d78; --muted: #d9bf9b }
   * { box-sizing: border-box; margin: 0; padding: 0 }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; color: #e8e0c0;
-    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; user-select: none }
-  canvas#view { position: fixed; inset: 0; display: block }
-  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 14px; background: radial-gradient(ellipse at center, rgba(40,32,8,.8), rgba(0,0,0,.95)); cursor: pointer }
-  #start h1 { font: 900 56px 'Courier New', monospace; letter-spacing: 8px; color: #e8d27a; text-shadow: 0 0 18px #c9a22a }
-  #start p { line-height: 1.8; text-align: center; color: #cfc49a }
-  #hud { position: fixed; left: 12px; bottom: 10px; font-size: 12px; opacity: .6; pointer-events: none }
-  #map { position: fixed; right: 12px; top: 12px; width: 220px; height: 220px; border: 1px solid #6d6030;
-    background: #000a; display: none }
-  canvas#view { touch-action: none }
-  /* 태블릿 조작 */
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; color: var(--text);
+    font-family: 'Malgun Gothic', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif; user-select: none }
+  button { font-family: inherit; cursor: pointer; color: var(--text); background: var(--dark); border: 2px solid var(--brass); border-radius: 10px }
+  button:disabled { opacity: .45; cursor: default }
+  canvas#view { position: fixed; inset: 0; display: block; touch-action: none }
+  .wood { background: var(--panel); border: 3px solid var(--brass); border-radius: 14px; box-shadow: 0 0 0 3px #1c130c, 0 10px 40px #000c }
+
+  /* 시작 화면 */
+  #start { position: fixed; inset: 0; background: linear-gradient(90deg, #120c07f2 0%, #120c07c0 55%, #120c0740 100%); cursor: pointer; z-index: 4 }
+  #start h1 { position: absolute; left: 70px; top: 207px; font-size: 74px; font-weight: 900; color: var(--text); text-shadow: 0 4px 18px #000 }
+  #start p { position: absolute; left: 76px; top: 355px; width: 600px; font-size: 24px; line-height: 1.5 }
+  #start button { position: absolute; left: 76px; top: 487px; width: 264px; height: 80px; font-size: 28px; font-weight: bold; background: var(--gold); color: var(--ink) }
+
+  /* 진행 패널 */
+  #hudp { position: fixed; left: 24px; top: 24px; width: 324px; min-height: 190px; padding: 12px 20px 14px; pointer-events: none }
+  body:not(.started) :is(#hudp, #items, #boardBtn, #mapBtn) { display: none }
+  #hudp .n { font-size: 22px; font-weight: bold }
+  #clues { display: flex; gap: 9px; margin-top: 8px; align-items: center }
+  #clues .c { width: 42px; height: 54px; border: 2px solid var(--brass); border-radius: 6px; background: var(--ink);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; font: bold 25px sans-serif }
+  #clues .c small { font-size: 11px; color: var(--muted); line-height: 1 }
+  #clues .key { width: 63px; height: 54px; margin-left: 12px; border-radius: 6px; border: 2px dashed #6a5640; display: flex; align-items: center; justify-content: center }
+  #clues .key.has { border: 2px solid var(--gold) }
+  #clues .key img { width: 44px; height: 44px; opacity: .25 } #clues .key.has img { opacity: 1 }
+  #hudp .en { display: flex; justify-content: space-between; margin-top: 8px; font-size: 20px }
+  #hudp .en b { color: var(--ok); font-size: 22px }
+  #hudp .bar { height: 11px; border-radius: 6px; background: #1c130c; overflow: hidden; margin-top: 3px }
+  #hudp .bar i { display: block; height: 100%; background: var(--ok); transition: width .3s }
+  #hudp .t { font-size: 20px; margin-top: 4px }
+
+  /* 버튼 (오른손 엄지 쪽) */
+  #act { position: fixed; right: 24px; bottom: 24px; width: 104px; height: 104px; border-radius: 50%; font-size: 21px; font-weight: bold;
+    background: var(--gold); color: var(--ink); border: 4px solid var(--brass); display: none }
+  #mapBtn { position: fixed; right: 40px; bottom: 140px; width: 72px; height: 72px; border-radius: 50%; font-size: 20px }
+  #boardBtn { position: fixed; right: 152px; bottom: 128px; width: 140px; height: 64px; font-size: 22px }
+  #items { position: fixed; right: 152px; bottom: 24px; display: flex; gap: 12px }
+  #items button { width: 76px; height: 76px; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 14px }
+  #items img { width: 48px; height: 48px }
+  #items button.on { border-color: var(--uv); box-shadow: 0 0 16px var(--uv) }
+  #prompt { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px;
+    background: #000a; font-size: 20px; display: none; pointer-events: none }
+
+  /* 경고 · 피격 */
+  #warn { position: fixed; left: 394px; top: 166px; width: 492px; min-height: 64px; padding: 14px; text-align: center; font-size: 25px; font-weight: bold;
+    opacity: 0; transition: opacity .4s; pointer-events: none }
+  #hurt { position: fixed; inset: 0; border: 18px solid var(--bad); opacity: 0; pointer-events: none }
+
+  /* 조이스틱 */
   #stick { position: fixed; width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%;
-    border: 2px solid #e8d27a88; background: #0004; display: none; pointer-events: none }
-  #knob { position: absolute; left: 40px; top: 40px; width: 60px; height: 60px; border-radius: 50%;
-    background: #e8d27acc; transition: background .15s }
-  #knob.run { background: #ff9a40 }
-  #mapBtn { position: fixed; right: 16px; bottom: 16px; width: 72px; height: 72px; border-radius: 50%;
-    border: 2px solid #e8d27a; background: #1a1500cc; color: #e8d27a; font: bold 16px sans-serif; display: none }
-  body.touch #mapBtn { display: block }
-  body.touch #map { right: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 60vmin; height: 60vmin; pointer-events: none }
-  #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000;
-    font-size: 22px; z-index: 9; text-align: center }
-  @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex } }
-  /* 조사하기 (태블릿 버튼은 오른손 엄지 자리, 지도 버튼은 그 위) */
-  #act { position: fixed; right: 16px; bottom: 16px; width: 104px; height: 104px; border-radius: 50%;
-    border: 3px solid #ffc080; background: #3a2412e6; color: #ffe2b8; font: bold 20px sans-serif; display: none }
-  body.touch #mapBtn { right: 32px; bottom: 136px }
-  #prompt { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 6px;
-    background: #000a; color: #ffe2b8; font-size: 20px; display: none; pointer-events: none }
-  /* 진행 상태: 단서 숫자, 아이템 */
-  #status { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; pointer-events: none;
-    font-size: 20px; text-shadow: 0 1px 3px #000 }
-  #status .clue { width: 44px; height: 60px; border: 2px solid #8a6a45; border-radius: 6px; background: #000a;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; font: bold 26px monospace; color: #ffc080 }
-  #status .clue small { font: 12px sans-serif; color: #a08060 }
-  #status .item { margin-left: 8px; font-size: 30px }
-  /* ENERGY · 아이템 · 경고 */
-  #energy { position: fixed; left: 12px; top: 84px; width: 210px; height: 22px; border: 2px solid #8a6a45; border-radius: 6px;
-    background: #000a; overflow: hidden; pointer-events: none }
-  #energy i { display: block; height: 100%; background: linear-gradient(90deg, #6fae5a, #c8e07a); transition: width .3s }
-  #energy span { position: absolute; inset: 0; font: bold 13px sans-serif; display: flex; align-items: center; justify-content: center; color: #fff; text-shadow: 0 1px 2px #000 }
-  #items { position: fixed; right: 136px; bottom: 24px; display: flex; gap: 12px }
-  body:not(.touch) #items { right: 16px }
-  #items button { width: 76px; height: 76px; border-radius: 50%; font-size: 36px; border: 3px solid #8a6a45; background: #3a2412e6 }
-  #items button.on { border-color: #bb98ff; box-shadow: 0 0 16px #bb98ff }
-  #warn { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font-size: 30px; font-weight: bold; color: #ffd0a0;
-    text-shadow: 0 0 12px #a02000, 0 2px 4px #000; opacity: 0; transition: opacity .4s; pointer-events: none }
-  #hurt { position: fixed; inset: 0; background: radial-gradient(transparent 40%, #c01000); opacity: 0; pointer-events: none }
-  /* 문제 창 */
-  #panel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000b; z-index: 5 }
-  #panel .box { width: min(860px, 94vw); max-height: 94vh; overflow: auto; padding: 22px 28px; border-radius: 10px;
-    background: #22180f; border: 2px solid #8a6a45; display: flex; flex-direction: column; gap: 14px }
-  #panel .title { font-size: 18px; color: #c8a070 }
-  #panel .q { font-size: 26px; line-height: 1.5; white-space: pre-line; color: #fff3dc }
-  #panel .qimg { max-width: 100%; max-height: 260px; object-fit: contain; background: #fff; border-radius: 6px }
-  #panel button { font-family: inherit; cursor: pointer; border-radius: 8px; border: 2px solid #8a6a45; background: #3a2818; color: #fff3dc }
-  #panel .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
-  #panel .choice { min-height: 72px; font-size: 24px; text-align: left; padding: 0 18px }
-  #panel .fields { display: flex; gap: 12px; justify-content: center }
-  #panel .field { min-width: 120px; height: 72px; padding: 0 14px; border: 2px solid #8a6a45; border-radius: 8px; background: #0008;
-    font: bold 34px monospace; display: flex; align-items: center; justify-content: center; color: #ffc080 }
-  #panel .field::after { content: attr(data-unit); font: 18px sans-serif; color: #c8a070; margin-left: 6px }
-  #panel .field.on { border-color: #ffc080; box-shadow: 0 0 10px #ffc08088 }
-  #panel .pad { display: grid; grid-template-columns: repeat(3, 96px) 120px; grid-auto-rows: 64px; gap: 12px; justify-content: center }
-  #panel .key { font-size: 28px }
-  #panel .key.ok { grid-column: 4; grid-row: 1 / span 4; background: #6a4a20; border-color: #ffc080 }
-  #panel .fb { font-size: 22px; min-height: 30px }
-  #panel .fb.yes { color: #a8f080; font-size: 26px }
-  #panel .explain { font-size: 20px; color: #e8d8b8 }
-  #panel .wide { height: 64px; font-size: 22px }
-  #panel .fb.no { color: #d38455 } /* 명세: 오답 강조색 */
-  #panel .shake { animation: shake .35s }
+    border: 3px solid #fff3dc88; background: #0005; display: none; pointer-events: none }
+  #knob { position: absolute; left: 40px; top: 40px; width: 60px; height: 60px; border-radius: 50%; background: #fff3dccc; transition: background .15s }
+  #knob.run { background: var(--gold) }
+
+  /* 지도 창 */
+  #mapWin { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0008; z-index: 5 }
+  #mapWin .box { position: relative; width: 920px; height: 660px; max-width: 98vw; max-height: 98vh }
+  #mapWin h2 { position: absolute; left: 38px; top: 23px; font-size: 30px; color: var(--gold) }
+  #mapWin .x { position: absolute; right: 24px; top: 18px; width: 72px; height: 64px; font-size: 22px }
+  #map { position: absolute; left: 38px; top: 115px; width: 470px; height: 470px; background: #211811; border-radius: 6px }
+  #mapWin .legend { position: absolute; left: 547px; top: 128px; width: 330px; font-size: 24px }
+  #mapWin .legend h3 { font-size: 23px; margin-bottom: 18px }
+  #mapWin .legend div { display: flex; align-items: center; gap: 20px; margin-bottom: 21px }
+  #mapWin .legend img { width: 72px; height: 72px }
+  #mapWin .legend .me { font-size: 22px; margin-top: 30px }
+  #mapWin .legend .safe { font-size: 20px; color: var(--muted) }
+
+  /* 창 공통 (800×624) */
+  #panel, #board { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000a; z-index: 6 }
+  #board { z-index: 7 }
+  .box { width: 800px; max-width: 98vw; height: 624px; max-height: 98vh; display: flex; flex-direction: column; padding: 16px 32px 24px;
+    background: var(--panel); border: 3px solid var(--brass); border-radius: 14px; box-shadow: 0 0 0 3px #1c130c, 0 10px 40px #000c }
+  .box .head { display: flex; justify-content: space-between; align-items: center; min-height: 64px }
+  .box .title { font-size: 24px; font-weight: bold; color: var(--gold) }
+  .box .x { width: 72px; height: 64px; font-size: 22px }
+  .box .rule { height: 2px; background: var(--brass); margin: 8px 0 12px }
+  .box .body { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 14px }
+  .box .q { font-size: 26px; line-height: 1.45; white-space: pre-line }
+  .box .area { display: flex; flex-direction: column; gap: 14px; align-items: center }
+  .box .qimg { max-width: 100%; max-height: 236px; object-fit: contain; background: var(--paper); border-radius: 6px }
+  .box .fb { min-height: 34px; font-size: 22px; margin: 6px 0 }
+  .box .fb.yes { color: var(--ok) } .box .fb.no { color: var(--bad) }
+  .box .explain { font-size: 20px; color: var(--muted); margin-top: 4px }
+  .box .shake { animation: shake .35s }
   @keyframes shake { 25% { transform: translateX(-8px) } 75% { transform: translateX(8px) } }
-  #panel .area { display: flex; flex-direction: column; gap: 14px }
-  #panel .go { background: #6a4a20; border-color: #b89553 }
-  /* 숫자 자물쇠 금고 (명세: 철 #403A35, 황동 #B89553) */
-  #panel .dials { display: flex; gap: 14px; justify-content: center; padding: 16px; background: #403a35; border-radius: 10px; align-self: center }
-  #panel .dial { display: flex; flex-direction: column; gap: 6px; align-items: center }
-  #panel .dbtn { width: 88px; height: 64px; font-size: 26px; background: #524841 }
-  #panel .dnum { width: 88px; height: 104px; border-radius: 10px; background: linear-gradient(#8a6e3a, #b89553 30%, #d8b878 50%, #b89553 70%, #8a6e3a);
-    color: #211a17; font: bold 60px monospace; display: flex; align-items: center; justify-content: center; touch-action: none }
-  #panel .word .dnum { font: bold 52px 'Noto Sans KR', 'Malgun Gothic', sans-serif; background: #e9d6b0 }
-  /* 그림 걸기 */
-  #panel .frames, #panel .shelf { display: flex; gap: 16px; justify-content: center; min-height: 150px }
-  #panel .shelf { background: #915f3b; border-radius: 8px; padding: 12px; min-height: 140px; align-items: center }
-  #panel .pframe { width: 130px; height: 150px; border: 8px solid #915f3b; background: #e9d6b0; color: #211a17; font-size: 26px }
-  #panel .pframe.empty { background: #2a1e14; color: #8a6a45; border-style: dashed }
-  #panel .pcard { width: 110px; height: 120px; background: #e9d6b0; color: #211a17; font-size: 26px; border: 3px solid #b89553 }
-  #panel .go:disabled { opacity: .4 }
+  .box .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+  .box .side { width: 168px; height: 64px; font-size: 22px }
+  .box .main { width: 184px; height: 64px; font-size: 24px; font-weight: bold; background: var(--gold); color: var(--ink) }
+  .box .ghost { height: 64px; padding: 0 24px; font-size: 20px }
+  /* 보기 */
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100% }
+  .choice { min-height: 72px; font-size: 22px; text-align: left; padding: 0 18px; background: var(--paper); color: var(--ink) }
+  /* 키패드 */
+  .kp { display: flex; gap: 60px; align-items: center; width: 100%; justify-content: center }
+  .kpleft { display: flex; flex-direction: column; gap: 12px; align-items: center }
+  .fields { display: flex; gap: 14px }
+  .field { min-width: 94px; height: 78px; padding: 0 14px; border-radius: 8px; background: var(--paper); color: var(--ink);
+    font: bold 36px sans-serif; display: flex; align-items: center; justify-content: center; border: 3px solid transparent }
+  .fields:has(.field:only-child) .field { min-width: 228px }
+  .field::after { content: attr(data-unit); font: 20px sans-serif; color: #7a6040; margin-left: 6px }
+  .field.on { border-color: var(--uv) }
+  .clear { width: 120px; height: 64px; font-size: 20px }
+  .pad { display: grid; grid-template-columns: repeat(3, 80px); grid-auto-rows: 64px; gap: 12px }
+  .key { font-size: 26px }
+  /* 다이얼 · 글자 바퀴 */
+  .dials { display: flex; gap: 22px; padding: 16px 22px; background: #403a35; border-radius: 10px }
+  .dial { display: flex; flex-direction: column; gap: 12px; align-items: center }
+  .dbtn { width: 82px; height: 64px; font-size: 25px }
+  .dnum { width: 82px; height: 60px; border-radius: 8px; background: var(--paper); color: var(--ink); font: bold 40px sans-serif;
+    display: flex; align-items: center; justify-content: center; touch-action: none }
   /* 방향 자물쇠 */
-  #panel .cross { display: grid; grid-template-columns: repeat(3, minmax(150px, 220px)); grid-template-rows: repeat(3, 96px); gap: 10px;
-    justify-content: center; padding: 16px; background: #403a35; border-radius: 10px; align-self: center }
-  #panel .arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: #b89553; color: #211a17;
-    border-color: #8a6e3a; font-size: 22px }
-  #panel .arrow .ar { font-size: 26px; line-height: 1 }
-  #panel .arrow.up { grid-area: 1 / 2 } #panel .arrow.right { grid-area: 2 / 3 } #panel .arrow.down { grid-area: 3 / 2 } #panel .arrow.left { grid-area: 2 / 1 }
-  #panel .knob { grid-area: 2 / 2; width: 72px; height: 72px; margin: auto; border-radius: 50%; background: #b89553; border: 6px solid #8a6e3a }
-  /* 순서 버튼 판 (명세: 나무 #915F3B, 입력 테두리 #327D78) */
-  #panel .order { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 18px; background: #915f3b; border-radius: 10px }
-  #panel .obtn { position: relative; min-height: 96px; font-size: 26px; background: #e9d6b0; color: #211a17; border: 5px solid #b89553; border-radius: 48px }
-  #panel .obtn.on { border-color: #327d78; box-shadow: 0 0 12px #327d78 }
-  #panel .obtn .badge { position: absolute; left: 10px; top: 6px; font: bold 20px sans-serif; color: #327d78 }
+  .cross { display: grid; grid-template-columns: repeat(3, 80px); grid-template-rows: repeat(3, 80px); gap: 12px; padding: 16px; background: #403a35; border-radius: 10px }
+  .arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--brass); color: var(--ink); border-color: #8a6e3a; font-size: 22px; font-weight: bold }
+  .arrow .ar { font-size: 24px; line-height: 1 }
+  .a0 { grid-area: 1 / 2 } .a1 { grid-area: 2 / 3 } .a2 { grid-area: 3 / 2 } .a3 { grid-area: 2 / 1 }
+  .knob { grid-area: 2 / 2; width: 56px; height: 56px; margin: auto; border-radius: 50%; background: var(--brass); border: 6px solid #8a6e3a }
+  /* 순서 버튼 */
+  .order { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 18px; background: #403a35; border-radius: 10px }
+  .obtn { position: relative; min-width: 150px; min-height: 88px; font-size: 24px; background: var(--paper); color: var(--ink); border: 4px solid var(--brass) }
+  .dotbtn { min-width: 112px; font-size: 34px; letter-spacing: 4px; border-radius: 44px }
+  .obtn.on { border-color: var(--teal); box-shadow: 0 0 12px var(--teal); background: #dcefe9 }
+  .obtn .badge { position: absolute; right: 8px; top: 4px; min-width: 26px; font: bold 18px sans-serif; color: #fff; background: var(--teal); border-radius: 13px }
+  .obtn .badge:empty { display: none }
+  /* 그림 걸기 */
+  .frames, .shelf { display: flex; gap: 24px; justify-content: center }
+  .shelf { background: var(--paper); border-radius: 8px; padding: 10px 20px; min-height: 108px; min-width: 440px; align-items: center }
+  .pframe { width: 104px; height: 108px; border: 6px solid #915f3b; background: var(--paper); color: var(--ink); font-size: 25px }
+  .pframe.empty { background: #1c130c; color: #8a6a45; border-style: dashed }
+  .pcard { width: 104px; height: 88px; background: #fff8e6; color: var(--ink); font-size: 22px; border: 3px solid var(--brass) }
+  /* 결과 화면 */
+  .box.result { width: 670px; height: auto; padding: 36px 50px; align-items: center; gap: 22px; text-align: center }
+  .result .mark { width: 64px; height: 64px; border-radius: 50%; border: 4px solid var(--ok); color: var(--ok); font: bold 36px sans-serif;
+    display: flex; align-items: center; justify-content: center }
+  .result.lose .mark { border-color: var(--bad); color: var(--bad) }
+  .result .rtitle { font-size: 42px; font-weight: bold } .result.lose .rtitle { font-size: 38px }
+  .result .rtext { font-size: 24px; color: var(--muted); white-space: pre-line }
+  .result .stats { display: flex; gap: 38px }
+  .result .stat { width: 246px; height: 96px; border-radius: 10px; background: var(--paper); color: var(--ink); display: flex; flex-direction: column; justify-content: center; font-size: 25px }
+  .result .stat small { font-size: 20px }
+  .result .main { width: 252px; height: 76px; font-size: 25px }
+  /* 정답판 */
+  .box .desc { font-size: 22px }
+  .rows { display: flex; flex-direction: column; gap: 12px }
+  .row { display: grid; grid-template-columns: 150px 1fr 110px; align-items: center; min-height: 54px; padding: 0 16px; border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 22px }
+  .row.hdr { background: none; color: var(--muted); min-height: 34px; font-size: 20px }
+  .row .dig { text-align: right; font-weight: bold }
+
+  #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000; font-size: 22px; z-index: 9; text-align: center }
+  @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex } }
+  #hud { position: fixed; left: 12px; bottom: 6px; font-size: 11px; opacity: .4; pointer-events: none }
 </style>
 <script type="importmap">
 { "imports": {
@@ -119,21 +168,39 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="start">
-  <h1>숨겨진 다락방</h1>
-  <p>클릭해서 시작<br>이동 WASD · 달리기 Shift · 시점 마우스 · 지도 M · 일시정지 Esc</p>
+<div id="hudp" class="wood">
+  <div class="n" id="clueCount">단서 0/4</div>
+  <div id="clues"></div>
+  <div class="en"><span>ENERGY</span><b id="energyNum">100 / 100</b></div>
+  <div class="bar"><i id="energyBar"></i></div>
+  <div class="t" id="timeText">탐색 시간 0:00</div>
 </div>
-<canvas id="map"></canvas>
+<div id="warn" class="wood"></div>
+<div id="hurt"></div>
 <div id="stick"><div id="knob"></div></div>
+<div id="items"></div>
+<button id="boardBtn">정답판</button>
 <button id="mapBtn">지도</button>
 <button id="act">조사하기</button>
 <div id="prompt">E · 조사하기</div>
-<div id="status"></div>
-<div id="energy"><i id="energyBar"></i><span id="energyText"></span></div>
-<div id="items"></div>
-<div id="warn"></div>
-<div id="hurt"></div>
+<div id="mapWin"><div class="box wood">
+  <h2>다락방 지도</h2><button class="x" id="mapClose">닫기</button>
+  <canvas id="map"></canvas>
+  <div class="legend">
+    <h3>방 진행 상태</h3>
+    <div><img src="assets/icons/map-book.png" alt=""><span>푼 방</span></div>
+    <div><img src="assets/icons/map-bulb.png" alt=""><span>아직 안 푼 방</span></div>
+    <p class="me">▲ 현재 위치와 방향</p>
+    <p class="safe">퍼즐 방 안은 안전해요.</p>
+  </div>
+</div></div>
+<div id="start">
+  <h1>숨겨진 다락방</h1>
+  <p id="startHelp">왼쪽을 밀어 이동하고, 오른쪽을 밀어 둘러봐요.<br>물건 앞에서는 조사하기를 눌러요.</p>
+  <button id="startBtn">게임 시작</button>
+</div>
 <div id="panel"></div>
+<div id="board"></div>
 <div id="rotate">태블릿을 가로로 돌려주세요 ↻</div>
 <div id="hud"></div>
 <script type="module" src="src/main.js"></script>

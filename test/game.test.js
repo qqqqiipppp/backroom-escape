@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { generateLevel } from '../src/maze.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY } from '../src/game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText } from '../src/game.js';
 
 const pack = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url)));
 const right = q => q.type === 'multi' ? q.answer.map(String) : q.type === 'choice' || q.type === 'order' ? q.answer : String([].concat(q.answer)[0]);
 // word 문제는 String(answer)가 곧 정답
+const wrong2 = q => q.type === 'choice' ? (q.answer + 1) % q.options.length : q.type === 'order' ? [...q.answer].reverse()
+  : q.type === 'multi' ? ['-1'] : '틀림-1';
 
 test('오브젝트 배치: 단서 4·열쇠 1·탈출 1, 문제는 겹치지 않음, 같은 시드면 같은 결과', () => {
   const lv = generateLevel(7), g = setupGame(lv, pack, 7), g2 = setupGame(lv, pack, 7);
@@ -28,6 +30,17 @@ test('단어 자물쇠 바퀴: 자리마다 보기 6개, 정답 글자 포함, �
       assert.ok(w.includes('정사각형'[i]));
       assert.equal(new Set(w).size, 6);
     });
+  }
+});
+
+test('단어 문제 1단계 보기: 4개, 정답 1개 포함, 중복 없음', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const wordPack = { questions: [{ id: 'w', type: 'word', q: '?', answer: '정사각형' }, { id: 'v', type: 'word', q: '?', answer: '예각' }] };
+    for (const o of setupGame(generateLevel(seed), wordPack, seed).objects.filter(o => o.choices)) {
+      assert.equal(o.choices.length, 4);
+      assert.equal(new Set(o.choices).size, 4, o.choices.join());
+      assert.ok(o.choices.includes(o.question.answer));
+    }
   }
 });
 
@@ -54,12 +67,21 @@ test('한 판 끝까지: 오답 → 정답 → 열쇠 없이 탈출 불가 → �
       : q0.type === 'order' ? [...q0.answer].reverse() : q0.type === 'word' ? '틀린답' : '-12345';
     assert.equal(answer(g, c[0], wrong).ok, false);
     for (const o of c) {
-      const r = answer(g, o, right(o.question));
+      let r = answer(g, o, right(o.question));
+      if (needsAction(o)) { // 1단계 → 정답판 기록, 2단계에서 한 번 더
+        assert.ok(r.next && o.answered && !o.solved);
+        assert.notEqual(answerText(o), '풀지 않음');
+        const before = g.wrong;
+        assert.equal(answer(g, o, wrong2(o.question)).ok, false, '2단계 오답');
+        assert.equal(g.wrong, before, '2단계 실수는 틀린 횟수에 안 넣음');
+        r = answer(g, o, right(o.question));
+      }
       assert.deepEqual(r.reward, { type: 'digit', no: o.no, digit: o.digit });
     }
     assert.equal(answer(g, c[0], right(c[0].question)), null, '이미 푼 문제는 다시 보상 없음');
     assert.equal(tryExit(g, g.code), 'need-key');
     const key = g.objects.find(o => o.kind === 'key');
+    if (needsAction(key)) answer(g, key, right(key.question));
     assert.deepEqual(answer(g, key, right(key.question)).reward, { type: 'item', item: 'key' });
     assert.equal(tryExit(g, g.code === '0000' ? '1111' : '0000'), 'wrong');
     assert.equal(tryExit(g, g.code), 'escaped');

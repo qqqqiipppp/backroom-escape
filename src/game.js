@@ -19,7 +19,14 @@ export function setupGame(lv, pack, seed) {
       o.question = qs[qi++ % qs.length]; // 문제가 모자라면 다시 사용
       o.mode = modeFor(o.question);
       if (o.mode === 'word') { // 글자 바퀴마다 정답 1 + 오답 5 (02-objects.md)
-        o.wheels = [...String(o.question.answer)].map(ch => shuffle([ch, ...shuffle(SYLLABLES.filter(s => s !== ch)).slice(0, 5)]));
+        const ans = [...String(o.question.answer)];
+        o.wheels = ans.map(ch => shuffle([ch, ...shuffle(SYLLABLES.filter(s => s !== ch)).slice(0, 5)]));
+        // 1단계 문제 창은 보기에서 고름: 문제 팩에 options가 없으면 바퀴 글자로 오답 3개를 만듦
+        o.choices = o.question.options ? [...o.question.options] : shuffle([ans.join(''), ...[1, 2, 3].map(k => {
+          const w = [...ans], p = (k - 1) % w.length;
+          w[p] = o.wheels[p][(o.wheels[p].indexOf(w[p]) + k) % 6];
+          return w.join('');
+        })]);
       }
     }
     if (r.type === 'clue') {
@@ -35,14 +42,35 @@ export function setupGame(lv, pack, seed) {
   return { objects, code, items: new Set(), escaped: false, wrong: 0, energy: MAX_ENERGY };
 }
 
-// 문제 답하기 → 정답이면 보상(단서 숫자 또는 아이템)
+// 2단계 진행: 1단계(문제 창)에서 맞히면 정답판에 기록(answered),
+// 2단계(조작 창)에서 그 답을 오브젝트 방식으로 넣으면 풀림(solved). 키패드 받침대(board)는 1단계로 끝.
+export const needsAction = o => o.mode !== 'board';
+
 export function answer(game, o, input) {
   if (o.solved || !o.question) return null;
-  if (!isCorrect(o.question, input)) { game.wrong++; return { ok: false }; }
+  if (!o.answered) {
+    if (!isCorrect(o.question, input)) { game.wrong++; return { ok: false, stage: 1 }; }
+    o.answered = true;
+    if (needsAction(o)) return { ok: true, stage: 1, next: true };
+  } else if (!isCorrect(o.question, input)) return { ok: false, stage: 2 }; // 옮겨 넣다 실수: 틀린 횟수에 넣지 않음
   o.solved = true;
   if (o.kind === 'clue') return { ok: true, reward: { type: 'digit', no: o.no, digit: o.digit } };
   game.items.add('key');
   return { ok: true, reward: { type: 'item', item: 'key' } };
+}
+
+// 정답판에 적히는 답 (조작 창에서 그대로 옮겨 넣을 수 있는 모양)
+export const ARROWS = ['▲', '▶', '▼', '◀'], LETTERS = ['가', '나', '다', '라'];
+export const dots = i => '•'.repeat(i + 1);
+export function answerText(o) {
+  const q = o.question;
+  if (!o.answered) return '풀지 않음';
+  if (o.mode === 'arrows') return `${ARROWS[q.answer]} ${LETTERS[q.answer]} (${q.options[q.answer]})`;
+  if (o.mode === 'order' && o.look !== 'pictures') return q.answer.map(i => `${dots(i)} ${q.items[i]}`).join(' → ');
+  if (q.type === 'order') return q.answer.map(i => q.items[i]).join(' → ');
+  if (q.type === 'choice') return `${q.answer + 1}번 (${q.options[q.answer]})`;
+  if (q.type === 'multi') return q.answer.map((a, i) => `${a}${q.labels[i]}`).join(', ');
+  return `${[].concat(q.answer)[0]}${q.unit ? ' ' + q.unit : ''}`;
 }
 
 export const clues = game => game.objects.filter(o => o.kind === 'clue');
