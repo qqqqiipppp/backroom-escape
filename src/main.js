@@ -22,54 +22,23 @@ document.getElementById('hud').textContent = `seed ${seed}`;
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2)); // 태블릿은 해상도를 낮춰 프레임 확보
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x1e160d);
-scene.fog = new THREE.Fog(0x1e160d, 2, 22);
+scene.background = new THREE.Color(0x2c221b);
+scene.fog = new THREE.Fog(0x2c221b, 2, 22);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 100);
 camera.position.set((lv.start.x + 0.5) * CELL, EYE, (lv.start.y + 0.5) * CELL);
 
-// ---------- 캔버스로 그리는 임시 텍스처 (GPT 텍스처로 교체 예정) ----------
-function canvasTex(size, draw, rx = 1, ry = rx) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d'), size);
-  const t = new THREE.CanvasTexture(c);
+// ---------- 텍스처 (docs/design/01-space.md: 모든 면 3m × 3m마다 1회 반복) ----------
+const loader = new THREE.TextureLoader();
+function tex(name, rx, ry) {
+  const t = loader.load(`assets/textures/${name}.jpg`);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx, ry);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
 }
-const noise = (g, s, n, a) => {
-  for (let i = 0; i < n; i++) {
-    g.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${Math.random() * a})`;
-    g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
-  }
-};
-// 나무 판자 n장 (vertical=true면 세로 판자)
-function planks(g, s, n, base, vertical) {
-  g.fillStyle = base; g.fillRect(0, 0, s, s);
-  const w = s / n;
-  for (let i = 0; i < n; i++) {
-    g.fillStyle = `rgba(0,0,0,${Math.random() * .18})`; // 판자마다 살짝 다른 색
-    vertical ? g.fillRect(i * w, 0, w, s) : g.fillRect(0, i * w, s, w);
-    for (let k = 0; k < 14; k++) { // 나뭇결
-      g.strokeStyle = `rgba(40,25,10,${.08 + Math.random() * .12})`; g.lineWidth = 1;
-      const o = i * w + Math.random() * w;
-      g.beginPath();
-      vertical ? (g.moveTo(o, 0), g.lineTo(o + (Math.random() - .5) * 6, s)) : (g.moveTo(0, o), g.lineTo(s, o + (Math.random() - .5) * 6));
-      g.stroke();
-    }
-    if (Math.random() < .5) { // 옹이
-      const p = Math.random() * s, q = i * w + w / 2;
-      g.fillStyle = 'rgba(50,30,12,.55)'; g.beginPath();
-      vertical ? g.ellipse(q, p, w * .12, w * .2, 0, 0, 7) : g.ellipse(p, q, w * .2, w * .12, 0, 0, 7); g.fill();
-    }
-    g.fillStyle = 'rgba(20,12,5,.8)'; // 판자 사이 틈
-    vertical ? g.fillRect(i * w, 0, 2, s) : g.fillRect(0, i * w, s, 2);
-  }
-}
-const wallTex = canvasTex(256, (g, s) => { planks(g, s, 4, '#8a6a45', true); noise(g, s, 3000, .08); });
-const floorTex = canvasTex(256, (g, s) => { planks(g, s, 4, '#6e5232', false); noise(g, s, 6000, .1); }, lv.size);
+const wallTex = tex('wall', 1, WALL_H / CELL); // 벽 한 면 = 가로 3m, 세로 WALL_H → 바닥에서부터 3m마다 반복
+const floorTex = tex('floor', lv.size, lv.size);
 
 // ---------- 벽 · 바닥 ----------
 const W = lv.size * CELL;
@@ -93,7 +62,7 @@ scene.add(walls);
 const roofY = z => { const t = (z % ROOF_P) / ROOF_P; return ROOF_LOW + (ROOF_HIGH - ROOF_LOW) * (1 - Math.abs(t * 2 - 1)); };
 const RISE = ROOF_HIGH - ROOF_LOW, RUNZ = ROOF_P / 2;
 const SLOPE = Math.atan2(RISE, RUNZ), SLOPE_L = Math.hypot(RISE, RUNZ);
-const roofTex = canvasTex(256, (g, s) => { planks(g, s, 5, '#5e4630', false); noise(g, s, 3000, .1); }, W / CELL, SLOPE_L / CELL);
+const roofTex = tex('ceiling', W / CELL, SLOPE_L / CELL); // 판자가 경사를 따라 올라감
 const roofMat = new THREE.MeshLambertMaterial({ map: roofTex, side: THREE.DoubleSide });
 const roofGeo = new THREE.PlaneGeometry(W, SLOPE_L);
 const beamMat = new THREE.MeshLambertMaterial({ color: 0x4a3420 });
@@ -132,7 +101,7 @@ for (let y = 1; y < lv.size; y += 2)
 const cordGeo = new THREE.CylinderGeometry(0.008, 0.008, 1, 4).translate(0, -0.5, 0); // 위쪽 끝이 원점
 const cords = new THREE.InstancedMesh(cordGeo, new THREE.MeshBasicMaterial({ color: 0x1a1208 }), bulbs.length);
 const bulbMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.08, 10, 8),
-  new THREE.MeshBasicMaterial({ color: 0xffcf80, fog: false }), bulbs.length);
+  new THREE.MeshBasicMaterial({ color: 0xffc080, fog: false }), bulbs.length);
 scene.add(cords, bulbMesh);
 const sway = new THREE.Matrix4(), down = new THREE.Matrix4();
 function swayBulbs(t) {
@@ -148,7 +117,7 @@ swayBulbs(0);
 
 // 조명: 어둑한 주황빛 + 플레이어 근처 백열전구 느낌의 점광원
 scene.add(new THREE.HemisphereLight(0xffd9a0, 0x6b5030, 0.9));
-const headLight = new THREE.PointLight(0xffb866, 12, 13, 1.5);
+const headLight = new THREE.PointLight(0xffc080, 12, 13, 1.5);
 scene.add(headLight);
 
 // ---------- 조작 ----------
