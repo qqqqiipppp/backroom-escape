@@ -1,33 +1,41 @@
 // 한 판의 진행: 단서 방 → 비밀번호 숫자, 열쇠 방 → 열쇠, 최종 방 → 열쇠 + 비밀번호로 탈출
 import { makeRng } from './maze.js';
 import { isCorrect, modeFor } from './questions.js';
+import { THEMES, CLUE_THEMES } from './rooms.js';
 
 export const MAX_ENERGY = 100;
 // 단어 자물쇠 오답 음절 후보 (정답 글자와 겹치지 않는 것을 고름)
 const SYLLABLES = [...'가각사형둔삼정원변직수점선면도분초예평행비율약배합차곱몫길넓이높'];
 
+// 문제 팩: { main: [...], sub: [...] } — main은 방의 메인 오브젝트, sub는 가구. (예전 { questions }는 둘 다에 씀)
 export function setupGame(lv, pack, seed) {
   const rnd = makeRng((seed ^ 0x9e3779b9) >>> 0);
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const qs = shuffle([...pack.questions]);
-  let qi = 0, no = 0;
+  const pool = list => { const qs = shuffle([...list]); let i = 0; return () => qs[i++ % qs.length]; }; // 모자라면 다시 사용
+  const nextMain = pool(pack.main || pack.questions), nextSub = pool(pack.sub || pack.questions);
+  const ask = (o, q) => {
+    o.question = q;
+    o.mode = modeFor(q);
+    if (o.mode === 'word') { // 글자 바퀴마다 정답 1 + 오답 5 (02-objects.md)
+      const ans = [...String(q.answer)];
+      o.wheels = ans.map(ch => shuffle([ch, ...shuffle(SYLLABLES.filter(s => s !== ch)).slice(0, 5)]));
+      // 1단계 문제 창은 보기에서 고름: 문제 팩에 options가 없으면 바퀴 글자로 오답 3개를 만듦
+      o.choices = q.options ? [...q.options] : shuffle([ans.join(''), ...[1, 2, 3].map(k => {
+        const w = [...ans], p = (k - 1) % w.length;
+        w[p] = o.wheels[p][(o.wheels[p].indexOf(w[p]) + k) % 6];
+        return w.join('');
+      })]);
+    }
+  };
+  const themes = shuffle([...CLUE_THEMES]);
+  let no = 0;
   const objects = [];
   lv.rooms.forEach((r, room) => {
     if (r.type === 'start') return;
     const o = { id: objects.length, room, kind: r.type, x: r.x + r.w / 2, y: r.y + r.h / 2, solved: false };
     if (r.type !== 'final') {
-      o.question = qs[qi++ % qs.length]; // 문제가 모자라면 다시 사용
-      o.mode = modeFor(o.question);
-      if (o.mode === 'word') { // 글자 바퀴마다 정답 1 + 오답 5 (02-objects.md)
-        const ans = [...String(o.question.answer)];
-        o.wheels = ans.map(ch => shuffle([ch, ...shuffle(SYLLABLES.filter(s => s !== ch)).slice(0, 5)]));
-        // 1단계 문제 창은 보기에서 고름: 문제 팩에 options가 없으면 바퀴 글자로 오답 3개를 만듦
-        o.choices = o.question.options ? [...o.question.options] : shuffle([ans.join(''), ...[1, 2, 3].map(k => {
-          const w = [...ans], p = (k - 1) % w.length;
-          w[p] = o.wheels[p][(o.wheels[p].indexOf(w[p]) + k) % 6];
-          return w.join('');
-        })]);
-      }
+      ask(o, nextMain());
+      o.theme = r.type === 'key' ? 'bathroom' : themes[no % themes.length];
     }
     if (r.type === 'clue') {
       o.no = ++no;
@@ -37,6 +45,11 @@ export function setupGame(lv, pack, seed) {
       if (o.mode === 'order' && o.question.items.length <= 4 && rnd() < 0.5) o.look = 'pictures';
     }
     objects.push(o);
+    if (o.theme) THEMES[o.theme].furniture.forEach((f, slot) => { // 가구: 2단계로 풀면 재료가 나옴
+      const fo = { id: objects.length, room, kind: 'furniture', theme: o.theme, slot, name: f.name, item: f.item[0], solved: false };
+      ask(fo, nextSub());
+      objects.push(fo);
+    });
   });
   const code = objects.filter(o => o.kind === 'clue').map(o => o.digit).join('');
   return { objects, code, items: new Set(), escaped: false, wrong: 0, energy: MAX_ENERGY };
@@ -46,14 +59,19 @@ export function setupGame(lv, pack, seed) {
 // 2단계(조작 창)에서 그 답을 오브젝트 방식으로 넣으면 풀림(solved). 키패드 받침대(board)는 1단계로 끝.
 export const needsAction = o => o.mode !== 'board';
 
+// 메인 오브젝트는 같은 방 가구를 다 열어 재료를 모아야 봉인이 풀림
+export const furnitureOf = (game, o) => game.objects.filter(f => f.kind === 'furniture' && f.room === o.room);
+export const sealed = (game, o) => o.kind !== 'furniture' && furnitureOf(game, o).some(f => !f.solved);
+
 export function answer(game, o, input) {
-  if (o.solved || !o.question) return null;
+  if (o.solved || !o.question || sealed(game, o)) return null;
   if (!o.answered) {
     if (!isCorrect(o.question, input)) { game.wrong++; return { ok: false, stage: 1 }; }
     o.answered = true;
     if (needsAction(o)) return { ok: true, stage: 1, next: true };
   } else if (!isCorrect(o.question, input)) return { ok: false, stage: 2 }; // 옮겨 넣다 실수: 틀린 횟수에 넣지 않음
   o.solved = true;
+  if (o.kind === 'furniture') return { ok: true, reward: { type: 'part', item: o.item } };
   if (o.kind === 'clue') return { ok: true, reward: { type: 'digit', no: o.no, digit: o.digit } };
   game.items.add('key');
   return { ok: true, reward: { type: 'item', item: 'key' } };

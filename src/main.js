@@ -3,10 +3,11 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, LETTERS, dots } from './game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, LETTERS, dots, sealed, furnitureOf } from './game.js';
+import { THEMES } from './rooms.js';
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
-import { makeObject, makeTable, makeNote } from './objects.js';
+import { makeObject, makeTable, makeNote, makeSeal } from './objects.js';
 import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMouse, WEB_SLOW, DUST_HURT, MOUSE_HEAL } from './creatures.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
@@ -139,6 +140,19 @@ const models = game.objects.map(o => {
   lv.solids.push(m.solid);
   return m;
 });
+// 방 컨셉: 바닥 깔개 색 + 메인 오브젝트 옆 봉인 받침 (가구에서 모은 재료를 끼움)
+const seals = {};
+for (const o of game.objects.filter(o => o.theme && o.kind !== 'furniture')) {
+  const r = lv.rooms[o.room];
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(r.w * CELL - 4, r.h * CELL - 4), new THREE.MeshLambertMaterial({ color: THEMES[o.theme].rug }));
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set((r.x + r.w / 2) * CELL, 0.004, (r.y + r.h / 2) * CELL);
+  scene.add(rug);
+  const s = makeSeal(furnitureOf(game, o).length, models[o.id]);
+  scene.add(s.group);
+  lv.solids.push(s.solid);
+  seals[o.id] = s;
+}
 // 정답을 맞히면 문·뚜껑·걸쇠가 돌아감 (frame에서 조금씩)
 const opening = [];
 // a: { pivot, axis, to(도) } 회전 | { pivot, pos, to(m) } 이동 | { pivot, prop, to } 값 (배열도 가능)
@@ -547,13 +561,27 @@ function updateStatus() {
   if (game.items.has('key')) btn('key', '열쇠', false, () => warn('열쇠는 탈출 문에서 써요'));
   if (game.items.has('flashlight')) btn('flashlight', flash.visible ? '켜짐' : '손전등', flash.visible, toggleFlash);
   if (game.items.has('doll')) btn('doll', '인형', false, placeDoll);
+  drawParts();
+}
+// 지금 있는 컨셉 방의 재료 칸 (방 밖에서는 숨김)
+const partsEl = document.getElementById('parts');
+let partsRoom = -2;
+function drawParts() {
+  const main = game.objects.find(o => o.room === partsRoom && o.theme && o.kind !== 'furniture');
+  partsEl.style.display = main ? 'block' : 'none';
+  if (!main) return;
+  const t = THEMES[main.theme];
+  partsEl.innerHTML = `<div class="n">${t.name} 재료</div><div class="slots">${furnitureOf(game, main).map(f => {
+    const [name, color] = t.furniture[f.slot].item;
+    return f.solved ? `<div class="s on"><i style="background:#${color.toString(16).padStart(6, '0')}"></i><span>${name}</span></div>` : '<div class="s"></div>';
+  }).join('')}</div>`;
 }
 updateStatus();
 // 정답판 내용: 방마다 확인한 정답과 모은 단서
 ui.setBoard(() => game.objects.filter(o => o.question).map(o => ({
-  room: o.kind === 'clue' ? `단서 방 ${o.no}` : '잠긴 상자',
+  room: o.kind === 'furniture' ? `${THEMES[o.theme].name} ${o.name}` : o.kind === 'clue' ? `${THEMES[o.theme].name} (단서 ${o.no})` : '화장실 잠긴 상자',
   answer: answerText(o),
-  digit: o.kind === 'clue' ? (o.solved ? String(o.digit) : '?') : (o.solved ? '열쇠' : '?'),
+  digit: !o.solved ? '?' : o.kind === 'furniture' ? o.item : o.kind === 'clue' ? String(o.digit) : '열쇠',
 })));
 document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard());
 
@@ -599,10 +627,17 @@ function investigate(o) {
   }
   const NAMES = { dial: '숫자 자물쇠 금고', keys: '열쇠 꾸러미', order: '순서 버튼 판', board: '단서 받침대',
     word: '단어 자물쇠', frame: '액자 뒤 쪽지', poster: '숨은 단서 포스터', pictures: '그림 순서대로 걸기' };
-  const look = o.look || o.mode;
-  const title = o.kind === 'clue' ? `단서 방 ${o.no} · ${NAMES[look]}` : '잠긴 상자';
-  const rewardText = () => o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요!';
+  const look = o.look || o.mode, room = THEMES[o.theme].name;
+  const title = o.kind === 'furniture' ? `${room} · ${o.name}` : o.kind === 'clue' ? `${room} · ${NAMES[look]}` : `${room} · 잠긴 상자`;
+  const rewardText = () => o.kind === 'furniture' ? `재료를 얻었어요: ${o.item}` : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요!';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
+  if (o.kind !== 'furniture' && !o.unsealed) { // 봉인: 이 방 가구를 다 열어 재료를 모아야 함
+    const fs = furnitureOf(game, o), got = fs.filter(f => f.solved).length;
+    if (sealed(game, o)) return ui.message(title, `봉인되어 있어요. 옆 받침에 재료 ${fs.length}개를 끼워야 해요.\n이 방 가구를 열어 재료를 모아요. (모은 재료 ${got}/${fs.length})`, '확인', closeUI);
+    o.unsealed = true;
+    fs.forEach((f, i) => seals[o.id].fill(i, THEMES[o.theme].furniture[f.slot].item[1]));
+    return ui.message(title, `재료 ${fs.length}개를 받침에 끼웠어요!\n봉인이 풀렸어요.`, '문제 풀기', () => investigate(o), ['닫기', closeUI]);
+  }
   if (look === 'frame' && !o.lifted) { // 액자를 들어 올리면 뒤에 쪽지
     o.lifted = true;
     animate(models[o.id].lift());
@@ -615,6 +650,7 @@ function investigate(o) {
   }
   const solved = () => {
     openModel(o);
+    if (o.kind === 'furniture') setTimeout(() => (models[o.id].item.visible = false), 1400); // 재료를 꺼내 가짐
     if (look === 'poster') models[o.id].reveal(String(o.digit));
     updateStatus();
   };
@@ -794,7 +830,11 @@ function frame(now) {
   headLight.position.set(camera.position.x, BULB_Y, camera.position.z);
   swayBulbs(now / 1000);
 
-  if (startTime && (mapT -= dt) <= 0) { mapT = 0.1; drawMap(); } // 미니맵은 1초에 10번만 다시 그림
+  if (startTime && (mapT -= dt) <= 0) { // 미니맵·재료 칸은 1초에 10번만 다시 그림
+    mapT = 0.1; drawMap();
+    const r = lv.roomOf[Math.floor(camera.position.z / CELL) * lv.size + Math.floor(camera.position.x / CELL)];
+    if (r !== partsRoom) { partsRoom = r; drawParts(); }
+  }
   if (startTime && !game.escaped && game.energy > 0) {
     const t = Math.floor((now - startTime) / 1000);
     timeEl.textContent = `탐색 시간 ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;

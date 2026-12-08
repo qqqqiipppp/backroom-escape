@@ -2,6 +2,7 @@
 // 모든 모형은 정면이 +z를 보도록 만들고, 뒷면이 z = 0 (벽 또는 등진 쪽)에 닿게 둔다.
 import * as THREE from 'three';
 import { LETTERS } from './game.js';
+import { THEMES } from './rooms.js';
 
 const C = { wood: 0x915f3b, woodDark: 0x75472e, iron: 0x403a35, ironDoor: 0x524841, brass: 0xb89553, teal: 0x327d78 };
 const loader = new THREE.TextureLoader();
@@ -309,9 +310,10 @@ const PLACE = {
 function placeInRoom(m, room, cell, p) {
   const cx = (room.x + room.w / 2) * cell, cz = (room.y + room.h / 2) * cell, half = room.w * cell / 2;
   const inX = -room.door.dx, inZ = -room.door.dy; // 문에서 방 안쪽으로 향하는 방향
-  const out = p.wall === 'side' ? [-inZ, inX] : [inX, inZ]; // 방 가운데에서 붙일 벽 쪽으로
+  const out = p.wall === 'side' ? [-inZ, inX] : p.wall === 'side2' ? [inZ, -inX] : [inX, inZ]; // 방 가운데에서 붙일 벽 쪽으로
   const dist = p.wall === 'center' ? m.size[2] / 2 : half - (p.gap || 0); // 방 가운데에서 모형 뒷면까지
-  const bx = cx + out[0] * dist, bz = cz + out[1] * dist; // 모형 뒷면 위치
+  const a = p.along || 0; // 벽을 따라 옮김(m)
+  const bx = cx + out[0] * dist - out[1] * a, bz = cz + out[1] * dist + out[0] * a; // 모형 뒷면 위치
   m.group.position.set(bx, m.centerY, bz);
   m.group.rotation.y = Math.atan2(-out[0], -out[1]);
   return { bx, bz, fx: -out[0], fz: -out[1] };
@@ -346,11 +348,98 @@ export function makeNote(n, x, z, fx, fz) {
   return { group: g, front: { x: x + fx * 0.033, z: z + fz * 0.033, y: 1.52 }, dir: { x: fx, z: fz } };
 }
 
+// 가구 (임시 모형, rooms.js 치수). 어느 쪽에서 봐도 자연스럽게: 뒤·옆·위·아래판이 다 있고,
+// 서랍은 몸통 안 레일에서 45%만 나오며, 재료는 선반·바닥판·서랍 바닥 위에 놓임
+function furniture(f) {
+  const g = new THREE.Group(), T = 0.025, { w, h, d } = f;
+  const base = f.wall ? -h / 2 : f.counter || 0, inner = new THREE.Color(f.color).multiplyScalar(0.7).getHex();
+  if (f.counter) { // 받침장 (위에 가전이 놓임)
+    box(g, Math.max(w + 0.2, 0.8), f.counter - 0.04, Math.max(d, 0.6), 0x8a6a4a, 0, (f.counter - 0.04) / 2, Math.max(d, 0.6) / 2);
+    box(g, Math.max(w + 0.24, 0.84), 0.04, Math.max(d, 0.6) + 0.02, 0xd8cbb2, 0, f.counter - 0.02, (Math.max(d, 0.6) + 0.02) / 2);
+  }
+  box(g, w, h, T, inner, 0, base + h / 2, T / 2);                                      // 뒤판
+  for (const s of [-1, 1]) box(g, T, h, d, f.color, s * (w / 2 - T / 2), base + h / 2, d / 2); // 옆판
+  box(g, w - 2 * T, T, d - T, inner, 0, base + T / 2, (d + T) / 2);                    // 바닥판
+  if (f.open !== 'lid') box(g, w, T, d, f.color, 0, base + h - T / 2, d / 2);          // 윗판
+  let restY = base + T, holder = g, anims = [];
+  const lockAt = (parent, x, y, z) => { box(parent, 0.18, 0.18, 0.015, C.brass, x, y, z); disc(parent, 0.035, 0.006, C.iron, x, y, z + 0.009); };
+  if (f.open === 'door') {
+    if (h > 1.2) { box(g, w - 2 * T, T, d - T, inner, 0, base + h * 0.5, (d + T) / 2); restY = base + h * 0.5 + T / 2; } // 선반
+    const door = new THREE.Group(); // 오른쪽 모서리 경첩
+    door.position.set(w / 2, base, d);
+    g.add(door);
+    box(door, w, h, T, f.color, -w / 2, h / 2, T / 2);
+    box(door, 0.03, Math.min(0.3, h * 0.5), 0.03, C.iron, -w + 0.06, Math.min(h * 0.5, 1.05), T + 0.015); // 손잡이
+    lockAt(door, -w / 2, Math.min(h * 0.5, 1.05), T + 0.0075);
+    anims = [{ pivot: door, axis: 'y', to: 100 }];
+  } else if (f.open === 'drawer') {
+    const dh = Math.min(0.24, h * 0.35), top = base + h - T, dd = d - T;
+    box(g, w, h - dh - T, T, f.color, 0, base + (h - dh - T) / 2, d - T / 2);           // 서랍 아래 앞판(고정)
+    box(g, w - 2 * T, T, dd, inner, 0, top - dh - T / 2, (d + T) / 2);                // 서랍 받침판
+    const dr = new THREE.Group();
+    g.add(dr);
+    box(dr, w - 0.01, dh - 0.01, T, f.color, 0, top - dh / 2, d - T / 2);              // 서랍 앞
+    box(dr, w - 2 * T - 0.01, 0.012, dd - T, inner, 0, top - dh + 0.006, T + (dd - T) / 2);
+    for (const s of [-1, 1]) box(dr, 0.012, dh * 0.75, dd - T, inner, s * (w / 2 - T - 0.007), top - dh + dh * 0.375, T + (dd - T) / 2);
+    box(dr, w - 2 * T - 0.01, dh * 0.75, 0.012, inner, 0, top - dh + dh * 0.375, T + 0.006);
+    box(dr, Math.min(0.2, w * 0.4), 0.025, 0.03, C.iron, 0, top - dh / 2 + 0.05, d + 0.015); // 손잡이
+    lockAt(dr, 0, top - dh / 2 - 0.02, d + 0.0075);
+    holder = dr; restY = top - dh + 0.012;
+    anims = [{ pivot: dr, pos: 'z', to: dd * 0.55 }];
+  } else if (f.open === 'lid') {
+    box(g, w, h, T, f.color, 0, base + h / 2, d - T / 2);                               // 앞판
+    const lid = new THREE.Group(); // 뒤쪽 위 모서리 경첩
+    lid.position.set(0, base + h, 0);
+    g.add(lid);
+    box(lid, w + 0.02, T, d + 0.02, f.color, 0, T / 2, d / 2);
+    lockAt(g, 0, base + h - 0.12, d + 0.0075);
+    anims = [{ pivot: lid, axis: 'x', to: -85 }]; // 뒤가 벽이라 90° 넘게 젖히지 않음
+  } else { // oven: 아래 경첩 문, 위에 화구
+    box(g, w, 0.15, T, 0x403a35, 0, base + h - 0.075 - T, d - T / 2);                  // 조작부
+    for (const x of [-w / 4, w / 4]) for (const z of [d / 3, (2 * d) / 3]) disc(g, 0.14, 0.012, 0x2c2017, x, base + h + 0.006, z).rotation.x = 0;
+    box(g, w, 0.1, T, 0x403a35, 0, base + 0.05, d - T / 2);                           // 아래 굽(문이 바닥에 닿지 않게)
+    const door = new THREE.Group();
+    door.position.set(0, base + 0.1, d);
+    g.add(door);
+    const dh = h - 0.25 - T;
+    box(door, w, dh, T, f.color, 0, dh / 2, T / 2);
+    box(door, w * 0.6, 0.03, 0.03, C.iron, 0, dh - 0.06, T + 0.015);
+    lockAt(door, 0, dh * 0.55, T + 0.0075);
+    anims = [{ pivot: door, axis: 'x', to: 88 }];
+  }
+  const item = box(holder, 0.14, 0.1, 0.12, f.item[1], 0, restY + 0.05, d * 0.45); // 재료
+  const W = f.counter ? Math.max(w + 0.24, 0.84) : w, D = f.counter ? Math.max(d, 0.6) + 0.02 : d;
+  return {
+    group: g, size: [W, f.wall ? h : base + h, D], centerY: f.wall ? f.wall + h / 2 : 0, item,
+    solve: () => anims,
+  };
+}
+
+// 메인 오브젝트 옆 봉인 받침: 재료 n개를 끼우는 칸 (임시)
+export function makeSeal(n, main) {
+  const g = new THREE.Group();
+  box(g, 0.5, 0.9, 0.35, C.woodDark, 0, 0.45, 0.175);
+  box(g, 0.56, 0.03, 0.4, C.brass, 0, 0.915, 0.2);
+  const xs = [...Array(n)].map((_, i) => (i - (n - 1) / 2) * 0.12);
+  for (const x of xs) disc(g, 0.08, 0.01, C.iron, x, 0.93, 0.2).rotation.x = 0;
+  const back = { x: main.front.x - main.dir.x * main.size[2], z: main.front.z - main.dir.z * main.size[2] };
+  const tx = -main.dir.z, tz = main.dir.x, off = main.size[0] / 2 + 0.55;
+  const bx = back.x + tx * off, bz = back.z + tz * off;
+  g.position.set(bx, 0, bz);
+  g.rotation.y = Math.atan2(main.dir.x, main.dir.z);
+  return {
+    group: g, solid: { x: bx + main.dir.x * 0.18, z: bz + main.dir.z * 0.18, r: 0.3 },
+    fill(i, color) { box(g, 0.07, 0.07, 0.07, color, xs[i], 0.97, 0.2); },
+  };
+}
+
 // room: 방(칸 단위), cell: 칸 크기(m). 반환: 모형 + 월드 배치 정보
 export function makeObject(o, room, cell) {
   const type = o.kind === 'clue' ? (o.look || o.mode) : o.kind;
-  const m = BUILD[type](o.question || {}, o);
-  const { bx, bz, fx, fz } = placeInRoom(m, room, cell, PLACE[type]);
+  const m = type === 'furniture' ? furniture(THEMES[o.theme].furniture[o.slot]) : BUILD[type](o.question || {}, o);
+  const place = type !== 'furniture' ? PLACE[type] : o.theme === 'bathroom' // 화장실: 열쇠 상자 맞은편 벽
+    ? { wall: 'side2', along: o.slot ? 3 : -3 } : { wall: o.slot < 2 ? 'side' : 'side2', along: o.slot % 2 ? 4.2 : -4.2 };
+  const { bx, bz, fx, fz } = placeInRoom(m, room, cell, place);
 
   // 청록 테두리: 모형보다 0.06m 큰 상자를 뒷면만 그려 윤곽처럼 보이게 함
   const [w, h, d] = m.size, t = 0.06;

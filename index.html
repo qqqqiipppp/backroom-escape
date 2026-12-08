@@ -24,7 +24,14 @@
 
   /* 진행 패널 */
   #hudp { position: fixed; left: 24px; top: 24px; width: 324px; min-height: 190px; padding: 12px 20px 14px; pointer-events: none }
-  body:not(.started) :is(#hudp, #items, #boardBtn, #map) { display: none }
+  body:not(.started) :is(#hudp, #items, #boardBtn, #map, #parts) { display: none !important }
+  #parts { position: fixed; left: 24px; top: 250px; width: 324px; padding: 10px 20px 12px; pointer-events: none; display: none }
+  #parts .n { font-size: 20px; font-weight: bold }
+  #parts .slots { display: flex; gap: 8px; margin-top: 6px }
+  #parts .s { flex: 1; height: 58px; border: 2px dashed #6a5640; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px }
+  #parts .s.on { border: 2px solid var(--brass); background: #4a3426 }
+  #parts .s i { width: 22px; height: 22px; border-radius: 5px }
+  #parts .s span { font-size: 14px }
   #hudp .n { font-size: 22px; font-weight: bold }
   #clues { display: flex; gap: 9px; margin-top: 8px; align-items: center }
   #clues .c { width: 42px; height: 54px; border: 2px solid var(--brass); border-radius: 6px; background: var(--ink);
@@ -182,6 +189,7 @@
   <div class="bar"><i id="energyBar"></i></div>
   <div class="t" id="timeText">탐색 시간 0:00</div>
 </div>
+<div id="parts" class="wood"></div>
 <div id="warn" class="wood"></div>
 <div id="hurt"></div>
 <div id="stick"><div id="knob"></div></div>

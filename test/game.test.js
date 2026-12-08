@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { generateLevel } from '../src/maze.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText } from '../src/game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, sealed, furnitureOf } from '../src/game.js';
 
 const pack = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url)));
 const right = q => q.type === 'multi' ? q.answer.map(String) : q.type === 'choice' || q.type === 'order' ? q.answer : String([].concat(q.answer)[0]);
@@ -10,9 +10,14 @@ const right = q => q.type === 'multi' ? q.answer.map(String) : q.type === 'choic
 const wrong2 = q => q.type === 'choice' ? (q.answer + 1) % q.options.length : q.type === 'order' ? [...q.answer].reverse()
   : q.type === 'multi' ? ['-1'] : '틀림-1';
 
-test('오브젝트 배치: 단서 4·열쇠 1·탈출 1, 문제는 겹치지 않음, 같은 시드면 같은 결과', () => {
+test('오브젝트 배치: 단서 4·열쇠 1·탈출 1 + 가구 18(단서 방 4개씩, 화장실 2개), 23문제 겹치지 않음, 같은 시드면 같은 결과', () => {
   const lv = generateLevel(7), g = setupGame(lv, pack, 7), g2 = setupGame(lv, pack, 7);
-  assert.deepEqual(g.objects.map(o => o.kind).sort(), ['clue', 'clue', 'clue', 'clue', 'final', 'key']);
+  assert.deepEqual(g.objects.filter(o => o.kind !== 'furniture').map(o => o.kind).sort(), ['clue', 'clue', 'clue', 'clue', 'final', 'key']);
+  for (const o of g.objects.filter(o => o.kind === 'clue' || o.kind === 'key'))
+    assert.equal(furnitureOf(g, o).length, o.kind === 'key' ? 2 : 4);
+  assert.deepEqual(clues(g).map(o => o.theme).sort(), ['bedroom', 'kitchen', 'playroom', 'study']);
+  assert.equal(g.objects.filter(o => o.question).length, 23);
+  assert.ok(g.objects.filter(o => o.kind === 'furniture').every(o => pack.sub.includes(o.question)));
   const ids = g.objects.filter(o => o.question).map(o => o.question.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(g.code.length, 4);
@@ -54,7 +59,7 @@ test('ENERGY: 20씩 줄고 0 아래로 내려가지 않음', () => {
 });
 
 test('문제가 5개보다 적어도 한 판이 만들어짐', () => {
-  const g = setupGame(generateLevel(1), { questions: pack.questions.slice(0, 2) }, 1);
+  const g = setupGame(generateLevel(1), { questions: pack.main.slice(0, 2) }, 1);
   assert.ok(g.objects.filter(o => o.question).every(o => o.question));
 });
 
@@ -62,6 +67,18 @@ test('한 판 끝까지: 오답 → 정답 → 열쇠 없이 탈출 불가 → �
   for (let seed = 1; seed <= 50; seed++) {
     const g = setupGame(generateLevel(seed), pack, seed);
     const c = clues(g);
+    assert.ok(sealed(g, c[0]));
+    assert.equal(answer(g, c[0], right(c[0].question)), null, '가구를 다 열기 전엔 메인을 못 풂');
+    const fs = g.objects.filter(o => o.kind === 'furniture');
+    const f0 = fs[0], w1 = g.wrong;
+    assert.equal(answer(g, f0, wrong2(f0.question)).ok, false);
+    assert.equal(g.wrong, w1 + 1, '가구 1단계 오답도 틀린 횟수');
+    for (const f of fs) {
+      let r = answer(g, f, right(f.question));
+      if (needsAction(f)) r = answer(g, f, right(f.question));
+      assert.deepEqual(r.reward, { type: 'part', item: f.item });
+    }
+    assert.ok(!sealed(g, c[0]));
     const q0 = c[0].question;
     const wrong = q0.type === 'choice' ? (q0.answer + 1) % q0.options.length : q0.type === 'multi' ? ['-1', '-1']
       : q0.type === 'order' ? [...q0.answer].reverse() : q0.type === 'word' ? '틀린답' : '-12345';

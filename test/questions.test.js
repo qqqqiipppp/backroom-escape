@@ -51,8 +51,8 @@ test('글자 답 (단어 자물쇠 대비)', () => {
 
 test('샘플 문제 팩: 형식이 맞고 각 문제의 정답이 실제로 정답 처리됨', () => {
   const pack = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url)));
-  assert.ok(pack.questions.length >= 5, '한 판에 문제 5개 필요');
-  for (const q of pack.questions) {
+  assert.ok(pack.main.length >= 5 && pack.sub.length >= 18, '한 판에 메인 5 + 가구 18문제 필요');
+  for (const q of [...pack.main, ...pack.sub]) {
     assert.ok(['choice', 'number', 'multi', 'order', 'word'].includes(q.type), q.id);
     if (q.type === 'order') assert.deepEqual([...q.answer].sort(), q.items.map((_, i) => i), q.id);
     if (q.type === 'choice') assert.ok(q.answer >= 0 && q.answer < q.options.length, q.id);
