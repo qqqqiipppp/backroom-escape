@@ -46,7 +46,11 @@ export function createMonster(lv, ok, rnd) {
 export function stepMonster(m, dt, ctx) {
   const N = ctx.lv.size, here = m.cy * N + m.cx, pd = ctx.toPlayer[here];
   // 상태 바꾸기
-  if (m.state === 'decoy' || m.state === 'lurk') {
+  if (m.state === 'lurk') { // 문 앞에 도착한 뒤부터 10초를 셈 (가는 길이 너무 길면 25초 뒤 포기)
+    if (ctx.lurkFlow && ctx.lurkFlow[here] === 0) m.t -= dt; else m.travel -= dt;
+    if (m.t <= 0 || m.travel <= 0) m.state = 'wander';
+  }
+  if (m.state === 'decoy') {
     m.t -= dt;
     if (m.t <= 0) { if (m.state === 'decoy') m.decoyDone = true; m.state = 'wander'; } // 인형 하나는 한 번만 속임
   }
@@ -83,7 +87,7 @@ export function stepMonster(m, dt, ctx) {
   } else { m.x += dx / d * step; m.z += dz / d * step; }
 }
 
-export function alertLurk(m) { m.state = 'lurk'; m.t = LURK_TIME; m.next = null; }
+export function alertLurk(m) { m.state = 'lurk'; m.t = LURK_TIME; m.travel = 25; m.next = null; }
 
 // 학생과 부딪힌 뒤: 멀리 떨어진 복도 칸으로 사라졌다 나타남
 export function banish(m, ctx) {

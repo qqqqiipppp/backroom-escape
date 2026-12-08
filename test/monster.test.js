@@ -45,12 +45,14 @@ test('오답 → 그 방 문 앞까지 와서 기다리다 돌아감', () => {
   const o = doorOutside(lv.rooms[2]);
   const ctx = { lv, ok, toPlayer: NONE(lv.size), lurkFlow: flowField(lv, ok, o.x, o.y) };
   alertLurk(m);
-  m.t = 99; // 도착할 때까지 충분히
+  m.travel = 999; // 멀어도 도착할 때까지
   let i = 0;
   while ((m.cx !== o.x || m.cy !== o.y) && i++ < 5000) stepMonster(m, 0.05, ctx);
   assert.ok(i < 5000, '문 앞에 오지 못함');
-  m.t = 1;
-  for (let k = 0; k < 40; k++) stepMonster(m, 0.05, ctx);
+  assert.ok(m.t > 9.9, '가는 동안 대기 시간이 줄어듦');
+  for (let k = 0; k < 180; k++) stepMonster(m, 0.05, ctx); // 9초: 아직 기다림
+  assert.equal(m.state, 'lurk');
+  for (let k = 0; k < 40; k++) stepMonster(m, 0.05, ctx); // 10초를 넘기면 돌아감
   assert.equal(m.state, 'wander');
 });
 
