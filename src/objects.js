@@ -51,7 +51,7 @@ function box(parent, w, h, d, color, x, y, z) {
   parent.add(m);
   return m;
 }
-function plate(parent, w, h, map, x, y, z) { // 정면(+z)을 보는 데칼 평면
+function plate(parent, w, h, map, x, y, z) { // 정면(+z)을 보는 데칼 평면 (map이 없으면 나중에 재질 지정)
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map, transparent: true }));
   m.position.set(x, y, z);
   parent.add(m);
@@ -96,25 +96,56 @@ const BUILD = {
     };
   },
   // 3. 방향 자물쇠 (벽걸이형, 중심 1.52) 0.51 × 0.63 × 0.135
-  keys(q) { // 열쇠 꾸러미 (임시 모형: GPT 디자인이 오면 교체). 위: 이름표 달린 열쇠 4개, 아래: 열쇠 구멍
-    const g = new THREE.Group(), z = 0.0675;
-    box(g, 0.51, 0.63, z, C.iron, 0, 0, z / 2);
-    box(g, 0.44, 0.03, 0.04, C.brass, 0, 0.25, z + 0.02); // 열쇠 걸이
-    (q.options || LETTERS).forEach((_, i) => {
-      const x = -0.15 + i * 0.1;
-      disc(g, 0.05, 0.012, C.brass, x, 0.2, z + 0.03);
-      box(g, 0.014, 0.1, 0.01, C.brass, x, 0.12, z + 0.03);
-      plate(g, 0.07, 0.07, textTex(LETTERS[i], { size: 0.7 }), x, 0.03, z + 0.04);
+  // 열쇠 꾸러미 (06-keyring.md, 문 맞은편 벽, 철판 중심 1.47m) 0.78 × 0.94 × 0.30
+  // 왼쪽: 이름표 달린 열쇠 2×2, 오른쪽: 열쇠 구멍이 있는 수납함(정답 열쇠를 돌리면 문이 오른쪽으로 95° 열리고 단서 쪽지)
+  keys(q) {
+    const g = new THREE.Group(), B = 0.045;
+    box(g, 0.78, 0.94, B, C.iron, 0, 0, B / 2);
+    for (const y of [-0.461, 0.461]) box(g, 0.78, 0.018, 0.016, C.brass, 0, y, B + 0.008);
+    for (const x of [-0.381, 0.381]) box(g, 0.018, 0.904, 0.016, C.brass, x, 0, B + 0.008);
+    const hung = (q.options || LETTERS).map((_, i) => {
+      const hx = i % 2 ? -0.137 : -0.296, hy = i < 2 ? 0.26 : -0.04;
+      disc(g, 0.028, 0.07, C.brass, hx, hy, B + 0.035); // 걸이
+      const k = new THREE.Group();
+      k.position.set(hx, hy - 0.03, B + 0.03);
+      g.add(k);
+      disc(k, 0.058, 0.022, C.brass, 0, -0.03, 0);             // 손잡이
+      box(k, 0.018, 0.108, 0.015, C.brass, 0, -0.11, 0);         // 자루
+      for (const y of [-0.15, -0.12]) box(k, 0.02, 0.024, 0.015, C.brass, 0.018, y, 0); // 이빨
+      plate(k, 0.105 * 1.4, 0.105 * 1.4, textTex(LETTERS[i], { base: 'key-ring-tag', region: [163, 155, 217, 181], size: 0.75 }), -0.06, -0.15, 0.02);
+      return k;
     });
-    disc(g, 0.2, 0.02, C.brass, 0, -0.17, z + 0.01);
-    plate(g, 0.14, 0.14, decal('chest-keyhole'), 0, -0.17, z + 0.022);
-    const inKey = new THREE.Group(); // 정답이면 구멍에 꽂힌 열쇠가 90° 돌아감
-    inKey.position.set(0, -0.17, z + 0.03);
+    const CX = 0.163, CY = -0.01, D = 0.205, T = 0.025; // 수납함
+    for (const x of [-0.2 + T / 2, 0.2 - T / 2]) box(g, T, 0.48, D, C.wood, CX + x, CY, B + D / 2);
+    for (const y of [-0.24 + T / 2, 0.24 - T / 2]) box(g, 0.4, T, D, C.wood, CX, CY + y, B + D / 2);
+    box(g, 0.34, 0.024, 0.16, 0x70482f, CX, -0.052, B + 0.09);  // 선반 (윗면 1.43m)
+    const note = plate(g, 0.145, 0.105, null, CX, -0.035, B + 0.1);
+    note.material = new THREE.MeshLambertMaterial({ color: 0xe9d6b0, side: THREE.DoubleSide });
+    note.rotation.x = -THREE.MathUtils.degToRad(70);
+    const door = new THREE.Group(); // 오른쪽 경첩
+    door.position.set(CX + 0.195, CY, B + D + 0.0175);
+    g.add(door);
+    box(door, 0.39, 0.44, 0.035, C.wood, -0.195, 0, 0);
+    for (const y of [-0.12, 0.12]) box(door, 0.355, 0.027, 0.01, 0x70482f, -0.195, y, 0.022);
+    for (const y of [-0.15, 0.15]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.083, 8), mat(C.iron)); h.position.set(0, y, 0.01); door.add(h); }
+    const lockX = 0.061 - (CX + 0.195);
+    const lockPlate = box(door, 0.14, 0.18, 0.015, C.brass, lockX, 0, 0.025);
+    plate(door, 0.18, 0.18, decal('key-ring-lock-plate'), lockX, 0, 0.034);
+    const inKey = new THREE.Group(); // 꽂혀서 돌아가는 열쇠
+    inKey.position.set(lockX, 0, 0.05);
     inKey.visible = false;
-    g.add(inKey);
-    box(inKey, 0.014, 0.1, 0.01, C.brass, 0, 0.05, 0.01);
-    disc(inKey, 0.06, 0.012, C.brass, 0, 0.12, 0.01);
-    return { group: g, size: [0.51, 0.63, 0.135], centerY: 1.52, solve() { inKey.visible = true; return { pivot: inKey, axis: 'z', to: -90 }; } };
+    door.add(inKey);
+    box(inKey, 0.012, 0.012, 0.09, C.brass, 0, 0, 0.03);
+    disc(inKey, 0.058, 0.022, C.brass, 0, 0, 0.09);
+    return {
+      group: g, size: [0.78, 0.94, 0.3], centerY: 1.47,
+      solve() {
+        hung[q.answer] && (hung[q.answer].visible = false);
+        inKey.visible = true;
+        lockPlate.material.color.setHex(0xf0c77f);
+        return [{ pivot: inKey, axis: 'z', to: -90 }, { pivot: door, axis: 'y', to: 95 }];
+      },
+    };
   },
   // 4. 순서 버튼 판 (벽걸이형, 중심 1.48) 0.96 × 0.63 × 0.1275
   order(q) {

@@ -57,45 +57,13 @@ scene.add(floor);
 
 // 방을 둘러싼 벽 = 나무 판자, 그 밖의 복도 벽(기둥) = 거친 콘크리트 → 방과 복도가 한눈에 구분됨
 const roomWall = (x, y) => lv.rooms.some(r => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h);
-// 거친 콘크리트 (임시: 코드로 그림, GPT 텍스처가 오면 교체)
-function concreteTex() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const g = c.getContext('2d'), rnd = makeRng(7);
-  g.fillStyle = '#8c877e'; g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 60; i++) { // 얼룩
-    const x = rnd() * 512, y = rnd() * 512, r = 20 + rnd() * 70, gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, `rgba(${rnd() < .5 ? '60,55,48' : '170,165,155'},${0.08 + rnd() * 0.12})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  for (let i = 0; i < 9000; i++) { // 거친 알갱이
-    g.fillStyle = `rgba(${rnd() < .5 ? '40,36,30' : '215,210,200'},${rnd() * 0.25})`;
-    g.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 2, 1 + rnd() * 2);
-  }
-  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(35,30,25,.45)'; g.beginPath(); g.arc(rnd() * 512, rnd() * 512, 1 + rnd() * 3, 0, 7); g.fill(); } // 기공
-  g.strokeStyle = 'rgba(50,45,40,.35)'; g.lineWidth = 2; // 거푸집 자국
-  for (const y of [170, 341]) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
-  g.strokeStyle = 'rgba(40,35,30,.5)'; g.lineWidth = 1.2; // 잔금
-  for (let k = 0; k < 4; k++) {
-    let x = rnd() * 512, y = rnd() * 512;
-    g.beginPath(); g.moveTo(x, y);
-    for (let s = 0; s < 8; s++) { x += (rnd() - 0.5) * 40; y += 10 + rnd() * 20; g.lineTo(x, y); }
-    g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(1, WALL_H / CELL);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
 const visible = { wood: [], concrete: [] }; // 바닥과 맞닿은 벽 칸만 그림
 for (let y = 0; y < lv.size; y++)
   for (let x = 0; x < lv.size; x++)
     if (isWall(lv, x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isWall(lv, x + dx, y + dy)))
       visible[roomWall(x, y) ? 'wood' : 'concrete'].push([x, y]);
 const m = new THREE.Matrix4();
-for (const [kind, map] of [['wood', wallTex], ['concrete', concreteTex()]]) {
+for (const [kind, map] of [['wood', wallTex], ['concrete', tex('concrete', 1, WALL_H / CELL)]]) { // 06-keyring.md: 3m×3m마다 반복
   const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(CELL, WALL_H, CELL), new THREE.MeshLambertMaterial({ map }), visible[kind].length);
   visible[kind].forEach(([x, y], i) => walls.setMatrixAt(i, m.makeTranslation((x + .5) * CELL, WALL_H / 2, (y + .5) * CELL)));
   scene.add(walls);
@@ -705,7 +673,7 @@ function drawMap() {
   for (let y = 0; y < lv.size; y++)
     for (let x = 0; x < lv.size; x++) {
       if (isWall(lv, x, y)) { // 콘크리트 기둥은 회색, 방 벽은 바탕색(짙은 갈색) 그대로
-        if (!roomWall(x, y)) { mg.fillStyle = '#6f6a62'; mg.fillRect(x * MAP_S, y * MAP_S, MAP_S, MAP_S); }
+        if (!roomWall(x, y)) { mg.fillStyle = '#595b5e'; /* 06: 통로·방 벽과 대비가 고른 기둥색 */ mg.fillRect(x * MAP_S, y * MAP_S, MAP_S, MAP_S); }
         continue;
       }
       const r = lv.roomOf[y * lv.size + x];
