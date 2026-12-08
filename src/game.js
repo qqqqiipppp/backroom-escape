@@ -59,9 +59,15 @@ export function setupGame(lv, pack, seed) {
 // 2단계(조작 창)에서 그 답을 오브젝트 방식으로 넣으면 풀림(solved). 키패드 받침대(board)는 1단계로 끝.
 export const needsAction = o => o.mode !== 'board';
 
-// 메인 오브젝트는 같은 방 가구를 다 열어 재료를 모아야 봉인이 풀림
+// 메인 오브젝트는 같은 방 가구를 다 열고 재료를 주워 받침에 모아야 봉인이 풀림 (08-rooms-furniture.md)
 export const furnitureOf = (game, o) => game.objects.filter(f => f.kind === 'furniture' && f.room === o.room);
-export const sealed = (game, o) => o.kind !== 'furniture' && furnitureOf(game, o).some(f => !f.solved);
+export const sealed = (game, o) => o.kind !== 'furniture' && furnitureOf(game, o).some(f => !f.picked);
+// 열린 가구에서 재료 줍기 (한 번만). 반환: 주웠으면 true
+export function pick(game, f) {
+  if (f.kind !== 'furniture' || !f.solved || f.picked) return false;
+  f.picked = true;
+  return true;
+}
 
 export function answer(game, o, input) {
   if (o.solved || !o.question || sealed(game, o)) return null;

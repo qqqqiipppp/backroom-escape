@@ -301,8 +301,8 @@ const BUILD = {
 //   gap = 바닥형이 벽에서 떨어진 거리, mounted = 벽걸이형
 const PLACE = {
   dial: { wall: 'far', gap: 0.55 }, keys: { wall: 'far', mounted: true }, order: { wall: 'far', mounted: true },
-  key: { wall: 'side', gap: 0.45 }, final: { wall: 'far', gap: 0 }, board: { wall: 'center' },
-  word: { wall: 'side', mounted: true }, frame: { wall: 'side', mounted: true },
+  key: { wall: 'far', gap: 0.45 }, final: { wall: 'far', gap: 0 }, board: { wall: 'far', gap: 0.45 }, // 08: 메인은 맞은편 벽 가운데(양옆 벽은 가구)
+  word: { wall: 'far', mounted: true }, frame: { wall: 'far', mounted: true },
   poster: { wall: 'far', mounted: true }, pictures: { wall: 'far', mounted: true },
 };
 
@@ -348,108 +348,149 @@ export function makeNote(n, x, z, fx, fz) {
   return { group: g, front: { x: x + fx * 0.033, z: z + fz * 0.033, y: 1.52 }, dir: { x: fx, z: fz } };
 }
 
-// 가구 (임시 모형, rooms.js 치수). 어느 쪽에서 봐도 자연스럽게: 뒤·옆·위·아래판이 다 있고,
-// 서랍은 몸통 안 레일에서 45%만 나오며, 재료는 선반·바닥판·서랍 바닥 위에 놓임
+// 가구 (08-rooms-furniture.md 제작표 → furniture-data.js). 모형 좌표: x = u, y = 높이, z = d + D (뒤판 뒤끝이 z = 0, 벽)
+// 움직이는 부품은 개폐축(경첩·레일)에 매단 그룹에 넣어 물리 축대로 돌거나 미끄러짐
+function part(p) {
+  const m = new THREE.MeshLambertMaterial({ color: p.color, transparent: !!p.opacity, opacity: p.opacity ?? 1 });
+  let mesh;
+  if (p.box) mesh = new THREE.Mesh(new THREE.BoxGeometry(...p.box), m);
+  else if (p.cyl) {
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(p.cyl[0] / 2, p.cyl[0] / 2, p.cyl[1], 16), m);
+    if (p.axis === 'u') mesh.rotation.z = Math.PI / 2; else if (p.axis === 'd') mesh.rotation.x = Math.PI / 2;
+  } else mesh = new THREE.Mesh(new THREE.SphereGeometry(p.sph / 2, 14, 10), m);
+  if (p.tilt) mesh.rotation.z = THREE.MathUtils.degToRad(p.tilt);
+  return mesh;
+}
 function furniture(f) {
-  const g = new THREE.Group(), T = 0.025, { w, h, d } = f;
-  const base = f.wall ? -h / 2 : f.counter || 0, inner = new THREE.Color(f.color).multiplyScalar(0.7).getHex();
-  if (f.counter) { // 받침장 (위에 가전이 놓임)
-    box(g, Math.max(w + 0.2, 0.8), f.counter - 0.04, Math.max(d, 0.6), 0x8a6a4a, 0, (f.counter - 0.04) / 2, Math.max(d, 0.6) / 2);
-    box(g, Math.max(w + 0.24, 0.84), 0.04, Math.max(d, 0.6) + 0.02, 0xd8cbb2, 0, f.counter - 0.02, (Math.max(d, 0.6) + 0.02) / 2);
+  const g = new THREE.Group(), D = f.D, op = f.open;
+  const pv = new THREE.Group(); // 개폐축
+  if (op.pivot) pv.position.set(op.pivot[0], op.pivot[1], op.pivot[2] + D);
+  g.add(pv);
+  let minY = Infinity, maxY = 0;
+  for (const p of f.parts) {
+    const mesh = part(p), parent = p.move ? pv : g;
+    mesh.position.set(p.pos[0] - parent.position.x, p.pos[1] - parent.position.y, p.pos[2] + D - parent.position.z);
+    parent.add(mesh);
+    const hh = p.box ? p.box[1] / 2 : p.cyl ? (p.axis === 'y' ? p.cyl[1] : p.cyl[0]) / 2 : p.sph / 2;
+    minY = Math.min(minY, p.pos[1] - hh); maxY = Math.max(maxY, p.pos[1] + hh);
   }
-  box(g, w, h, T, inner, 0, base + h / 2, T / 2);                                      // 뒤판
-  for (const s of [-1, 1]) box(g, T, h, d, f.color, s * (w / 2 - T / 2), base + h / 2, d / 2); // 옆판
-  box(g, w - 2 * T, T, d - T, inner, 0, base + T / 2, (d + T) / 2);                    // 바닥판
-  if (f.open !== 'lid') box(g, w, T, d, f.color, 0, base + h - T / 2, d / 2);          // 윗판
-  let restY = base + T, holder = g, anims = [];
-  const lockAt = (parent, x, y, z) => { box(parent, 0.18, 0.18, 0.015, C.brass, x, y, z); disc(parent, 0.035, 0.006, C.iron, x, y, z + 0.009); };
-  if (f.open === 'door') {
-    if (h > 1.2) { box(g, w - 2 * T, T, d - T, inner, 0, base + h * 0.5, (d + T) / 2); restY = base + h * 0.5 + T / 2; } // 선반
-    const door = new THREE.Group(); // 오른쪽 모서리 경첩
-    door.position.set(w / 2, base, d);
-    g.add(door);
-    box(door, w, h, T, f.color, -w / 2, h / 2, T / 2);
-    box(door, 0.03, Math.min(0.3, h * 0.5), 0.03, C.iron, -w + 0.06, Math.min(h * 0.5, 1.05), T + 0.015); // 손잡이
-    lockAt(door, -w / 2, Math.min(h * 0.5, 1.05), T + 0.0075);
-    anims = [{ pivot: door, axis: 'y', to: 100 }];
-  } else if (f.open === 'drawer') {
-    const dh = Math.min(0.24, h * 0.35), top = base + h - T, dd = d - T;
-    box(g, w, h - dh - T, T, f.color, 0, base + (h - dh - T) / 2, d - T / 2);           // 서랍 아래 앞판(고정)
-    box(g, w - 2 * T, T, dd, inner, 0, top - dh - T / 2, (d + T) / 2);                // 서랍 받침판
-    const dr = new THREE.Group();
-    g.add(dr);
-    box(dr, w - 0.01, dh - 0.01, T, f.color, 0, top - dh / 2, d - T / 2);              // 서랍 앞
-    box(dr, w - 2 * T - 0.01, 0.012, dd - T, inner, 0, top - dh + 0.006, T + (dd - T) / 2);
-    for (const s of [-1, 1]) box(dr, 0.012, dh * 0.75, dd - T, inner, s * (w / 2 - T - 0.007), top - dh + dh * 0.375, T + (dd - T) / 2);
-    box(dr, w - 2 * T - 0.01, dh * 0.75, 0.012, inner, 0, top - dh + dh * 0.375, T + 0.006);
-    box(dr, Math.min(0.2, w * 0.4), 0.025, 0.03, C.iron, 0, top - dh / 2 + 0.05, d + 0.015); // 손잡이
-    lockAt(dr, 0, top - dh / 2 - 0.02, d + 0.0075);
-    holder = dr; restY = top - dh + 0.012;
-    anims = [{ pivot: dr, pos: 'z', to: dd * 0.55 }];
-  } else if (f.open === 'lid') {
-    box(g, w, h, T, f.color, 0, base + h / 2, d - T / 2);                               // 앞판
-    const lid = new THREE.Group(); // 뒤쪽 위 모서리 경첩
-    lid.position.set(0, base + h, 0);
-    g.add(lid);
-    box(lid, w + 0.02, T, d + 0.02, f.color, 0, T / 2, d / 2);
-    lockAt(g, 0, base + h - 0.12, d + 0.0075);
-    anims = [{ pivot: lid, axis: 'x', to: -85 }]; // 뒤가 벽이라 90° 넘게 젖히지 않음
-  } else { // oven: 아래 경첩 문, 위에 화구
-    box(g, w, 0.15, T, 0x403a35, 0, base + h - 0.075 - T, d - T / 2);                  // 조작부
-    for (const x of [-w / 4, w / 4]) for (const z of [d / 3, (2 * d) / 3]) disc(g, 0.14, 0.012, 0x2c2017, x, base + h + 0.006, z).rotation.x = 0;
-    box(g, w, 0.1, T, 0x403a35, 0, base + 0.05, d - T / 2);                           // 아래 굽(문이 바닥에 닿지 않게)
-    const door = new THREE.Group();
-    door.position.set(0, base + 0.1, d);
-    g.add(door);
-    const dh = h - 0.25 - T;
-    box(door, w, dh, T, f.color, 0, dh / 2, T / 2);
-    box(door, w * 0.6, 0.03, 0.03, C.iron, 0, dh - 0.06, T + 0.015);
-    lockAt(door, 0, dh * 0.55, T + 0.0075);
-    anims = [{ pivot: door, axis: 'x', to: 88 }];
-  }
-  const item = box(holder, 0.14, 0.1, 0.12, f.item[1], 0, restY + 0.05, d * 0.45); // 재료
-  const W = f.counter ? Math.max(w + 0.24, 0.84) : w, D = f.counter ? Math.max(d, 0.6) + 0.02 : d;
+  const ii = f.itemInfo, holder = f.itemMoves ? pv : g; // 재료: 선반(고정) 또는 서랍 바닥(가동) 위
+  const item = new THREE.Mesh(new THREE.BoxGeometry(...ii.size), new THREE.MeshLambertMaterial({ color: ii.color }));
+  item.position.set(f.item[0] - holder.position.x, f.item[1] - holder.position.y, f.item[2] + D - holder.position.z);
+  holder.add(item);
+  const anim = op.type === 'slide' ? { pivot: pv, pos: 'z', to: op.dist } : { pivot: pv, axis: op.type === 'door' ? 'y' : 'x', to: op.angle };
   return {
-    group: g, size: [W, f.wall ? h : base + h, D], centerY: f.wall ? f.wall + h / 2 : 0, item,
-    solve: () => anims,
+    group: g, size: [f.w, maxY - minY, D], centerY: 0, outlineY: (minY + maxY) / 2, frontY: Math.min((minY + maxY) / 2, 1.3), item,
+    solve: () => [anim],
   };
 }
+// 방 좌표 (X: 입구에서 볼 때 왼→오, Z: 입구→맞은편 벽, 0~15m) → 월드
+export function roomPoint(room, cell, X, Z) {
+  const inX = -room.door.dx, inZ = -room.door.dy, rx = -inZ, rz = inX, half = room.w * cell / 2;
+  const cx = (room.x + room.w / 2) * cell, cz = (room.y + room.h / 2) * cell;
+  return { x: cx + rx * (X - half) + inX * (Z - half), z: cz + rz * (X - half) + inZ * (Z - half), rx, rz, inX, inZ };
+}
+function placeOnWall(m, room, cell, f) { // 왼쪽(X=0)·오른쪽(X=15) 벽, 닫힌 정면 중심 Z
+  const p = roomPoint(room, cell, f.wall === 'L' ? 0 : room.w * cell, f.z), s = f.wall === 'L' ? 1 : -1;
+  const fx = p.rx * s, fz = p.rz * s;
+  m.group.position.set(p.x, 0, p.z);
+  m.group.rotation.y = Math.atan2(fx, fz);
+  return { bx: p.x, bz: p.z, fx, fz };
+}
 
-// 메인 오브젝트 옆 봉인 받침: 재료 n개를 끼우는 칸 (임시)
-export function makeSeal(n, main) {
-  const g = new THREE.Group();
-  box(g, 0.5, 0.9, 0.35, C.woodDark, 0, 0.45, 0.175);
-  box(g, 0.56, 0.03, 0.4, C.brass, 0, 0.915, 0.2);
-  const xs = [...Array(n)].map((_, i) => (i - (n - 1) / 2) * 0.12);
-  for (const x of xs) disc(g, 0.08, 0.01, C.iron, x, 0.93, 0.2).rotation.x = 0;
-  const back = { x: main.front.x - main.dir.x * main.size[2], z: main.front.z - main.dir.z * main.size[2] };
-  const tx = -main.dir.z, tz = main.dir.x, off = main.size[0] / 2 + 0.55;
-  const bx = back.x + tx * off, bz = back.z + tz * off;
-  g.position.set(bx, 0, bz);
-  g.rotation.y = Math.atan2(main.dir.x, main.dir.z);
+// 방 장식: 두 색 깔개, 벽 양각, 주등 (빛은 내지 않는 발광 갓 — 태블릿 성능)
+export function makeDecor(theme, room, cell) {
+  const g = new THREE.Group(), { rug, decor, lamp } = theme;
+  const at = (X, Z) => roomPoint(room, cell, X, Z);
+  const c = at(rug.x, rug.z), rot = Math.atan2(c.rx, c.rz);
+  for (const [w, d, y, col] of [[rug.w, rug.d, 0.004, rug.colors[1]], [rug.w - 0.5, rug.d - 0.5, 0.008, rug.colors[0]]]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: col }));
+    m.rotation.set(-Math.PI / 2, 0, rot);
+    m.position.set(c.x, y, c.z);
+    g.add(m);
+  }
+  const L = decor.wall === 'L', dp = at(L ? 0.0125 : room.w * cell - 0.0125, decor.z), s = L ? 1 : -1;
+  const dm = decor.round ? new THREE.Mesh(new THREE.CylinderGeometry(decor.size[0] / 2, decor.size[0] / 2, decor.size[2], 24), mat(decor.color))
+    : new THREE.Mesh(new THREE.BoxGeometry(decor.size[0], decor.size[1], decor.size[2]), mat(decor.color));
+  if (decor.round) dm.rotation.x = Math.PI / 2;
+  const dg = new THREE.Group();
+  dg.add(dm);
+  dg.position.set(dp.x, decor.y, dp.z);
+  dg.rotation.y = Math.atan2(dp.rx * s, dp.rz * s);
+  g.add(dg);
+  const lp = at(lamp.x, lamp.z);
+  const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.15, 20), new THREE.MeshBasicMaterial({ color: lamp.colors[0] }));
+  bulb.position.set(lp.x, lamp.y, lp.z);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.26, 0.14, 20, 1, true), new THREE.MeshLambertMaterial({ color: lamp.colors[1], side: THREE.DoubleSide }));
+  shade.position.set(lp.x, lamp.y + 0.12, lp.z);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.6, 6), mat(lamp.colors[1]));
+  rod.position.set(lp.x, lamp.y + 0.49, lp.z);
+  g.add(bulb, shade, rod);
+  return g;
+}
+
+// 메인 오브젝트 봉인 받침 (08 봉인 받침): 0.98(4칸) 또는 0.54(2칸) × 0.16 × 0.24m. 모형 원점 = 등판 뒤 아래 가운데
+const SLOT_X = { 4: [-0.33, -0.11, 0.11, 0.33], 2: [-0.11, 0.11] };
+export function makeSeal(n, main, type) {
+  const g = new THREE.Group(), W = n === 4 ? 0.98 : 0.54, xs = SLOT_X[n];
+  box(g, W, 0.16, 0.028, 0x543c31, 0, 0.08, 0.014);                          // 등판
+  box(g, W, 0.035, 0.212, 0x76563f, 0, 0.0175, 0.028 + 0.106);               // 바닥 선반
+  const lips = xs.map(x => {
+    box(g, 0.18, 0.008, 0.18, 0x362821, x, 0.039, 0.132);                    // 슬롯 바닥
+    return box(g, 0.18, 0.018, 0.012, 0x362821, x, 0.044, 0.228);            // 앞턱 (채우면 초록 테두리)
+  });
+  for (const s of [-1, 1]) box(g, 0.04, 0.12, 0.17, C.iron, s * (n === 4 ? 0.36 : 0.17), -0.06, 0.028 + 0.085); // 브래킷
+  box(g, 0.24, 0.055, 0.016, C.iron, 0, 0.125, 0.036);                       // 걸쇠 가이드
+  const latch = box(g, 0.13, 0.036, 0.028, C.brass, 0, 0.125, 0.05);
+  // 설치 (08 메인 설치 형태별): 기준점 = 메인 뒤(벽) 또는 정면, 높이 = 받침 아랫변
+  const d = main.dir, back = { x: main.front.x - d.x * main.size[2], z: main.front.z - d.z * main.size[2] };
+  const left = { x: -d.z, z: d.x }; // 메인을 바라보는 학생의 왼쪽
+  let base = back, y = 0.72, posts = 0;
+  if (type === 'pictures') y = 0.52;
+  if (main.centerY) y = Math.min(y, main.centerY + (main.oy || 0) - main.size[1] / 2 - 0.1 - 0.16); // 벽걸이 메인 아래로 0.10m 이상 띄움
+  if (type === 'dial' || type === 'key') { // 바닥형: 선반 앞끝이 정면에서 0.06m 앞, 지주 두 개로 받침
+    const k = type === 'key' ? 0.91 : 0;
+    base = { x: main.front.x + d.x * (0.06 - 0.24) + left.x * k, z: main.front.z + d.z * (0.06 - 0.24) + left.z * k };
+    y = type === 'key' ? 0.72 : 1.01; posts = type === 'key' ? 0.19 : 0.55;
+  }
+  if (type === 'board') { base = main.front; y = 0.58; }
+  g.position.set(base.x, y, base.z);
+  g.rotation.y = Math.atan2(d.x, d.z);
+  if (posts) {
+    for (const s of [-1, 1]) box(g, 0.045, y + 0.16, 0.045, C.iron, s * posts, (0.16 - y) / 2, -0.0225);
+    box(g, posts * 2, 0.06, 0.045, C.iron, 0, 0.1, -0.0225);
+  }
   return {
-    group: g, solid: { x: bx + main.dir.x * 0.18, z: bz + main.dir.z * 0.18, r: 0.3 },
-    fill(i, color) { box(g, 0.07, 0.07, 0.07, color, xs[i], 0.97, 0.2); },
+    group: g,
+    solid: posts ? { x: base.x + d.x * 0.12, z: base.z + d.z * 0.12, r: posts + 0.05 } : null,
+    // 재료 한 칸 채우기: 슬롯 위 0.045m에서 내려옴 (0~0.24초)
+    fill(i, info, instant) {
+      const it = new THREE.Mesh(new THREE.BoxGeometry(...info.size.map(v => Math.min(v, 0.16))), mat(info.color));
+      it.position.set(xs[i], 0.043 + Math.min(info.size[1], 0.16) / 2 + (instant ? 0 : 0.045), 0.132);
+      g.add(it);
+      lips[i].material = mat(0x79b69a);
+      return { pivot: it, pos: 'y', to: 0.043 + Math.min(info.size[1], 0.16) / 2 };
+    },
+    unlock: () => ({ pivot: latch, pos: 'x', to: 0.06 }), // 걸쇠가 오른쪽으로 0.06m
   };
 }
 
 // room: 방(칸 단위), cell: 칸 크기(m). 반환: 모형 + 월드 배치 정보
 export function makeObject(o, room, cell) {
   const type = o.kind === 'clue' ? (o.look || o.mode) : o.kind;
-  const m = type === 'furniture' ? furniture(THEMES[o.theme].furniture[o.slot]) : BUILD[type](o.question || {}, o);
-  const place = type !== 'furniture' ? PLACE[type] : o.theme === 'bathroom' // 화장실: 열쇠 상자 맞은편 벽
-    ? { wall: 'side2', along: o.slot ? 3 : -3 } : { wall: o.slot < 2 ? 'side' : 'side2', along: o.slot % 2 ? 4.2 : -4.2 };
-  const { bx, bz, fx, fz } = placeInRoom(m, room, cell, place);
+  const spec = type === 'furniture' && THEMES[o.theme].furniture[o.slot];
+  const m = spec ? furniture(spec) : BUILD[type](o.question || {}, o);
+  const { bx, bz, fx, fz } = spec ? placeOnWall(m, room, cell, spec) : placeInRoom(m, room, cell, PLACE[type]);
 
   // 청록 테두리: 모형보다 0.06m 큰 상자를 뒷면만 그려 윤곽처럼 보이게 함
   const [w, h, d] = m.size, t = 0.06;
   const outline = new THREE.Mesh(new THREE.BoxGeometry(w + 2 * t, h + 2 * t, d + 2 * t),
     new THREE.MeshBasicMaterial({ color: C.teal, side: THREE.BackSide, fog: false }));
-  outline.position.set(0, m.centerY ? (m.oy || 0) : h / 2, d / 2);
+  outline.position.set(0, m.outlineY ?? (m.centerY ? (m.oy || 0) : h / 2), d / 2);
   outline.visible = false;
   m.group.add(outline);
 
-  const frontY = m.centerY || h / 2;
+  const frontY = m.frontY || m.centerY || h / 2;
   return {
     ...m, outline, type,
     front: { x: bx + fx * d, z: bz + fz * d, y: frontY }, // 정면 상호작용 지점

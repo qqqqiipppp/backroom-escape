@@ -3,11 +3,11 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, LETTERS, dots, sealed, furnitureOf } from './game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, LETTERS, dots, sealed, furnitureOf, pick } from './game.js';
 import { THEMES } from './rooms.js';
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
-import { makeObject, makeTable, makeNote, makeSeal } from './objects.js';
+import { makeObject, makeTable, makeNote, makeSeal, makeDecor } from './objects.js';
 import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMouse, WEB_SLOW, DUST_HURT, MOUSE_HEAL } from './creatures.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
@@ -140,17 +140,13 @@ const models = game.objects.map(o => {
   lv.solids.push(m.solid);
   return m;
 });
-// 방 컨셉: 바닥 깔개 색 + 메인 오브젝트 옆 봉인 받침 (가구에서 모은 재료를 끼움)
+// 방 컨셉 (08): 깔개·벽 장식·주등 + 메인 오브젝트 봉인 받침 (가구에서 주운 재료가 놓임)
 const seals = {};
 for (const o of game.objects.filter(o => o.theme && o.kind !== 'furniture')) {
-  const r = lv.rooms[o.room];
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(r.w * CELL - 4, r.h * CELL - 4), new THREE.MeshLambertMaterial({ color: THEMES[o.theme].rug }));
-  rug.rotation.x = -Math.PI / 2;
-  rug.position.set((r.x + r.w / 2) * CELL, 0.004, (r.y + r.h / 2) * CELL);
-  scene.add(rug);
-  const s = makeSeal(furnitureOf(game, o).length, models[o.id]);
+  scene.add(makeDecor(THEMES[o.theme], lv.rooms[o.room], CELL));
+  const s = makeSeal(furnitureOf(game, o).length, models[o.id], o.kind === 'key' ? 'key' : o.look || o.mode);
   scene.add(s.group);
-  lv.solids.push(s.solid);
+  if (s.solid) lv.solids.push(s.solid);
   seals[o.id] = s;
 }
 // 정답을 맞히면 문·뚜껑·걸쇠가 돌아감 (frame에서 조금씩)
@@ -571,17 +567,20 @@ function drawParts() {
   partsEl.style.display = main ? 'block' : 'none';
   if (!main) return;
   const t = THEMES[main.theme];
-  partsEl.innerHTML = `<div class="n">${t.name} 재료</div><div class="slots">${furnitureOf(game, main).map(f => {
-    const [name, color] = t.furniture[f.slot].item;
-    return f.solved ? `<div class="s on"><i style="background:#${color.toString(16).padStart(6, '0')}"></i><span>${name}</span></div>` : '<div class="s"></div>';
-  }).join('')}</div>`;
+  const fs = furnitureOf(game, main), got = fs.filter(f => f.picked).length;
+  partsEl.innerHTML = `<div class="hd"><b>${t.name}</b>${got < fs.length ? `<span>재료 ${got}/${fs.length}</span>` : '<span class="ok">봉인 해제 ✓</span>'}</div>
+    <div class="slots">${fs.map((f, i) => {
+      const [name, , icon] = t.furniture[f.slot].item;
+      return f.picked ? `<div class="s on" aria-label="${i + 1}번 ${name}, 수집 완료"><img src="assets/icons/items/${icon}.png" alt=""><i>✓</i></div>`
+        : `<div class="s" aria-label="${i + 1}번 ${name}, 미수집">${i + 1}</div>`;
+    }).join('')}</div>`;
 }
 updateStatus();
 // 정답판 내용: 방마다 확인한 정답과 모은 단서
 ui.setBoard(() => game.objects.filter(o => o.question).map(o => ({
   room: o.kind === 'furniture' ? `${THEMES[o.theme].name} ${o.name}` : o.kind === 'clue' ? `${THEMES[o.theme].name} (단서 ${o.no})` : '화장실 잠긴 상자',
   answer: answerText(o),
-  digit: !o.solved ? '?' : o.kind === 'furniture' ? o.item : o.kind === 'clue' ? String(o.digit) : '열쇠',
+  digit: !o.solved ? '?' : o.kind === 'furniture' ? (o.picked ? o.item : '열림') : o.kind === 'clue' ? String(o.digit) : '열쇠',
 })));
 document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard());
 
@@ -605,7 +604,18 @@ document.addEventListener('pointerlockerror', () => (startEl.style.display = 'fl
 function openUI() { inUI = true; if (!TOUCH) controls.unlock(); }
 function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
 
+function pickPart(f) { // 열린 가구에서 재료 줍기 → HUD 슬롯과 메인 받침에 바로 표시
+  if (!pick(game, f)) return;
+  models[f.id].item.visible = false;
+  const main = game.objects.find(o => o.room === f.room && o.kind !== 'furniture'), fs = furnitureOf(game, main);
+  animate(seals[main.id].fill(fs.indexOf(f), THEMES[f.theme].furniture[f.slot].itemInfo));
+  updateStatus();
+  if (sealed(game, main)) return warn(`재료를 주웠어요: ${f.item}`, 2);
+  setTimeout(() => animate(seals[main.id].unlock()), 240);
+  warn(main.kind === 'key' ? '봉인이 풀렸어요. 열쇠 오브젝트를 살펴보세요!' : '봉인이 풀렸어요. 메인을 살펴보세요!', 2.4);
+}
 function investigate(o) {
+  if (o.kind === 'furniture' && o.solved && !o.picked) return pickPart(o);
   openUI();
   if (o.kind === 'pickup') return pickUp(o);
   if (o.kind === 'note') return ui.storyNote(o.n + 1, NOTE_TEXT.length, NOTE_TEXT[o.n], closeUI);
@@ -629,14 +639,11 @@ function investigate(o) {
     word: '단어 자물쇠', frame: '액자 뒤 쪽지', poster: '숨은 단서 포스터', pictures: '그림 순서대로 걸기' };
   const look = o.look || o.mode, room = THEMES[o.theme].name;
   const title = o.kind === 'furniture' ? `${room} · ${o.name}` : o.kind === 'clue' ? `${room} · ${NAMES[look]}` : `${room} · 잠긴 상자`;
-  const rewardText = () => o.kind === 'furniture' ? `재료를 얻었어요: ${o.item}` : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요!';
+  const rewardText = () => o.kind === 'furniture' ? `열렸어요! 안에 있는 ${o.item}을(를) 조사하기로 주워요.` : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요!';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
-  if (o.kind !== 'furniture' && !o.unsealed) { // 봉인: 이 방 가구를 다 열어 재료를 모아야 함
-    const fs = furnitureOf(game, o), got = fs.filter(f => f.solved).length;
-    if (sealed(game, o)) return ui.message(title, `봉인되어 있어요. 옆 받침에 재료 ${fs.length}개를 끼워야 해요.\n이 방 가구를 열어 재료를 모아요. (모은 재료 ${got}/${fs.length})`, '확인', closeUI);
-    o.unsealed = true;
-    fs.forEach((f, i) => seals[o.id].fill(i, THEMES[o.theme].furniture[f.slot].item[1]));
-    return ui.message(title, `재료 ${fs.length}개를 받침에 끼웠어요!\n봉인이 풀렸어요.`, '문제 풀기', () => investigate(o), ['닫기', closeUI]);
+  if (sealed(game, o)) { // 봉인: 이 방 가구를 열고 재료를 주워 받침에 모아야 함
+    const left = furnitureOf(game, o).filter(f => !f.picked).length;
+    return ui.message(title, `봉인되어 있어요.\n이 방 재료를 먼저 모아요. ${left}개 남았어요.`, '확인', closeUI);
   }
   if (look === 'frame' && !o.lifted) { // 액자를 들어 올리면 뒤에 쪽지
     o.lifted = true;
@@ -650,7 +657,6 @@ function investigate(o) {
   }
   const solved = () => {
     openModel(o);
-    if (o.kind === 'furniture') setTimeout(() => (models[o.id].item.visible = false), 1400); // 재료를 꺼내 가짐
     if (look === 'poster') models[o.id].reveal(String(o.digit));
     updateStatus();
   };
@@ -693,7 +699,7 @@ function targetObject() {
     const m = models[o.id];
     toObj.set(m.front.x - camera.position.x, 0, m.front.z - camera.position.z);
     const d = toObj.length();
-    m.outline.visible = d < 6 && !(o.solved || (o.kind === 'final' && game.escaped));
+    m.outline.visible = d < 6 && !(o.kind === 'furniture' ? o.picked : o.solved || (o.kind === 'final' && game.escaped)); // 가구는 재료를 주울 때까지
     if (d < bestD && toObj.normalize().dot(fwd) > COS25) { best = o; bestD = d; }
   }
   for (const nt of notes) { // 스토리 쪽지

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { generateLevel } from '../src/maze.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, sealed, furnitureOf } from '../src/game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, sealed, furnitureOf, pick } from '../src/game.js';
 
 const pack = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url)));
 const right = q => q.type === 'multi' ? q.answer.map(String) : q.type === 'choice' || q.type === 'order' ? q.answer : String([].concat(q.answer)[0]);
@@ -78,6 +78,8 @@ test('한 판 끝까지: 오답 → 정답 → 열쇠 없이 탈출 불가 → �
       if (needsAction(f)) r = answer(g, f, right(f.question));
       assert.deepEqual(r.reward, { type: 'part', item: f.item });
     }
+    assert.ok(sealed(g, c[0]), '가구를 열기만 하고 재료를 안 주우면 아직 봉인');
+    for (const f of fs) { assert.ok(pick(g, f)); assert.ok(!pick(g, f), '같은 재료는 한 번만'); }
     assert.ok(!sealed(g, c[0]));
     const q0 = c[0].question;
     const wrong = q0.type === 'choice' ? (q0.answer + 1) % q0.options.length : q0.type === 'multi' ? ['-1', '-1']
