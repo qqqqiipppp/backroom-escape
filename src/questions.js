@@ -17,11 +17,11 @@ export function isCorrect(q, input) {
 }
 
 // 문제에 맞는 오브젝트 조작 방식
-// dial: 숫자 자물쇠 금고(0~9999 정수, 허용 답 1개) / arrows: 방향 자물쇠(보기 4개 이하) / order: 순서 버튼 판
+// dial: 숫자 자물쇠 금고(0~9999 정수, 허용 답 1개) / keys: 열쇠 꾸러미(보기 4개 이하) / order: 순서 버튼 판
 // word: 단어 자물쇠 / board: 화면 키패드
 export function modeFor(q) {
   if (q.type === 'number' && Number.isInteger(q.answer) && q.answer >= 0 && q.answer <= 9999) return 'dial';
-  if (q.type === 'choice' && q.options.length <= 4) return 'arrows';
+  if (q.type === 'choice' && q.options.length <= 4) return 'keys';
   if (q.type === 'order' && q.items.length <= 6) return 'order';
   if (q.type === 'word' && [...String(q.answer)].length >= 2 && [...String(q.answer)].length <= 4) return 'word';
   return 'board';

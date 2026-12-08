@@ -35,7 +35,7 @@ test('정답 형태에 따라 오브젝트가 정해짐', () => {
   assert.equal(modeFor({ type: 'number', answer: 4.25 }), 'board', '소수는 다이얼로 못 맞춤');
   assert.equal(modeFor({ type: 'number', answer: 12345 }), 'board', '5자리 이상');
   assert.equal(modeFor({ type: 'number', answer: [10, 20] }), 'board', '허용 답이 여럿');
-  assert.equal(modeFor({ type: 'choice', options: ['a', 'b', 'c', 'd'] }), 'arrows');
+  assert.equal(modeFor({ type: 'choice', options: ['a', 'b', 'c', 'd'] }), 'keys');
   assert.equal(modeFor({ type: 'choice', options: ['a', 'b', 'c', 'd', 'e'] }), 'board');
   assert.equal(modeFor({ type: 'order', items: ['a', 'b', 'c'] }), 'order');
   assert.equal(modeFor({ type: 'multi', labels: ['a'], answer: [1] }), 'board');

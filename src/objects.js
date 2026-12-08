@@ -1,6 +1,7 @@
 // 방탈출 오브젝트 모형 (docs/design/02-objects.md 치수·색·데칼)
 // 모든 모형은 정면이 +z를 보도록 만들고, 뒷면이 z = 0 (벽 또는 등진 쪽)에 닿게 둔다.
 import * as THREE from 'three';
+import { LETTERS } from './game.js';
 
 const C = { wood: 0x915f3b, woodDark: 0x75472e, iron: 0x403a35, ironDoor: 0x524841, brass: 0xb89553, teal: 0x327d78 };
 const loader = new THREE.TextureLoader();
@@ -95,21 +96,25 @@ const BUILD = {
     };
   },
   // 3. 방향 자물쇠 (벽걸이형, 중심 1.52) 0.51 × 0.63 × 0.135
-  arrows() {
-    const g = new THREE.Group();
-    box(g, 0.51, 0.63, 0.0675, C.iron, 0, 0, 0.034);
-    const z = 0.0675 + 0.015;
-    [['up', 0, 0.2], ['down', 0, -0.08], ['left', -0.14, 0.06], ['right', 0.14, 0.06]].forEach(([d, x, y]) => {
-      box(g, 0.105, 0.105, 0.03, C.brass, x, y, z);
-      plate(g, 0.085, 0.085, decal(`arrow-${d}`), x, y, z + 0.016);
+  keys(q) { // 열쇠 꾸러미 (임시 모형: GPT 디자인이 오면 교체). 위: 이름표 달린 열쇠 4개, 아래: 열쇠 구멍
+    const g = new THREE.Group(), z = 0.0675;
+    box(g, 0.51, 0.63, z, C.iron, 0, 0, z / 2);
+    box(g, 0.44, 0.03, 0.04, C.brass, 0, 0.25, z + 0.02); // 열쇠 걸이
+    (q.options || LETTERS).forEach((_, i) => {
+      const x = -0.15 + i * 0.1;
+      disc(g, 0.05, 0.012, C.brass, x, 0.2, z + 0.03);
+      box(g, 0.014, 0.1, 0.01, C.brass, x, 0.12, z + 0.03);
+      plate(g, 0.07, 0.07, textTex(LETTERS[i], { size: 0.7 }), x, 0.03, z + 0.04);
     });
-    const knob = disc(g, 0.105, 0.0375, C.brass, 0, 0.06, 0.0675 + 0.019);
-    box(knob, 0.02, 0.04, 0.07, C.iron, 0, 0.02, 0); // 걸쇠 표지의 홈 (돌아가는 게 보이도록)
-    const lights = [-0.09, -0.03, 0.03, 0.09].map(x => disc(g, 0.0285, 0.0075, C.ironDoor, x, -0.24, 0.0675 + 0.004));
-    return {
-      group: g, size: [0.51, 0.63, 0.135], centerY: 1.52,
-      solve() { lights.forEach(l => l.material.color.setHex(C.teal)); return { pivot: knob, axis: 'y', to: 45 }; },
-    };
+    disc(g, 0.2, 0.02, C.brass, 0, -0.17, z + 0.01);
+    plate(g, 0.14, 0.14, decal('chest-keyhole'), 0, -0.17, z + 0.022);
+    const inKey = new THREE.Group(); // 정답이면 구멍에 꽂힌 열쇠가 90° 돌아감
+    inKey.position.set(0, -0.17, z + 0.03);
+    inKey.visible = false;
+    g.add(inKey);
+    box(inKey, 0.014, 0.1, 0.01, C.brass, 0, 0.05, 0.01);
+    disc(inKey, 0.06, 0.012, C.brass, 0, 0.12, 0.01);
+    return { group: g, size: [0.51, 0.63, 0.135], centerY: 1.52, solve() { inKey.visible = true; return { pivot: inKey, axis: 'z', to: -90 }; } };
   },
   // 4. 순서 버튼 판 (벽걸이형, 중심 1.48) 0.96 × 0.63 × 0.1275
   order(q) {
@@ -263,7 +268,7 @@ const BUILD = {
 // 어느 벽에 어떻게 두는지 (02-objects.md 방 안 배치): wall = 'far'(문 맞은편) | 'side'(문 옆, 들어서서 오른쪽) | 'center'
 //   gap = 바닥형이 벽에서 떨어진 거리, mounted = 벽걸이형
 const PLACE = {
-  dial: { wall: 'far', gap: 0.55 }, arrows: { wall: 'far', mounted: true }, order: { wall: 'far', mounted: true },
+  dial: { wall: 'far', gap: 0.55 }, keys: { wall: 'far', mounted: true }, order: { wall: 'far', mounted: true },
   key: { wall: 'side', gap: 0.45 }, final: { wall: 'far', gap: 0 }, board: { wall: 'center' },
   word: { wall: 'side', mounted: true }, frame: { wall: 'side', mounted: true },
   poster: { wall: 'far', mounted: true }, pictures: { wall: 'far', mounted: true },

@@ -1,6 +1,6 @@
 // 창 UI (docs/design/04-ui.md): 1280×800 기준 800×624 창
 // 공통 틀: 제목 + 닫기 / 구분선 / 문제 글 / 조작 영역 / 피드백 줄 / 아래 줄(정답판 · 주 버튼)
-import { ARROWS, LETTERS, dots } from './game.js';
+import { LETTERS, dots } from './game.js';
 
 const panel = document.getElementById('panel'), boardEl = document.getElementById('board');
 let onKey = null;          // PC 키보드 입력
@@ -167,7 +167,7 @@ export function askQuiz(title, q, view, check, onClose, next) {
 }
 
 // ---------- 2단계: 조작 창 ----------
-// mode: dial | arrows | order | word | pictures. data: { q, wheels }
+// mode: dial | keys | order | word | pictures. data: { q, wheels }
 export function askAction(title, prompt, mode, data, check, onClose) {
   const w = frame(title, onClose, { step: '2/2 오브젝트 조작' });
   w.body.append(el('div', 'q', prompt));
@@ -178,6 +178,7 @@ export function askAction(title, prompt, mode, data, check, onClose) {
     const r = check(input);
     if (!r.ok) { feedback(w.fb, false, '조작이 달라요. 정답판을 보고 다시 해 보세요.'); reset?.(); return; }
     area.querySelectorAll('button').forEach(b => (b.disabled = true));
+    area.classList.add('done'); // 끌기 조작(열쇠 등)도 멈춤
     feedback(w.fb, true, `열렸어요! ${r.reward}`);
     w.primary('확인', () => { close(); onClose?.(); });
   };
@@ -200,18 +201,65 @@ export function askAction(title, prompt, mode, data, check, onClose) {
     area.append(row);
     w.primary('열기', () => submit(faces.map((f, i) => f[idx[i]]).join('')));
     onKey = e => { if (e.key === 'Enter') w.box.querySelector('.main').click(); };
-  } else if (mode === 'arrows') { // 보기 글자가 적힌 화살표 하나 누르기
-    const cross = el('div', 'cross');
-    q.options.forEach((_, i) => {
-      const b = el('button', `arrow a${i}`);
-      b.append(el('span', 'ar', ARROWS[i]), el('span', null, LETTERS[i]));
-      b.onclick = () => submit(i);
-      cross.append(b);
+  } else if (mode === 'keys') { // 열쇠 꾸러미: 정답 글자 열쇠를 끌어(또는 눌러) 꽂고, 옆으로 밀어(또는 돌리기 버튼) 돌림
+    const wrap = el('div', 'keyring'), ring = el('div', 'ring'), lock = el('div', 'lock'), hole = el('div', 'hole');
+    lock.append(hole, el('div', 'lockhint', '열쇠 구멍'));
+    wrap.append(ring, lock);
+    area.append(wrap);
+    let inserted = null;
+    const keys = q.options.map((_, i) => {
+      const k = el('div', 'rkey'), img = el('img');
+      img.src = 'assets/icons/key.png';
+      img.draggable = false;
+      k.append(img, el('span', 'tag', LETTERS[i]));
+      ring.append(k);
+      return k;
     });
-    cross.append(el('div', 'knob'));
-    area.append(cross);
-    const KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
-    onKey = e => { if (KEYS[e.key] < q.options.length) submit(KEYS[e.key]); };
+    const turnBtn = w.primary('돌리기', () => turn());
+    turnBtn.disabled = true;
+    const putBack = () => { // 꾸러미로 돌려놓기 (원래 순서대로)
+      if (inserted == null) return;
+      const k = keys[inserted];
+      k.classList.remove('in'); k.style.transform = '';
+      inserted = null;
+      keys.forEach(x => x.parentNode === ring || x === k ? ring.append(x) : null);
+      turnBtn.disabled = true;
+    };
+    const insert = i => { putBack(); inserted = i; keys[i].classList.add('in'); hole.append(keys[i]); turnBtn.disabled = false; };
+    const turn = () => {
+      if (inserted == null) return;
+      const k = keys[inserted];
+      k.style.transform = 'rotate(90deg)';
+      submit(inserted, () => { // 틀린 열쇠: 돌아가다 멈추고 흔들린 뒤 꾸러미로
+        k.style.transform = 'rotate(20deg)';
+        k.classList.remove('wiggle'); void k.offsetWidth; k.classList.add('wiggle');
+        setTimeout(putBack, 450);
+      });
+    };
+    keys.forEach((k, i) => {
+      let sx = 0, sy = 0, moved = false, drag = false;
+      k.onpointerdown = e => { sx = e.clientX; sy = e.clientY; moved = false; drag = true; k.setPointerCapture(e.pointerId); };
+      k.onpointermove = e => {
+        if (!drag) return;
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.hypot(dx, dy) > 8) moved = true;
+        if (k.parentNode === hole) k.style.transform = `rotate(${Math.max(0, Math.min(90, dx))}deg)`; // 꽂힌 열쇠: 옆으로 밀어 돌리기
+        else k.style.transform = `translate(${dx}px, ${dy}px)`; // 꾸러미의 열쇠: 끌기
+      };
+      k.onpointerup = k.onpointercancel = e => {
+        if (!drag) return;
+        drag = false;
+        if (k.parentNode === hole) {
+          if (Math.max(0, e.clientX - sx) >= 70) turn(); else k.style.transform = '';
+          return;
+        }
+        k.style.transform = '';
+        const r = lock.getBoundingClientRect();
+        const onLock = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        if (!moved || onLock) insert(i); // 누르기만 해도 꽂힘
+      };
+    });
+    onKey = e => { const n = Number(e.key); if (n >= 1 && n <= keys.length) insert(n - 1); else if (e.key === 'Enter') turn(); };
   } else if (mode === 'order') { // 점 무늬 버튼을 순서대로
     const p = orderPad(area, q.items.map((_, i) => dots(i)), 'obtn dotbtn');
     w.primary('확인', () => (p.full() ? submit([...p.picked], p.reset) : feedback(w.fb, false, '버튼을 모두 순서대로 눌러 주세요.')));

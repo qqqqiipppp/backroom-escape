@@ -429,7 +429,7 @@ function investigate(o) {
       return null;
     }, closeUI);
   }
-  const NAMES = { dial: '숫자 자물쇠 금고', arrows: '방향 자물쇠', order: '순서 버튼 판', board: '단서 받침대',
+  const NAMES = { dial: '숫자 자물쇠 금고', keys: '열쇠 꾸러미', order: '순서 버튼 판', board: '단서 받침대',
     word: '단어 자물쇠', frame: '액자 뒤 쪽지', poster: '숨은 단서 포스터', pictures: '그림 순서대로 걸기' };
   const look = o.look || o.mode;
   const title = o.kind === 'clue' ? `단서 방 ${o.no} · ${NAMES[look]}` : '잠긴 상자';
@@ -456,7 +456,7 @@ function investigate(o) {
     const mode = o.look === 'pictures' ? 'pictures' : o.mode;
     const PROMPT = { // 검수 01: 마지막 문장에 손으로 할 행동
       dial: '다이얼을 돌려 숫자를 맞춰요.', word: '글자 바퀴를 돌려 단어를 맞춰요.',
-      arrows: '정답 글자가 적힌 화살표 하나를 눌러요.', order: '점 무늬 버튼을 정답 순서대로 눌러요.',
+      keys: '정답 글자가 적힌 열쇠를 열쇠 구멍에 꽂고 옆으로 밀어 돌려요.', order: '점 무늬 버튼을 정답 순서대로 눌러요.',
       pictures: '그림 카드를 순서대로 빈 액자에 걸어요.',
     };
     ui.askAction(title, `정답판을 보고 오브젝트에 답을 옮겨 넣으세요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels }, input => {
@@ -468,7 +468,7 @@ function investigate(o) {
   };
   if (o.answered) return action();
   // 1단계: 문제 창
-  const view = { choices: o.choices, lettered: o.mode === 'arrows', dotted: o.mode === 'order' && o.look !== 'pictures', twoStep: needsAction(o) };
+  const view = { choices: o.choices, lettered: o.mode === 'keys', dotted: o.mode === 'order' && o.look !== 'pictures', twoStep: needsAction(o) };
   ui.askQuiz(title, o.question, view, input => {
     const r = answer(game, o, input);
     if (!r?.ok) { lurkAt(o); return { ok: false }; }

@@ -60,12 +60,12 @@ export function answer(game, o, input) {
 }
 
 // 정답판에 적히는 답 (조작 창에서 그대로 옮겨 넣을 수 있는 모양)
-export const ARROWS = ['▲', '▶', '▼', '◀'], LETTERS = ['가', '나', '다', '라'];
+export const LETTERS = ['가', '나', '다', '라'];
 export const dots = i => '•'.repeat(i + 1);
 export function answerText(o) {
   const q = o.question;
   if (!o.answered) return '풀지 않음';
-  if (o.mode === 'arrows') return `${ARROWS[q.answer]} ${LETTERS[q.answer]} (${q.options[q.answer]})`;
+  if (o.mode === 'keys') return `${LETTERS[q.answer]} 열쇠 (${q.options[q.answer]})`;
   if (o.mode === 'order' && o.look !== 'pictures') return q.answer.map(i => `${dots(i)} ${q.items[i]}`).join(' → ');
   if (q.type === 'order') return q.answer.map(i => q.items[i]).join(' → ');
   if (q.type === 'choice') return `${q.answer + 1}번 (${q.options[q.answer]})`;

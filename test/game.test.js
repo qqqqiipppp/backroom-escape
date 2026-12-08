@@ -16,7 +16,7 @@ test('오브젝트 배치: 단서 4·열쇠 1·탈출 1, 문제는 겹치지 않
   const ids = g.objects.filter(o => o.question).map(o => o.question.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(g.code.length, 4);
-  assert.ok(g.objects.filter(o => o.question).every(o => ['dial', 'arrows', 'order', 'board', 'word'].includes(o.mode)));
+  assert.ok(g.objects.filter(o => o.question).every(o => ['dial', 'keys', 'order', 'board', 'word'].includes(o.mode)));
   assert.deepEqual(g.objects, g2.objects);
 });
 

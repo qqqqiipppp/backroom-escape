@@ -108,12 +108,22 @@
   .dbtn { width: 82px; height: 64px; font-size: 25px }
   .dnum { width: 82px; height: 60px; border-radius: 8px; background: var(--paper); color: var(--ink); font: bold 40px sans-serif;
     display: flex; align-items: center; justify-content: center; touch-action: none }
-  /* 방향 자물쇠 */
-  .cross { display: grid; grid-template-columns: repeat(3, 80px); grid-template-rows: repeat(3, 80px); gap: 12px; padding: 16px; background: #403a35; border-radius: 10px }
-  .arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--brass); color: var(--ink); border-color: #8a6e3a; font-size: 22px; font-weight: bold }
-  .arrow .ar { font-size: 24px; line-height: 1 }
-  .a0 { grid-area: 1 / 2 } .a1 { grid-area: 2 / 3 } .a2 { grid-area: 3 / 2 } .a3 { grid-area: 2 / 1 }
-  .knob { grid-area: 2 / 2; width: 56px; height: 56px; margin: auto; border-radius: 50%; background: var(--brass); border: 6px solid #8a6e3a }
+  /* 열쇠 꾸러미 */
+  .keyring { display: flex; gap: 48px; align-items: center; justify-content: center; width: 100% }
+  .ring { display: grid; grid-template-columns: repeat(2, 104px); gap: 14px; padding: 16px; background: #403a35; border-radius: 10px; min-height: 284px; align-content: center }
+  .rkey { width: 104px; height: 120px; border-radius: 10px; border: 2px solid var(--brass); background: var(--dark); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 4px; touch-action: none; cursor: grab; transition: transform .2s; position: relative; z-index: 1 }
+  .rkey img { width: 72px; height: 72px; pointer-events: none }
+  .rkey .tag { padding: 2px 14px; border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 24px; font-weight: bold }
+  .lock { width: 230px; height: 284px; background: #403a35; border: 4px solid var(--brass); border-radius: 16px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px }
+  .hole { width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(#1c130c 22%, #b89553 24%, #8a6e3a 62%, #5d4a2a 64%);
+    display: flex; align-items: center; justify-content: center }
+  .hole .rkey { border-color: var(--gold); box-shadow: 0 0 14px #f0c77f88 }
+  .lockhint { font-size: 20px; color: var(--muted) }
+  .rkey.wiggle { animation: wig .4s }
+  .area.done * { pointer-events: none }
+  @keyframes wig { 25% { margin-left: -10px } 75% { margin-left: 10px } }
   /* 순서 버튼 */
   .order { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 18px; background: #403a35; border-radius: 10px }
   .obtn { position: relative; min-width: 150px; min-height: 88px; font-size: 24px; background: var(--paper); color: var(--ink); border: 4px solid var(--brass) }
