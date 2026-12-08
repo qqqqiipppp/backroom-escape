@@ -301,7 +301,7 @@ export function makeTable(room, cell) {
   const { bx, bz, fx, fz } = placeInRoom(m, room, cell, { wall: 'side', gap: 0.45 });
   const rx = fz, rz = -fx; // 탁자 앞에 선 학생의 오른쪽
   const at = x => ({ x: bx + fx * 0.35 + rx * x, z: bz + fz * 0.35 + rz * x, y: 0.86 });
-  return { group: g, spots: { flashlight: at(spots.flashlight), doll: at(spots.doll) }, solid: { x: bx + fx * 0.35, z: bz + fz * 0.35, r: 0.8 } };
+  return { group: g, spots: { flashlight: at(spots.flashlight), doll: at(spots.doll), broom: at(-1.35), mousetrap: at(1.3) }, solid: { x: bx + fx * 0.35, z: bz + fz * 0.35, r: 0.8 } };
 }
 
 // 05-D. 복도 스토리 쪽지 (벽에 붙임, 중심 1.52m). x, z: 벽면 위치, fx, fz: 복도 쪽 방향
