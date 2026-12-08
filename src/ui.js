@@ -314,6 +314,14 @@ export function storyNote(n, total, text, onClose) {
   w.primary('확인', () => { close(); onClose?.(); });
 }
 
+// 응원 쪽지 (생쥐 보상): 본문 28px + 실제 회복 줄
+export function cheerNote(text, gainText, onClose) {
+  const w = frame('응원 쪽지', onClose, { board: false });
+  w.box.classList.add('note');
+  w.body.append(el('div', 'paper', text), el('div', 'heal', gainText));
+  w.primary('확인', () => { close(); onClose?.(); });
+}
+
 // 짧은 안내 창. second: [글자, 할 일]
 export function message(title, text, button = '확인', onClick, second) {
   const w = frame(title, second ? second[1] : onClick, { board: false });

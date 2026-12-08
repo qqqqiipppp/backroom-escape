@@ -322,22 +322,7 @@ function takeHit(amount, text) {
 
 // ---------- 3-1: 거미줄·거미, 먼지 괴물, 생쥐·쥐구멍 (src/creatures.js, 03-creatures.md) ----------
 const cr = placeCreatures(lv, monsterOk, seed);
-const webTex = (() => { // 거미줄 (실 #D7CBB6, 투명 바탕)
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d'), rnd = makeRng(11), cx = 128, cy = 128;
-  g.strokeStyle = 'rgba(215,203,182,.85)'; g.lineWidth = 1.6;
-  const spokes = 11, ang = [...Array(spokes)].map((_, i) => i / spokes * Math.PI * 2 + rnd() * 0.2);
-  for (const a of ang) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * 128, cy + Math.sin(a) * 128); g.stroke(); }
-  for (let r = 14; r < 125; r += 11 + rnd() * 4) {
-    g.beginPath();
-    ang.forEach((a, i) => { const rr = r * (0.9 + rnd() * 0.15); i ? g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : g.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); });
-    g.closePath(); g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-})();
+const webWallTex = decalTex('web-wall'), webFloorTex = decalTex('web-floor'); // 07-creatures-polish.md
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 for (const w of cr.webs) { // 벽에 걸린 줄 1.05 × 0.85 + 바닥 줄 0.85 × 0.55
   const cx = w.cell % lv.size, cy = Math.floor(w.cell / lv.size);
@@ -345,19 +330,20 @@ for (const w of cr.webs) { // 벽에 걸린 줄 1.05 × 0.85 + 바닥 줄 0.85 �
   const g = new THREE.Group();
   g.position.set(w.x + dir[0] * 1.49, 0, w.z + dir[1] * 1.49);
   g.rotation.y = Math.atan2(-dir[0], -dir[1]);
-  const mat = new THREE.MeshBasicMaterial({ map: webTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const mat = new THREE.MeshBasicMaterial({ map: webWallTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const fmat = new THREE.MeshBasicMaterial({ map: webFloorTex, transparent: true, opacity: 0.75, depthWrite: false }); // 바닥 줄은 길을 가리지 않게 연하게
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.85), mat); wall.position.set(0.3, 1.1, 0.01);
-  const floorW = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.55), mat); floorW.rotation.x = -Math.PI / 2; floorW.position.set(-0.2, 0.01, 0.6);
-  const across = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.3), mat); across.position.set(0, 1.0, 1.5); // 복도를 가로지른 줄
+  const floorW = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.55), fmat); floorW.rotation.x = -Math.PI / 2; floorW.position.set(-0.2, 0.01, 0.6);
   const spider = new THREE.Group(); // 거미 0.23 × 0.10 × 0.24
   const sb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), lam(0x504741)); spider.add(sb);
   const sh = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), lam(0x504741)); sh.position.y = 0.065; spider.add(sh);
   for (let k = 0; k < 8; k++) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.018, 0.026), lam(0x68605a)); const s = k < 4 ? -1 : 1; leg.position.set(s * 0.07, (k % 4 - 1.5) * 0.03, 0); leg.rotation.z = s * 0.3; spider.add(leg); }
   spider.position.set(0.3, 1.2, 0.03);
-  g.add(wall, floorW, across, spider);
+  g.add(wall, floorW, spider);
   scene.add(g);
-  Object.assign(w, { kind: 'web', group: g, mat, spider, phase: Math.random() * 6 });
+  Object.assign(w, { kind: 'web', group: g, mat, fmat, spider, phase: Math.random() * 6 });
 }
+const fuzzMat = new THREE.MeshLambertMaterial({ map: decalTex('dust-fuzz'), transparent: true, opacity: 0.85, depthWrite: false });
 const dustMeshes = cr.dusts.map(d => { // 먼지 괴물: 중심 구 0.46 + 작은 구 5개 + 눈 2개
   const g = new THREE.Group(), roll = new THREE.Group();
   g.add(roll);
@@ -365,9 +351,17 @@ const dustMeshes = cr.dusts.map(d => { // 먼지 괴물: 중심 구 0.46 + 작�
   roll.add(core);
   const bits = [[0.22, 0.06, 0.1, 0.115, 0xa29d8f], [-0.2, 0.08, 0.06, 0.1, 0x68665f], [0.05, 0.2, -0.12, 0.09, 0xa29d8f], [-0.06, -0.1, 0.2, 0.08, 0x68665f], [0.12, -0.14, -0.16, 0.07, 0xa29d8f]]
     .map(([x, y, z, r, c]) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), lam(c)); b.position.set(x, y, z); b.userData.home = b.position.clone(); roll.add(b); return b; });
-  for (const x of [-0.07, 0.07]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 5), new THREE.MeshBasicMaterial({ color: 0x403a35 })); e.position.set(x, 0.33, 0.2); g.add(e); }
+  for (const s of [core, ...bits]) { const f = new THREE.Mesh(s.geometry, fuzzMat); f.scale.setScalar(1.03); s.add(f); } // 털 결 덧씌움
+  const face = new THREE.Group(), eyeMats = [0xf2e3c4, 0x493a31, 0xfff3dc].map(color => new THREE.MeshBasicMaterial({ color, transparent: true }));
+  for (const x of [-0.069, 0.069]) { // 눈 0.044 × 0.052, 동공 0.021, 반사점 0.006 (07-creatures-polish.md)
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), eyeMats[0]); e.scale.set(0.044, 0.052, 0.016); e.position.set(x, 0.045, 0.218);
+    const p = new THREE.Mesh(new THREE.CircleGeometry(0.0105, 10), eyeMats[1]); p.position.set(x, 0.045, 0.227);
+    const h = new THREE.Mesh(new THREE.CircleGeometry(0.003, 6), eyeMats[2]); h.position.set(x - 0.005, 0.051, 0.228);
+    face.add(e, p, h);
+  }
+  g.add(face);
   scene.add(g);
-  Object.assign(d, { kind: 'dust', mesh: g, roll, core, bits, grow: 0.57 });
+  Object.assign(d, { kind: 'dust', mesh: g, roll, core, bits, face, eyeMats, grow: 0.57, px: d.x, pz: d.z });
   return g;
 });
 let holeMesh = null, trapMesh = null, mouseMesh = null;
@@ -391,34 +385,45 @@ if (cr.hole) { // 쥐구멍: 벽 아래 어두운 반원
 const fade = []; // 거미줄 쓸기: 0.30초에 투명해짐
 function sweepWeb(w) {
   w.alive = false;
-  fade.push({ mat: w.mat, t: 0.3 });
+  fade.push({ mat: w.mat, t: 0.3, from: 1 }, { mat: w.fmat, t: 0.3, from: 0.75 });
   w.spider.visible = false;
-  warn('거미줄을 걷어 냈어요!', 1.5);
+  warn('거미줄을 걷어냈어요!', 1.5);
 }
 let inWeb = false;
 function updateCreatures(dt, now) {
   const ctx = { lv, ok: monsterOk, toPlayer };
   for (const d of cr.dusts) {
     stepDust(d, dt, ctx);
-    const target = d.state === 'pile' ? 0.57 : d.state === 'scatter' ? 0.0 : 1; // 더미 높이 0.26m ↔ 굴러다닐 때 0.46m
-    d.grow += (target - d.grow) * Math.min(1, dt / (d.state === 'scatter' ? 0.25 : 0.6));
+    const sc = d.state === 'scatter', target = d.state === 'pile' ? 0.57 : sc ? 0.35 : 1; // 더미 높이 0.26m ↔ 굴러다닐 때 0.46m
+    d.grow += (target - d.grow) * Math.min(1, dt / (sc ? 0.25 : d.state === 'pile' ? 0.45 : 0.65));
     d.mesh.position.set(d.x, 0.23 * d.grow, d.z);
-    d.core.scale.setScalar(Math.max(0.01, d.grow));
-    d.mesh.visible = d.grow > 0.05 || d.state !== 'scatter';
+    d.core.scale.setScalar(d.grow);
+    d.face.scale.set(d.grow, d.grow * (d.state === 'pile' ? 0.55 / 0.57 : 1), d.grow); // 더미일 때 눈을 반쯤 감음
+    for (const e of d.eyeMats) e.opacity += ((sc ? 0.15 : 1) - e.opacity) * Math.min(1, dt / 0.25);
+    const mx = d.x - d.px, mz = d.z - d.pz;
+    if (mx * mx + mz * mz > 1e-6) d.mesh.rotation.y = Math.atan2(mx, mz); // 눈이 굴러가는 쪽을 봄
+    d.px = d.x; d.pz = d.z;
+    if (sc) d.roll.rotation.x = 0;
+    for (const b of d.bits) { // 흩어짐: 작은 구 5개가 바닥으로 0.20~0.35m 굴러 나감
+      const h = b.userData.home, r = b.geometry.parameters.radius, k = 1 + (0.2 + r) / Math.hypot(h.x, h.z);
+      const tx = sc ? h.x * k : h.x, ty = sc ? r - 0.23 * d.grow : h.y, tz = sc ? h.z * k : h.z;
+      const f = Math.min(1, dt / (sc ? 0.25 : 0.55));
+      b.position.x += (tx - b.position.x) * f; b.position.y += (ty - b.position.y) * f; b.position.z += (tz - b.position.z) * f;
+    }
     if (d.state === 'roll' || d.state === 'back') d.roll.rotation.x += dt * 3;
     if (invuln <= 0 && d.state === 'roll' && Math.hypot(d.x - camera.position.x, d.z - camera.position.z) < 0.7) {
       dustHit(d, lv);
-      takeHit(DUST_HURT, '먼지 괴물에 닿았어요!');
+      takeHit(DUST_HURT, '먼지에 닿았어요 ·');
     }
   }
   for (const w of cr.webs) if (w.alive) { // 거미가 줄 근처를 천천히 돎
     w.phase += dt * 0.25;
     w.spider.position.set(0.3 + Math.cos(w.phase) * 0.3, 1.1 + Math.sin(w.phase) * 0.25, 0.03);
   }
-  for (const f of fade) { f.t -= dt; f.mat.opacity = Math.max(0, f.t / 0.3); }
+  for (const f of fade) { f.t -= dt; f.mat.opacity = Math.max(0, f.t / 0.3) * f.from; }
   const pc = Math.floor(camera.position.z / CELL) * lv.size + Math.floor(camera.position.x / CELL);
   const nowIn = !!webAt(cr, pc);
-  if (nowIn && !inWeb) warn('거미줄에 걸려 느려졌어요! 빗자루로 걷어 낼 수 있어요.', 2);
+  if (nowIn && !inWeb) warn(game.items.has('broom') ? '거미줄에 걸려 느려졌어요. 빗자루로 걷어낼 수 있어요.' : '거미줄에 걸려 느려졌어요.', 2);
   inWeb = nowIn;
   if (cr.hole) {
     const ev = stepMouse(cr, dt, ctx), mo = cr.mouse;
@@ -428,23 +433,33 @@ function updateCreatures(dt, now) {
       mouseMesh.position.set(mo.x, 0, mo.z);
       mouseMesh.rotation.y = Math.atan2(h.x - mo.x || 0.001, h.z - mo.z);
     }
-    if (ev === 'caught') { trapMesh.userData.door.position.y = 0.06; warn('쥐덫에 생쥐가 들어갔어요! 가서 살펴보세요.'); }
+    if (ev === 'caught') { animate({ pivot: trapMesh.userData.door, pos: 'y', to: 0.06 }); warn('생쥐가 쪽지를 가져왔어요! 가까이에서 조사하기를 눌러요.', 2.5); }
   }
 }
+const CHEER = [ // 07-creatures-polish.md 응원 쪽지 문구
+  '천천히 둘러보면 놓친 단서도 다시 찾을 수 있어요.',
+  '어려운 문제는 아는 부분부터 하나씩 풀어 봐요.',
+  '잠깐 숨을 고른 뒤 다음 단서를 찾아보면 어때요?',
+  '정답판을 펼쳐 보면 다음에 할 일이 떠오를 거예요.',
+  '작은 단서라도 이미 하나씩 잘 모아 가고 있어요.',
+  '막히면 익숙한 방부터 한 번 더 둘러봐도 좋아요.',
+];
 function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐구멍
   if (t.kind === 'web' || t.kind === 'dust') {
     if (!game.items.has('broom')) return ui.message(t.kind === 'web' ? '거미줄' : '먼지 괴물', '손으로는 치울 수 없어요.\n빗자루가 있으면 쓸어 낼 수 있어요.', '확인', closeUI);
     closeUI();
-    if (t.kind === 'web') sweepWeb(t); else { sweepDust(t); warn('먼지 괴물이 흩어졌어요!', 1.5); }
+    if (t.kind === 'web') sweepWeb(t); else { sweepDust(t); warn('먼지를 쓸어냈어요!', 1.5); }
     return;
   }
   const mo = cr.mouse; // 쥐구멍
   if (mo.state === 'caught') {
     mo.state = 'done';
+    const before = game.energy;
     game.energy = Math.min(MAX_ENERGY, game.energy + MOUSE_HEAL);
     updateStatus();
-    scene.remove(trapMesh);
-    return ui.message('쥐덫', '생쥐가 물고 있던 쪽지는 응원 쪽지였어요!\n"조금만 더 힘내!"\nENERGY +20. 생쥐는 구멍으로 돌려보냈어요.', '확인', closeUI);
+    const gain = game.energy - before; // 실제로 오른 만큼만 표시
+    return ui.cheerNote(CHEER[Math.floor(Math.random() * CHEER.length)], gain ? `ENERGY +${gain} · ${game.energy}/${MAX_ENERGY}` : 'ENERGY가 가득 찼어요.',
+      () => { scene.remove(trapMesh); closeUI(); }); // 닫으면 덫을 치움 (생쥐는 구멍으로)
   }
   if (mo.trap) return ui.message('쥐구멍', '쥐덫을 놓았어요. 생쥐가 지나가면 들어갈 거예요.', '확인', closeUI);
   if (!game.items.has('mousetrap')) return ui.message('쥐구멍', '작은 쥐구멍이 있어요.\n쥐덫이 있으면 놓아 볼 수 있어요.', '확인', closeUI);
