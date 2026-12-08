@@ -330,7 +330,7 @@ document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard
 const controls = new PointerLockControls(camera, document.body);
 const startEl = document.getElementById('start');
 let playing = false, inUI = false, startTime = 0; // playing: 터치 기기에서 시작했는지
-if (!TOUCH) document.getElementById('startHelp').innerHTML = 'WASD로 이동하고 마우스로 둘러봐요. Shift 달리기<br>조사하기 E · 손전등 F · 인형 G · 지도 M';
+if (!TOUCH) document.getElementById('startHelp').innerHTML = 'WASD로 이동하고 마우스로 둘러봐요. Shift 달리기<br>조사하기 E · 손전등 F · 인형 G';
 startEl.addEventListener('click', () => {
   startTime ||= performance.now();
   document.body.classList.add('started');
@@ -435,28 +435,20 @@ let target = null;
 actBtn.addEventListener('click', () => target && investigate(target));
 
 const keys = new Set();
-const mapWin = document.getElementById('mapWin');
-const mapOpen = () => mapWin.style.display === 'flex';
-function toggleMap() {
-  if (mapOpen()) { mapWin.style.display = 'none'; closeUI(); }
-  else { openUI(); mapWin.style.display = 'flex'; drawMap(); }
-}
-document.getElementById('mapClose').addEventListener('click', toggleMap);
+
 addEventListener('keydown', e => {
   keys.add(e.code);
-  if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyE' && controls.isLocked && target) investigate(target);
   if (e.code === 'KeyF' && controls.isLocked) toggleFlash();
   if (e.code === 'KeyG' && controls.isLocked) placeDoll();
 });
 addEventListener('keyup', e => keys.delete(e.code));
-document.getElementById('mapBtn').addEventListener('click', toggleMap);
 const pad = setupTouch(renderer.domElement, document.getElementById('stick'), document.getElementById('knob'));
 const look = new THREE.Euler(0, 0, 0, 'YXZ');
 
-// ---------- 지도: 푼 방 = 덮은 책, 아직 못 푼 방 = 전구 ----------
+// ---------- 미니맵 (오른쪽 위): 푼 방 = 덮은 책, 아직 못 푼 방 = 전구 ----------
 const ROOM_COLOR = { start: '#327d78', clue: '#6b4a2e', key: '#6b4a2e', final: '#6b4a2e' }; // 시작 방만 청록
-const MAP_S = 14; // 칸 하나를 14px로 그림 (지도 창 470px에 맞춤)
+const MAP_S = 10; // 칸 하나를 10px로 그려 240px 미니맵에 줄여 보여줌
 const mapEl = document.getElementById('map');
 mapEl.width = mapEl.height = lv.size * MAP_S;
 const mg = mapEl.getContext('2d');
@@ -492,10 +484,11 @@ function drawMap() {
 // ---------- 루프 ----------
 let last = performance.now(), bob = 0, flicker = 0;
 const timeEl = document.getElementById('timeText');
+let mapT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
 
-  const active = (controls.isLocked || playing) && !ui.isOpen() && !mapOpen();
+  const active = (controls.isLocked || playing) && !ui.isOpen();
   if (!active) pad.lookX = pad.lookY = 0;
   if (active && (pad.lookX || pad.lookY)) { // 터치 시점 회전
     look.setFromQuaternion(camera.quaternion);
@@ -543,7 +536,7 @@ function frame(now) {
   headLight.position.set(camera.position.x, BULB_Y, camera.position.z);
   swayBulbs(now / 1000);
 
-  if (mapOpen()) drawMap();
+  if (startTime && (mapT -= dt) <= 0) { mapT = 0.1; drawMap(); } // 미니맵은 1초에 10번만 다시 그림
   if (startTime && !game.escaped && game.energy > 0) {
     const t = Math.floor((now - startTime) / 1000);
     timeEl.textContent = `탐색 시간 ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
