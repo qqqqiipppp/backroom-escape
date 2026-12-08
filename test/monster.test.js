@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateLevel, makeRng } from '../src/maze.js';
+import { walkable, flowField, createMonster, stepMonster, alertLurk, doorOutside } from '../src/monster.js';
+import { CELL } from '../src/physics.js';
+
+const NONE = n => new Float32Array(n * n).fill(Infinity);
+
+test('괴물은 방 안과 방 문 칸에 절대 들어가지 않음 (배회·추격·잠복)', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const lv = generateLevel(seed), ok = walkable(lv), rnd = makeRng(seed), N = lv.size;
+    const m = createMonster(lv, ok, rnd);
+    const room = lv.rooms[1 + (seed % 6)], o = doorOutside(room);
+    const ctx = { lv, ok, toPlayer: NONE(N), lurkFlow: flowField(lv, ok, o.x, o.y) };
+    for (let i = 0; i < 4000; i++) {
+      if (i === 1500) alertLurk(m);
+      if (i === 3000) { const p = ok.findIndex(v => v); ctx.toPlayer = flowField(lv, ok, p % N, Math.floor(p / N)); }
+      stepMonster(m, 0.05, ctx);
+      const cell = Math.floor(m.z / CELL) * N + Math.floor(m.x / CELL);
+      assert.equal(ok[cell], 1, `seed ${seed} step ${i}: 다닐 수 없는 칸에 있음`);
+    }
+  }
+});
+
+test('복도의 학생을 쫓아가 따라잡음', () => {
+  const lv = generateLevel(3), ok = walkable(lv), N = lv.size, m = createMonster(lv, ok, makeRng(3));
+  const p = doorOutside(lv.rooms[0]);
+  const ctx = { lv, ok, toPlayer: flowField(lv, ok, p.x, p.y) };
+  m.state = 'chase'; m.t = 99;
+  let i = 0;
+  while ((m.cx !== p.x || m.cy !== p.y) && i++ < 5000) stepMonster(m, 0.05, ctx);
+  assert.ok(i < 5000, '따라잡지 못함');
+});
+
+test('학생이 방에 들어가면(길이 없으면) 추격을 포기함', () => {
+  const lv = generateLevel(3), ok = walkable(lv), m = createMonster(lv, ok, makeRng(3));
+  const ctx = { lv, ok, toPlayer: NONE(lv.size) };
+  m.state = 'chase'; m.t = 4;
+  for (let i = 0; i < 200; i++) stepMonster(m, 0.05, ctx);
+  assert.equal(m.state, 'wander');
+});
+
+test('오답 → 그 방 문 앞까지 와서 기다리다 돌아감', () => {
+  const lv = generateLevel(4), ok = walkable(lv), m = createMonster(lv, ok, makeRng(4));
+  const o = doorOutside(lv.rooms[2]);
+  const ctx = { lv, ok, toPlayer: NONE(lv.size), lurkFlow: flowField(lv, ok, o.x, o.y) };
+  alertLurk(m);
+  m.t = 99; // 도착할 때까지 충분히
+  let i = 0;
+  while ((m.cx !== o.x || m.cy !== o.y) && i++ < 5000) stepMonster(m, 0.05, ctx);
+  assert.ok(i < 5000, '문 앞에 오지 못함');
+  m.t = 1;
+  for (let k = 0; k < 40; k++) stepMonster(m, 0.05, ctx);
+  assert.equal(m.state, 'wander');
+});
+
+test('인형: 가까우면 인형에게 가서 머물고, 한 번 속은 뒤에는 다시 속지 않음', () => {
+  const lv = generateLevel(6), ok = walkable(lv), N = lv.size, m = createMonster(lv, ok, makeRng(6));
+  const doll = { x: m.cx, y: m.cy }; // 괴물 근처 칸에 인형
+  const d0 = flowField(lv, ok, m.cx, m.cy);
+  const near = d0.findIndex(v => v === 5);
+  doll.x = near % N; doll.y = Math.floor(near / N);
+  const ctx = { lv, ok, toPlayer: NONE(N), decoyFlow: flowField(lv, ok, doll.x, doll.y) };
+  stepMonster(m, 0.05, ctx);
+  assert.equal(m.state, 'decoy');
+  for (let i = 0; i < 300; i++) stepMonster(m, 0.05, ctx); // 15초
+  assert.ok(ctx.decoyFlow[m.cy * N + m.cx] <= 1, '인형 옆에 없음');
+  for (let i = 0; i < 400; i++) stepMonster(m, 0.05, ctx);
+  assert.equal(m.state, 'wander');
+  assert.ok(m.decoyDone);
+  stepMonster(m, 0.05, ctx);
+  assert.equal(m.state, 'wander', '같은 인형에 다시 속음');
+});

@@ -43,6 +43,18 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; font: bold 26px monospace; color: #ffc080 }
   #status .clue small { font: 12px sans-serif; color: #a08060 }
   #status .item { margin-left: 8px; font-size: 30px }
+  /* ENERGY · 아이템 · 경고 */
+  #energy { position: fixed; left: 12px; top: 84px; width: 210px; height: 22px; border: 2px solid #8a6a45; border-radius: 6px;
+    background: #000a; overflow: hidden; pointer-events: none }
+  #energy i { display: block; height: 100%; background: linear-gradient(90deg, #6fae5a, #c8e07a); transition: width .3s }
+  #energy span { position: absolute; inset: 0; font: bold 13px sans-serif; display: flex; align-items: center; justify-content: center; color: #fff; text-shadow: 0 1px 2px #000 }
+  #items { position: fixed; right: 136px; bottom: 24px; display: flex; gap: 12px }
+  body:not(.touch) #items { right: 16px }
+  #items button { width: 76px; height: 76px; border-radius: 50%; font-size: 36px; border: 3px solid #8a6a45; background: #3a2412e6 }
+  #items button.on { border-color: #bb98ff; box-shadow: 0 0 16px #bb98ff }
+  #warn { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font-size: 30px; font-weight: bold; color: #ffd0a0;
+    text-shadow: 0 0 12px #a02000, 0 2px 4px #000; opacity: 0; transition: opacity .4s; pointer-events: none }
+  #hurt { position: fixed; inset: 0; background: radial-gradient(transparent 40%, #c01000); opacity: 0; pointer-events: none }
   /* 문제 창 */
   #panel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000b; z-index: 5 }
   #panel .box { width: min(860px, 94vw); max-height: 94vh; overflow: auto; padding: 22px 28px; border-radius: 10px;
@@ -76,6 +88,14 @@
   #panel .dbtn { width: 88px; height: 64px; font-size: 26px; background: #524841 }
   #panel .dnum { width: 88px; height: 104px; border-radius: 10px; background: linear-gradient(#8a6e3a, #b89553 30%, #d8b878 50%, #b89553 70%, #8a6e3a);
     color: #211a17; font: bold 60px monospace; display: flex; align-items: center; justify-content: center; touch-action: none }
+  #panel .word .dnum { font: bold 52px 'Noto Sans KR', 'Malgun Gothic', sans-serif; background: #e9d6b0 }
+  /* 그림 걸기 */
+  #panel .frames, #panel .shelf { display: flex; gap: 16px; justify-content: center; min-height: 150px }
+  #panel .shelf { background: #915f3b; border-radius: 8px; padding: 12px; min-height: 140px; align-items: center }
+  #panel .pframe { width: 130px; height: 150px; border: 8px solid #915f3b; background: #e9d6b0; color: #211a17; font-size: 26px }
+  #panel .pframe.empty { background: #2a1e14; color: #8a6a45; border-style: dashed }
+  #panel .pcard { width: 110px; height: 120px; background: #e9d6b0; color: #211a17; font-size: 26px; border: 3px solid #b89553 }
+  #panel .go:disabled { opacity: .4 }
   /* 방향 자물쇠 */
   #panel .cross { display: grid; grid-template-columns: repeat(3, minmax(150px, 220px)); grid-template-rows: repeat(3, 96px); gap: 10px;
     justify-content: center; padding: 16px; background: #403a35; border-radius: 10px; align-self: center }
@@ -109,6 +129,10 @@
 <button id="act">조사하기</button>
 <div id="prompt">E · 조사하기</div>
 <div id="status"></div>
+<div id="energy"><i id="energyBar"></i><span id="energyText"></span></div>
+<div id="items"></div>
+<div id="warn"></div>
+<div id="hurt"></div>
 <div id="panel"></div>
 <div id="rotate">태블릿을 가로로 돌려주세요 ↻</div>
 <div id="hud"></div>

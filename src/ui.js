@@ -73,8 +73,9 @@ function keypad(box, labels, maxLen, onSubmit, autoNext = false) {
 }
 
 // 문제 창. check(input) → 정답이면 보상 설명 문자열, 오답이면 null
-// mode: dial(숫자 자물쇠 금고) | arrows(방향 자물쇠) | order(순서 버튼 판) | board(키패드·보기 버튼)
-export function askQuestion(title, q, check, onClose, mode = 'board') {
+// mode: dial(숫자 자물쇠 금고) | arrows(방향 자물쇠) | order(순서 버튼 판) | word(단어 자물쇠, wheels 필요)
+//       | pictures(그림 걸기) | board(키패드·보기 버튼)
+export function askQuestion(title, q, check, onClose, mode = 'board', wheels = null) {
   const box = open(title);
   box.append(el('div', 'q', q.q));
   if (q.img) { const im = el('img', 'qimg'); im.src = q.img; box.append(im); }
@@ -97,6 +98,8 @@ export function askQuestion(title, q, check, onClose, mode = 'board') {
     closeBtn.textContent = '계속하기';
   };
   if (mode === 'dial') dials(area, String(q.answer).length, submit);
+  else if (mode === 'word') wordWheels(area, wheels, submit);
+  else if (mode === 'pictures') pictureHang(area, q.items, submit);
   else if (mode === 'arrows') arrows(area, q.options, submit);
   else if (mode === 'order') orderButtons(area, q.items, submit);
   else if (q.type === 'choice') {
@@ -135,6 +138,49 @@ function dials(area, n, submit) {
   go.onclick = () => submit(vals.join(''));
   area.append(row, go);
   onKey = e => { if (e.key === 'Enter') go.onclick(); };
+}
+
+// 단어 자물쇠: 바퀴마다 보기 음절 6개를 ▲▼로 돌려 맞추고 열기
+function wordWheels(area, wheels, submit) {
+  const idx = wheels.map(() => 0), row = el('div', 'dials word');
+  wheels.forEach((w, i) => {
+    const up = el('button', 'dbtn', '▲'), face = el('div', 'dnum', w[0]), dn = el('button', 'dbtn', '▼');
+    const turn = d => { idx[i] = (idx[i] + d + w.length) % w.length; face.textContent = w[idx[i]]; };
+    up.onclick = () => turn(-1);
+    dn.onclick = () => turn(1);
+    const col = el('div', 'dial');
+    col.append(up, face, dn);
+    row.append(col);
+  });
+  const go = el('button', 'wide go', '열기');
+  go.onclick = () => submit(wheels.map((w, i) => w[idx[i]]).join(''));
+  area.append(row, go);
+  onKey = e => { if (e.key === 'Enter') go.onclick(); };
+}
+
+// 그림 걸기: 카드를 누르면 빈 액자에 차례로 걸리고, 걸린 카드를 누르면 다시 내려옴. 다 걸고 확인
+function pictureHang(area, items, submit) {
+  const slots = items.map(() => null), frames = el('div', 'frames'), shelf = el('div', 'shelf');
+  const go = el('button', 'wide go', '확인');
+  const render = () => {
+    frames.innerHTML = '';
+    slots.forEach((it, k) => {
+      const f = el('button', 'pframe' + (it == null ? ' empty' : ''), it == null ? `${k + 1}` : items[it]);
+      f.onclick = () => { slots[k] = null; render(); };
+      frames.append(f);
+    });
+    shelf.innerHTML = '';
+    items.forEach((t, i) => {
+      if (slots.includes(i)) return;
+      const c = el('button', 'pcard', t);
+      c.onclick = () => { slots[slots.indexOf(null)] = i; render(); };
+      shelf.append(c);
+    });
+    go.disabled = slots.includes(null);
+  };
+  go.onclick = () => submit([...slots]); // 틀려도 걸어 둔 배치는 그대로 (02-objects.md)
+  area.append(frames, shelf, go);
+  render();
 }
 
 // 방향 자물쇠: 보기마다 화살표 키 하나. 정답 보기의 화살표를 누름

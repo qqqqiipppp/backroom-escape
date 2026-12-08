@@ -39,17 +39,21 @@ test('정답 형태에 따라 오브젝트가 정해짐', () => {
   assert.equal(modeFor({ type: 'choice', options: ['a', 'b', 'c', 'd', 'e'] }), 'board');
   assert.equal(modeFor({ type: 'order', items: ['a', 'b', 'c'] }), 'order');
   assert.equal(modeFor({ type: 'multi', labels: ['a'], answer: [1] }), 'board');
+  assert.equal(modeFor({ type: 'word', answer: '예각' }), 'word');
+  assert.equal(modeFor({ type: 'word', answer: '직사각형모양' }), 'board', '5글자 이상은 키패드로');
 });
 
 test('글자 답 (단어 자물쇠 대비)', () => {
   assert.ok(isCorrect({ type: 'number', answer: '사과' }, ' 사과 '));
+  assert.ok(isCorrect({ type: 'word', answer: '예각' }, '예각'));
+  assert.ok(!isCorrect({ type: 'word', answer: '예각' }, '둔각'));
 });
 
 test('샘플 문제 팩: 형식이 맞고 각 문제의 정답이 실제로 정답 처리됨', () => {
   const pack = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url)));
   assert.ok(pack.questions.length >= 5, '한 판에 문제 5개 필요');
   for (const q of pack.questions) {
-    assert.ok(['choice', 'number', 'multi', 'order'].includes(q.type), q.id);
+    assert.ok(['choice', 'number', 'multi', 'order', 'word'].includes(q.type), q.id);
     if (q.type === 'order') assert.deepEqual([...q.answer].sort(), q.items.map((_, i) => i), q.id);
     if (q.type === 'choice') assert.ok(q.answer >= 0 && q.answer < q.options.length, q.id);
     if (q.type === 'multi') assert.equal(q.labels.length, q.answer.length, q.id);
