@@ -5,6 +5,7 @@ import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
 import { setupGame, answer, tryExit, clues } from './game.js';
 import * as ui from './ui.js';
+import { makeObject } from './objects.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
 // 경사 지붕: z 방향으로 ROOF_P(m)마다 처마(ROOF_LOW)→용마루(ROOF_HIGH)→처마 반복
@@ -126,32 +127,20 @@ scene.add(new THREE.HemisphereLight(0xffd9a0, 0x6b5030, 0.9));
 const headLight = new THREE.PointLight(0xffc080, 12, 13, 1.5);
 scene.add(headLight);
 
-// ---------- 방탈출 오브젝트 (임시 모형: docs/design/02-objects.md 색 사용, 크기·위치는 수정 명세가 오면 반영) ----------
-const SHAPES = { // [가로, 높이, 깊이, 색, 바닥에서 높이]
-  board: [[0.9, 1.0, 0.9, 0x6b4a2e, 0], [0.7, 0.08, 0.7, 0xb89553, 1.0]], // 받침대 + 황동 판
-  dial: [[0.9, 0.8, 0.6, 0x403a35, 0.1], [0.8, 0.6, 0.62, 0x524841, 0.2], [0.5, 0.14, 0.66, 0xb89553, 0.5]], // 금고 몸통 + 문 + 다이얼
-  arrows: [[0.12, 0.9, 0.12, 0x403a35, 0], [0.7, 0.8, 0.1, 0x403a35, 0.9], [0.2, 0.6, 0.14, 0xb89553, 1.0], [0.6, 0.2, 0.14, 0xb89553, 1.2]], // 기둥 + 뒷판 + 십자 키
-  order: [[0.12, 0.9, 0.12, 0x915f3b, 0], [1.0, 0.7, 0.1, 0x915f3b, 0.9], [0.84, 0.5, 0.13, 0xb89553, 1.0]], // 기둥 + 테두리판 + 버튼
-  key: [[0.85, 0.41, 0.52, 0x915f3b, 0], [0.85, 0.13, 0.52, 0x75472e, 0.41], [0.08, 0.11, 0.56, 0xb89553, 0.33]], // 상자 + 뚜껑 + 걸쇠
-  final: [[1.5, 2.4, 0.3, 0x3a2a1c, 0], [1.1, 2.0, 0.34, 0x5a3e26, 0]], // 문틀 + 문
-};
-const shapeOf = o => o.kind === 'clue' ? o.mode : o.kind;
-const SOLID_R = { board: 0.65, dial: 0.65, arrows: 0.5, order: 0.6, key: 0.6, final: 0.85 };
-const GLOW_TARGET = 0x327d78, GLOW_DONE = 0x1e3a10; // 명세: 조사 표시 청록
+// ---------- 방탈출 오브젝트 (src/objects.js: docs/design/02-objects.md 모형과 벽 배치) ----------
 lv.solids = [];
-const objMeshes = game.objects.map(o => {
-  const g = new THREE.Group(), x = o.x * CELL, z = o.y * CELL;
-  for (const [w, h, d, color, y] of SHAPES[shapeOf(o)]) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
-    mesh.position.y = y + h / 2;
-    g.add(mesh);
-  }
-  g.position.set(x, 0, z);
-  scene.add(g);
-  lv.solids.push({ x, z, r: SOLID_R[shapeOf(o)] });
-  return g;
+const models = game.objects.map(o => {
+  const m = makeObject(o, lv.rooms[o.room], CELL);
+  scene.add(m.group);
+  lv.solids.push(m.solid);
+  return m;
 });
-const glow = (o, color) => objMeshes[o.id].children.forEach(m => m.material.emissive.setHex(color));
+// 정답을 맞히면 문·뚜껑·걸쇠가 돌아감 (frame에서 조금씩)
+const opening = [];
+function openModel(o) {
+  const a = models[o.id].solve();
+  if (a) opening.push({ ...a, to: THREE.MathUtils.degToRad(a.to) });
+}
 let doorUnlocked = false; // 탈출 문에 열쇠를 썼는지
 
 // ---------- 진행 상태 표시 ----------
@@ -201,21 +190,26 @@ function investigate(o) {
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   ui.askQuestion(title, o.question, input => {
     if (!answer(game, o, input)?.ok) return null;
-    glow(o, GLOW_DONE);
+    openModel(o);
     updateStatus();
     return rewardText();
   }, closeUI, o.mode);
 }
 
 // 바라보고 있는 가까운 오브젝트
+// 명세: 정면 상호작용 지점까지 수평 2.2m 이내 + 화면 가운데에서 25° 이내 → 조사하기
+//       6m 이내이고 아직 안 푼 오브젝트는 청록 테두리
 const fwd = new THREE.Vector3(), side = new THREE.Vector3(), toObj = new THREE.Vector3();
+const COS25 = Math.cos(THREE.MathUtils.degToRad(25));
 function targetObject() {
   camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-  let best = null, bestD = 2.2 + 0.6; // 조사 거리 2.2m(명세) + 오브젝트 반지름 정도
+  let best = null, bestD = 2.2;
   for (const o of game.objects) {
-    toObj.set(o.x * CELL - camera.position.x, 0, o.y * CELL - camera.position.z);
+    const m = models[o.id];
+    toObj.set(m.front.x - camera.position.x, 0, m.front.z - camera.position.z);
     const d = toObj.length();
-    if (d < bestD && toObj.normalize().dot(fwd) > 0.5) { best = o; bestD = d; }
+    m.outline.visible = d < 6 && !(o.solved || (o.kind === 'final' && game.escaped));
+    if (d < bestD && toObj.normalize().dot(fwd) > COS25) { best = o; bestD = d; }
   }
   return best;
 }
@@ -235,22 +229,29 @@ document.getElementById('mapBtn').addEventListener('click', toggleMap);
 const pad = setupTouch(renderer.domElement, document.getElementById('stick'), document.getElementById('knob'));
 const look = new THREE.Euler(0, 0, 0, 'YXZ');
 
-// ---------- 지도 (확인용) ----------
+// ---------- 지도: 푼 방 📕(덮은 책), 아직 못 푼 방 💡(전구) ----------
 const ROOM_COLOR = { start: '#4caf50', clue: '#3f8fd8', key: '#e0b030', final: '#e04040' };
+const MAP_S = 8; // 칸 하나를 8px로 그림 (아이콘이 또렷하도록)
 const mapEl = document.getElementById('map');
-mapEl.width = mapEl.height = lv.size;
+mapEl.width = mapEl.height = lv.size * MAP_S;
 const mg = mapEl.getContext('2d');
+const roomDone = o => o.kind === 'final' ? game.escaped : o.solved;
 function drawMap() {
-  mg.fillStyle = '#000'; mg.fillRect(0, 0, lv.size, lv.size);
+  mg.fillStyle = '#000'; mg.fillRect(0, 0, mapEl.width, mapEl.height);
   for (let y = 0; y < lv.size; y++)
     for (let x = 0; x < lv.size; x++) {
       if (isWall(lv, x, y)) continue;
       const r = lv.roomOf[y * lv.size + x];
       mg.fillStyle = r >= 0 ? ROOM_COLOR[lv.rooms[r].type] : '#8a7a3a';
-      mg.fillRect(x, y, 1, 1);
+      mg.fillRect(x * MAP_S, y * MAP_S, MAP_S, MAP_S);
     }
-  mg.fillStyle = '#fff';
-  mg.fillRect(Math.floor(camera.position.x / CELL), Math.floor(camera.position.z / CELL), 1, 1);
+  mg.font = `${MAP_S * 3}px sans-serif`; mg.textAlign = 'center'; mg.textBaseline = 'middle';
+  for (const o of game.objects) {
+    const r = lv.rooms[o.room];
+    mg.fillText(roomDone(o) ? '📕' : '💡', (r.x + r.w / 2) * MAP_S, (r.y + r.h / 2) * MAP_S);
+  }
+  mg.fillStyle = '#fff'; mg.beginPath();
+  mg.arc(camera.position.x / CELL * MAP_S, camera.position.z / CELL * MAP_S, MAP_S * 0.6, 0, 7); mg.fill();
 }
 
 // ---------- 루프 ----------
@@ -285,9 +286,8 @@ function frame(now) {
 
   // 조사할 수 있는 오브젝트 표시
   const t = active ? targetObject() : null;
+  for (const a of opening) a.pivot.rotation[a.axis] += (a.to - a.pivot.rotation[a.axis]) * Math.min(1, dt * 4);
   if (t !== target) {
-    if (target && !target.solved) glow(target, 0);
-    if (t && !t.solved) glow(t, GLOW_TARGET);
     target = t;
     actBtn.style.display = t && TOUCH ? 'block' : 'none';
     promptEl.style.display = t && !TOUCH ? 'block' : 'none';
@@ -304,7 +304,7 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-if (params.has('debug')) window.__dbg = { camera, game, investigate }; // 검증용
+if (params.has('debug')) window.__dbg = { camera, game, investigate, models }; // 검증용
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
