@@ -23,14 +23,17 @@ function el(tag, cls, text) {
 }
 
 // 공통 창. 반환: { body, fb, primary(label, fn), done(label, fn) }
-function frame(title, onClose, { board = true } = {}) {
+function frame(title, onClose, { board = true, step = null } = {}) {
   panel.innerHTML = '';
   panel.style.display = 'flex';
   onKey = null;
   const box = el('div', 'box'), head = el('div', 'head'), body = el('div', 'body'), fb = el('div', 'fb'), foot = el('div', 'foot');
   const x = el('button', 'x', '닫기');
   x.onclick = () => { close(); onClose?.(); };
-  head.append(el('div', 'title', title), x);
+  const tt = el('div', 'tt');
+  tt.append(el('div', 'title', title));
+  if (step) tt.append(el('div', 'step', step)); // 검수 01: 1/2 문제 풀기 · 2/2 오브젝트 조작
+  head.append(tt, x);
   if (board) {
     const b = el('button', 'side', '정답판');
     b.onclick = openBoard;
@@ -121,16 +124,16 @@ function orderPad(area, labels, cls = 'obtn') {
 // view: { choices?(단어 보기), dotted?(순서 항목에 점 무늬), lettered?(보기에 가나다라) }
 // check(input) → { ok, next, reward } ; next() → 2단계 창 열기
 export function askQuiz(title, q, view, check, onClose, next) {
-  const w = frame(title, onClose);
+  const w = frame(title, onClose, { step: view.twoStep ? '1/2 문제 풀기' : '문제 풀기' });
   w.body.append(el('div', 'q', q.q));
   const area = el('div', 'area');
   if (q.img) { const im = el('img', 'qimg'); im.src = q.img; area.append(im); }
   w.body.append(area);
   const done = r => {
     area.querySelectorAll('button').forEach(b => (b.disabled = true));
-    feedback(w.fb, true, r.next ? '정답이에요. 정답판에 기록했어요.' : `정답이에요! ${r.reward}`);
+    feedback(w.fb, true, r.next ? '정답이에요! 정답판에 기록했어요. 이제 오브젝트를 조작해 단서를 얻어요.' : `정답이에요! ${r.reward}`);
     if (q.explain) w.fb.append(el('div', 'explain', q.explain));
-    w.primary(r.next ? '계속' : '확인', () => { close(); r.next ? next() : onClose?.(); });
+    w.primary(r.next ? '2단계 조작하기' : '확인', () => { close(); r.next ? next() : onClose?.(); });
     onKey = e => { if (e.key === 'Enter') w.box.querySelector('.main').click(); };
   };
   const submit = (input, reset) => {
@@ -166,14 +169,14 @@ export function askQuiz(title, q, view, check, onClose, next) {
 // ---------- 2단계: 조작 창 ----------
 // mode: dial | arrows | order | word | pictures. data: { q, wheels }
 export function askAction(title, prompt, mode, data, check, onClose) {
-  const w = frame(title, onClose);
+  const w = frame(title, onClose, { step: '2/2 오브젝트 조작' });
   w.body.append(el('div', 'q', prompt));
   const area = el('div', 'area');
   w.body.append(area);
   const q = data.q;
   const submit = (input, reset) => {
     const r = check(input);
-    if (!r.ok) { feedback(w.fb, false, '다시 확인해 보세요.'); reset?.(); return; }
+    if (!r.ok) { feedback(w.fb, false, '조작이 달라요. 정답판을 보고 다시 해 보세요.'); reset?.(); return; }
     area.querySelectorAll('button').forEach(b => (b.disabled = true));
     feedback(w.fb, true, `열렸어요! ${r.reward}`);
     w.primary('확인', () => { close(); onClose?.(); });
@@ -249,6 +252,14 @@ export function askCode(title, len, text, check, onClose) {
   });
   const prev = onKey;
   onKey = e => (e.key === 'Enter' ? w.box.querySelector('.main').click() : prev(e));
+}
+
+// 스토리 쪽지 읽기 창 (05-D: 680×440)
+export function storyNote(n, total, text, onClose) {
+  const w = frame(`스토리 쪽지 ${n}/${total}`, onClose, { board: false });
+  w.box.classList.add('note');
+  w.body.append(el('div', 'paper', text));
+  w.primary('확인', () => { close(); onClose?.(); });
 }
 
 // 짧은 안내 창. second: [글자, 할 일]

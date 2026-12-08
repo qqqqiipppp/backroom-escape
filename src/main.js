@@ -6,7 +6,7 @@ import { setupTouch } from './touch.js';
 import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, LETTERS, dots } from './game.js';
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
-import { makeObject } from './objects.js';
+import { makeObject, makeTable, makeNote } from './objects.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
 // 경사 지붕: z 방향으로 ROOF_P(m)마다 처마(ROOF_LOW)→용마루(ROOF_HIGH)→처마 반복
@@ -138,7 +138,8 @@ const models = game.objects.map(o => {
 });
 // 정답을 맞히면 문·뚜껑·걸쇠가 돌아감 (frame에서 조금씩)
 const opening = [];
-const animate = a => a && opening.push(a.pos ? a : { ...a, to: THREE.MathUtils.degToRad(a.to) });
+// a: { pivot, axis, to(도) } 회전 | { pivot, pos, to(m) } 이동 | { pivot, prop, to } 값 (배열도 가능)
+const animate = a => [].concat(a || []).forEach(x => opening.push(x.pos || x.prop ? x : { ...x, to: THREE.MathUtils.degToRad(x.to) }));
 function openModel(o) { animate(models[o.id].solve()); }
 let doorUnlocked = false; // 탈출 문에 열쇠를 썼는지
 
@@ -171,16 +172,18 @@ function itemMesh(item) {
   return g;
 }
 const pickups = [];
-function dropItem(item, x, z) {
+function dropItem(item, x, z, y = 0, yaw = 0) {
   const mesh = itemMesh(item);
-  mesh.position.set(x, 0, z);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = yaw;
   scene.add(mesh);
   pickups.push({ kind: 'pickup', item, x, z, mesh });
 }
-{
-  const r = lv.rooms[0], cx = (r.x + r.w / 2) * CELL, cz = (r.y + r.h / 2) * CELL;
-  dropItem('flashlight', cx + 1.2, cz + 1.2);
-  dropItem('doll', cx - 1.2, cz + 1.2);
+{ // 05-C: 시작 방 탁자 위에 손전등(왼쪽)과 인형(오른쪽)
+  const t = makeTable(lv.rooms[0], CELL);
+  scene.add(t.group);
+  lv.solids.push(t.solid);
+  for (const item of ['flashlight', 'doll']) dropItem(item, t.spots[item].x, t.spots[item].z, t.spots[item].y, t.group.rotation.y);
 }
 const ITEM_NAME = { flashlight: '손전등(자외선)', doll: '버려진 인형' };
 function pickUp(p) {
@@ -296,6 +299,33 @@ function updateMonster(dt) {
   }
 }
 
+// ---------- 05-D: 복도 스토리 쪽지 3개 (시작 방·두 번째 단서 방·최종 방 앞 복도 벽) ----------
+const NOTE_TEXT = [
+  '다락방에 사는 친구가 청록색 목도리를 맨 인형을 잃어버렸어요.',
+  '복도에서 인형을 발견하면 그 친구는 걸음을 멈추고 한참 들여다봐요.',
+  '그 친구의 발소리가 들리면 가까운 방 안에서 잠시 기다려요.',
+];
+const notes = [];
+{
+  const N = lv.size, near = [lv.rooms[0], lv.rooms[clues(game)[1].room], lv.rooms.find(r => r.type === 'final')];
+  near.forEach((room, n) => {
+    const s0 = doorOutside(room), seen = new Map([[s0.y * N + s0.x, 0]]), q = [s0.y * N + s0.x];
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], d = seen.get(i), cx = i % N, cy = Math.floor(i / N);
+      if (d >= 1) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { // 문턱에서 한 칸(3m) 이상 떨어진 복도 벽
+        if (!isWall(lv, cx + dx, cy + dy)) continue;
+        const x = (cx + 0.5 + dx * 0.5) * CELL, z = (cy + 0.5 + dy * 0.5) * CELL;
+        if (notes.some(o => Math.hypot(o.front.x - x, o.front.z - z) < 3)) continue; // 서로 3m 이상
+        const m = makeNote(n, x, z, -dx, -dy);
+        scene.add(m.group);
+        notes.push({ kind: 'note', n, ...m });
+        return;
+      }
+      if (d < 6) for (const j of [i + 1, i - 1, i + N, i - N]) if (monsterOk[j] && !seen.has(j)) { seen.set(j, d + 1); q.push(j); }
+    }
+  });
+}
+
 // ---------- 진행 상태 표시 ----------
 const itemsEl = document.getElementById('items');
 function updateStatus() {
@@ -309,7 +339,7 @@ function updateStatus() {
   const btn = (icon, label, on, fn) => {
     const b = document.createElement('button');
     b.innerHTML = `<img src="assets/icons/${icon}.png" alt=""><span>${label}</span>`;
-    b.className = on ? 'on' : '';
+    b.className = `${icon}${on ? ' on' : ''}`;
     b.onclick = fn;
     itemsEl.append(b);
   };
@@ -349,14 +379,17 @@ function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
 function investigate(o) {
   openUI();
   if (o.kind === 'pickup') return pickUp(o);
+  if (o.kind === 'note') return ui.storyNote(o.n + 1, NOTE_TEXT.length, NOTE_TEXT[o.n], closeUI);
   if (o.kind === 'final') {
     if (!game.items.has('key')) return ui.message('탈출 문', '문이 잠겨 있어요.\n열쇠가 필요해요.', '확인', closeUI);
-    if (!doorUnlocked) return ui.message('탈출 문', '열쇠 구멍이 있어요.', '열쇠 사용', () => { doorUnlocked = true; investigate(o); }, ['닫기', closeUI]);
+    if (!doorUnlocked) return ui.message('탈출 문', '열쇠 구멍이 있어요.', '열쇠 사용', () => { doorUnlocked = true; models[o.id].unlock(); investigate(o); }, ['닫기', closeUI]);
     return ui.askCode('최종 탈출 방 · 비밀번호', 4, '모은 단서 1~4번의 숫자를 순서대로 입력하세요.', code => {
-      if (tryExit(game, code) === 'wrong') { lurkAt(o); return '비밀번호가 틀렸어요.'; }
+      if (tryExit(game, code) === 'wrong') return '비밀번호를 다시 확인해 보세요.'; // 검수 01: 교과 오답이 아니므로 집계·괴물 없음
       const t = Math.round((performance.now() - startTime) / 1000);
-      ui.result('win', '다락방을 탈출했어요!', null, [['걸린 시간', `${Math.floor(t / 60)}분 ${t % 60}초`], ['틀린 횟수', `${game.wrong}회`]],
-        '다시 하기', () => (location.href = location.pathname));
+      ui.close();
+      animate(models[o.id].solve()); // 05-A: 문이 열리고 뒤에서 빛이 남 → 0.95초 뒤 성공 창
+      setTimeout(() => ui.result('win', '다락방을 탈출했어요!', null, [['걸린 시간', `${Math.floor(t / 60)}분 ${t % 60}초`], ['틀린 횟수', `${game.wrong}회`]],
+        '다시 하기', () => (location.href = location.pathname)), 950);
       return null;
     }, closeUI);
   }
@@ -364,7 +397,7 @@ function investigate(o) {
     word: '단어 자물쇠', frame: '액자 뒤 쪽지', poster: '숨은 단서 포스터', pictures: '그림 순서대로 걸기' };
   const look = o.look || o.mode;
   const title = o.kind === 'clue' ? `단서 방 ${o.no} · ${NAMES[look]}` : '잠긴 상자';
-  const rewardText = () => o.kind === 'clue' ? `단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요!';
+  const rewardText = () => o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요!';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   if (look === 'frame' && !o.lifted) { // 액자를 들어 올리면 뒤에 쪽지
     o.lifted = true;
@@ -385,12 +418,12 @@ function investigate(o) {
   const action = () => {
     openUI();
     const mode = o.look === 'pictures' ? 'pictures' : o.mode;
-    const PROMPT = {
-      dial: '정답판에 기록한 숫자를 다이얼에 맞추세요.', word: '정답판에 기록한 단어를 글자 바퀴로 맞추세요.',
-      arrows: '정답판에 기록한 보기 글자가 적힌 화살표를 누르세요.', order: '정답판에 기록한 순서대로 점 무늬 버튼을 누르세요.',
-      pictures: '정답판에 기록한 순서대로 그림 카드를 빈 액자에 걸어 보세요.',
+    const PROMPT = { // 검수 01: 마지막 문장에 손으로 할 행동
+      dial: '다이얼을 돌려 숫자를 맞춰요.', word: '글자 바퀴를 돌려 단어를 맞춰요.',
+      arrows: '정답 글자가 적힌 화살표 하나를 눌러요.', order: '점 무늬 버튼을 정답 순서대로 눌러요.',
+      pictures: '그림 카드를 순서대로 빈 액자에 걸어요.',
     };
-    ui.askAction(o.kind === 'key' ? title : title, PROMPT[mode], mode, { q: o.question, wheels: o.wheels }, input => {
+    ui.askAction(title, `정답판을 보고 오브젝트에 답을 옮겨 넣으세요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels }, input => {
       const r = answer(game, o, input);
       if (!r?.ok) return { ok: false };
       solved();
@@ -399,7 +432,7 @@ function investigate(o) {
   };
   if (o.answered) return action();
   // 1단계: 문제 창
-  const view = { choices: o.choices, lettered: o.mode === 'arrows', dotted: o.mode === 'order' && o.look !== 'pictures' };
+  const view = { choices: o.choices, lettered: o.mode === 'arrows', dotted: o.mode === 'order' && o.look !== 'pictures', twoStep: needsAction(o) };
   ui.askQuiz(title, o.question, view, input => {
     const r = answer(game, o, input);
     if (!r?.ok) { lurkAt(o); return { ok: false }; }
@@ -422,6 +455,11 @@ function targetObject() {
     const d = toObj.length();
     m.outline.visible = d < 6 && !(o.solved || (o.kind === 'final' && game.escaped));
     if (d < bestD && toObj.normalize().dot(fwd) > COS25) { best = o; bestD = d; }
+  }
+  for (const nt of notes) { // 스토리 쪽지
+    toObj.set(nt.front.x - camera.position.x, 0, nt.front.z - camera.position.z);
+    const d = toObj.length();
+    if (d < bestD && toObj.normalize().dot(fwd) > COS25) { best = nt; bestD = d; }
   }
   for (const p of pickups) { // 바닥의 아이템은 조금 더 너그럽게(아래를 내려다보기 어려움)
     toObj.set(p.x - camera.position.x, 0, p.z - camera.position.z);
@@ -466,18 +504,23 @@ function drawMap() {
       mg.fillStyle = r >= 0 ? ROOM_COLOR[lv.rooms[r].type] : '#b89a6a';
       mg.fillRect(x * MAP_S, y * MAP_S, MAP_S, MAP_S);
     }
-  const S = MAP_S * 3.6;
+  const S = MAP_S * 3.6, px = camera.position.x / CELL * MAP_S, pz = camera.position.z / CELL * MAP_S, GAP = 36; // 화면에서 약 26px
   for (const o of game.objects) {
     const r = lv.rooms[o.room];
-    mg.drawImage(roomDone(o) ? ICONS.done : ICONS.todo, (r.x + r.w / 2) * MAP_S - S / 2, (r.y + r.h / 2) * MAP_S - S / 2, S, S);
+    let ix = (r.x + r.w / 2) * MAP_S, iy = (r.y + r.h / 2) * MAP_S;
+    const d = Math.hypot(ix - px, iy - pz);
+    if (d < GAP) { // 현재 위치 화살표와 겹치면 아이콘을 비켜 그림
+      if (d > 0.01) { ix = px + (ix - px) * GAP / d; iy = pz + (iy - pz) * GAP / d; } else ix = px + GAP;
+    }
+    mg.drawImage(roomDone(o) ? ICONS.done : ICONS.todo, ix - S / 2, iy - S / 2, S, S);
   }
   // 현재 위치와 방향 (▲)
   camera.getWorldDirection(fwd);
   mg.save();
   mg.translate(camera.position.x / CELL * MAP_S, camera.position.z / CELL * MAP_S);
   mg.rotate(Math.atan2(fwd.x, -fwd.z));
-  mg.beginPath(); mg.moveTo(0, -MAP_S * 0.9); mg.lineTo(MAP_S * 0.65, MAP_S * 0.6); mg.lineTo(-MAP_S * 0.65, MAP_S * 0.6); mg.closePath();
-  mg.fillStyle = '#fff3dc'; mg.strokeStyle = '#2c2017'; mg.lineWidth = 3; mg.fill(); mg.stroke();
+  mg.beginPath(); mg.moveTo(0, -15); mg.lineTo(14, 14); mg.lineTo(-14, 14); mg.closePath(); // 화면에서 약 21×22px (검수 01)
+  mg.lineJoin = 'round'; mg.fillStyle = '#fff3dc'; mg.strokeStyle = '#2c2017'; mg.lineWidth = 3; mg.stroke(); mg.fill();
   mg.restore();
 }
 
@@ -520,7 +563,7 @@ function frame(now) {
   const t = active ? targetObject() : null;
   if (t && flash.visible && t.look === 'poster' && !t.revealed) { t.revealed = true; models[t.id].reveal(t.solved ? String(t.digit) : '?'); } // 손전등으로 비추면 바로 나타남
   for (const a of opening) {
-    const v = a.pos ? a.pivot.position : a.pivot.rotation, k = a.pos || a.axis;
+    const v = a.prop ? a.pivot : a.pos ? a.pivot.position : a.pivot.rotation, k = a.prop || a.pos || a.axis;
     v[k] += (a.to - v[k]) * Math.min(1, dt * 4);
   }
   if (t !== target) {
@@ -544,7 +587,7 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, pickups, lv, monsterOk }; // 검증용
+if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, pickups, lv, monsterOk, notes }; // 검증용
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);

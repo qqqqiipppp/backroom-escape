@@ -214,21 +214,49 @@ const BUILD = {
       },
     };
   },
-  // 키패드 받침대 (명세 없음: 그 밖의 문제용)
+  // 05-B. 단서 받침대 (방 가운데) 0.90 × 1.00 × 0.90. 황동 키패드 판을 학생 쪽으로 14° 기울임
   board() {
     const g = new THREE.Group();
-    box(g, 0.9, 1.0, 0.9, 0x6b4a2e, 0, 0.5, 0.45);
-    box(g, 0.7, 0.08, 0.7, C.brass, 0, 1.04, 0.45);
-    return { group: g, size: [0.9, 1.08, 0.9], centerY: 0, solve: () => null };
+    box(g, 0.9, 0.1, 0.9, 0x5d3927, 0, 0.05, 0.45);      // 받침 바닥
+    box(g, 0.76, 0.75, 0.72, C.wood, 0, 0.475, 0.45);    // 몸통
+    box(g, 0.86, 0.05, 0.84, 0x70482f, 0, 0.875, 0.45);  // 상판 (윗면 0.90m)
+    const pad = new THREE.Group();
+    pad.position.set(0, 0.96, 0.6);
+    pad.rotation.x = THREE.MathUtils.degToRad(14);       // 뒤쪽을 올림
+    g.add(pad);
+    const plateM = box(pad, 0.48, 0.024, 0.34, C.brass, 0, 0, 0);
+    const top = plate(pad, 0.34, 0.34, decal('pedestal-keypad'), 0, 0.013, 0);
+    top.rotation.x = -Math.PI / 2;
+    return { group: g, size: [0.9, 1.08, 0.9], centerY: 0, solve: () => { plateM.material.color.setHex(0xf0c77f); return null; } };
   },
-  // 탈출 문 (명세 없음: 문 맞은편 벽에 붙은 문)
+  // 05-A. 최종 탈출 문 (문 맞은편 벽) 1.50 × 2.40 × 0.20. 왼쪽 경첩, 방 안쪽으로 105° 열림
   final() {
-    const g = new THREE.Group();
-    box(g, 1.5, 2.4, 0.12, 0x3a2a1c, 0, 1.2, 0.06);
-    box(g, 1.1, 2.1, 0.06, 0x5a3e26, 0, 1.05, 0.15);
-    box(g, 0.105, 0.145, 0.028, C.brass, 0.4, 1.05, 0.194);
-    plate(g, 0.085, 0.085, decal('chest-keyhole'), 0.4, 1.05, 0.209);
-    return { group: g, size: [1.5, 2.4, 0.18], centerY: 0, solve: () => null };
+    const g = new THREE.Group(), frameC = 0x5d3927;
+    const light = new THREE.Mesh(new THREE.PlaneGeometry(1.26, 2.24), new THREE.MeshBasicMaterial({ color: 0xffc080, transparent: true, opacity: 0, fog: false }));
+    light.position.set(0, 1.14, 0.01);                   // 문 뒤 빛 (열리면 밝아짐)
+    g.add(light);
+    box(g, 1.26, 2.24, 0.008, 0x1c130c, 0, 1.14, 0.005); // 문 뒤 어둠
+    for (const x of [-0.695, 0.695]) box(g, 0.11, 2.28, 0.2, frameC, x, 1.14, 0.1);
+    box(g, 1.5, 0.12, 0.2, frameC, 0, 2.34, 0.1);
+    const hinge = new THREE.Group();
+    hinge.position.set(-0.63, 0.02, 0.12);
+    g.add(hinge);
+    box(hinge, 1.26, 2.24, 0.075, C.wood, 0.63, 1.12, 0);
+    for (const y of [0.52, 1.68]) box(hinge, 1.16, 0.095, 0.028, 0x70482f, 0.63, y, 0.052);
+    for (const y of [0.35, 1.12, 1.93]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0225, 0.12, 10), mat(C.iron)); h.position.set(0, y, 0.04); hinge.add(h); }
+    disc(hinge, 0.1, 0.035, C.brass, 1.07, 1.31, 0.055);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.0375, 12, 10), mat(C.brass));
+    knob.position.set(1.07, 1.31, 0.1);
+    hinge.add(knob);
+    const keyPlate = box(hinge, 0.14, 0.2, 0.02, C.brass, 1.07, 1.1, 0.048);
+    plate(hinge, 0.1, 0.1, decal('chest-keyhole'), 1.07, 1.1, 0.059);
+    box(hinge, 0.3, 0.3, 0.025, C.iron, 0.63, 1.94, 0.05);
+    plate(hinge, 0.28, 0.28, decal('exit-door-plaque'), 0.63, 1.94, 0.064);
+    return {
+      group: g, size: [1.5, 2.4, 0.2], centerY: 0,
+      unlock() { keyPlate.material.color.setHex(0xf0c77f); },
+      solve: () => [{ pivot: hinge, axis: 'y', to: -105 }, { pivot: light.material, prop: 'opacity', to: 1 }],
+    };
   },
 };
 
@@ -241,19 +269,52 @@ const PLACE = {
   poster: { wall: 'far', mounted: true }, pictures: { wall: 'far', mounted: true },
 };
 
-// room: 방(칸 단위), cell: 칸 크기(m). 반환: 모형 + 월드 배치 정보
-export function makeObject(o, room, cell) {
-  const type = o.kind === 'clue' ? (o.look || o.mode) : o.kind;
-  const m = BUILD[type](o.question || {}, o);
-  const p = PLACE[type];
+// 방 안 벽에 붙이기. wall: far(문 맞은편) | side(방 안에서 문을 볼 때 왼쪽 = 들어설 때 오른쪽) | center
+function placeInRoom(m, room, cell, p) {
   const cx = (room.x + room.w / 2) * cell, cz = (room.y + room.h / 2) * cell, half = room.w * cell / 2;
   const inX = -room.door.dx, inZ = -room.door.dy; // 문에서 방 안쪽으로 향하는 방향
   const out = p.wall === 'side' ? [-inZ, inX] : [inX, inZ]; // 방 가운데에서 붙일 벽 쪽으로
   const dist = p.wall === 'center' ? m.size[2] / 2 : half - (p.gap || 0); // 방 가운데에서 모형 뒷면까지
   const bx = cx + out[0] * dist, bz = cz + out[1] * dist; // 모형 뒷면 위치
-  const fx = -out[0], fz = -out[1]; // 정면 방향 (방 가운데 쪽)
   m.group.position.set(bx, m.centerY, bz);
-  m.group.rotation.y = Math.atan2(fx, fz);
+  m.group.rotation.y = Math.atan2(-out[0], -out[1]);
+  return { bx, bz, fx: -out[0], fz: -out[1] };
+}
+
+// 05-C. 시작 방 아이템 탁자 1.65 × 0.86 × 0.70 (방 안에서 문을 볼 때 왼쪽 벽, 벽에서 0.45m). 반환: 모형 + 손전등·인형 놓을 자리
+export function makeTable(room, cell) {
+  const g = new THREE.Group();
+  box(g, 1.65, 0.08, 0.7, C.wood, 0, 0.82, 0.35);
+  for (const x of [-0.67, 0.67]) for (const z of [0.155, 0.545]) box(g, 0.11, 0.78, 0.11, 0x5d3927, x, 0.39, z);
+  box(g, 1.35, 0.1, 0.06, 0x70482f, 0, 0.65, 0.1);
+  const spots = { flashlight: -0.395, doll: 0.395 };
+  for (const [item, x] of Object.entries(spots)) {
+    const c = plate(g, 0.46, 0.46, decal(`starter-table-${item}`), x, 0.861, 0.35);
+    c.rotation.x = -Math.PI / 2;
+  }
+  const m = { group: g, size: [1.65, 0.86, 0.7], centerY: 0 };
+  const { bx, bz, fx, fz } = placeInRoom(m, room, cell, { wall: 'side', gap: 0.45 });
+  const rx = fz, rz = -fx; // 탁자 앞에 선 학생의 오른쪽
+  const at = x => ({ x: bx + fx * 0.35 + rx * x, z: bz + fz * 0.35 + rz * x, y: 0.86 });
+  return { group: g, spots: { flashlight: at(spots.flashlight), doll: at(spots.doll) }, solid: { x: bx + fx * 0.35, z: bz + fz * 0.35, r: 0.8 } };
+}
+
+// 05-D. 복도 스토리 쪽지 (벽에 붙임, 중심 1.52m). x, z: 벽면 위치, fx, fz: 복도 쪽 방향
+export function makeNote(n, x, z, fx, fz) {
+  const g = new THREE.Group();
+  box(g, 0.35, 0.43, 0.025, 0x70482f, 0, 0, 0.0125);
+  plate(g, 0.38, 0.38, decal(['story-note-first', 'story-note-second', 'story-note-third'][n]), 0, 0, 0.026);
+  disc(g, 0.026, 0.008, C.brass, 0, 0.165, 0.03);
+  g.position.set(x, 1.52, z);
+  g.rotation.y = Math.atan2(fx, fz);
+  return { group: g, front: { x: x + fx * 0.033, z: z + fz * 0.033, y: 1.52 }, dir: { x: fx, z: fz } };
+}
+
+// room: 방(칸 단위), cell: 칸 크기(m). 반환: 모형 + 월드 배치 정보
+export function makeObject(o, room, cell) {
+  const type = o.kind === 'clue' ? (o.look || o.mode) : o.kind;
+  const m = BUILD[type](o.question || {}, o);
+  const { bx, bz, fx, fz } = placeInRoom(m, room, cell, PLACE[type]);
 
   // 청록 테두리: 모형보다 0.06m 큰 상자를 뒷면만 그려 윤곽처럼 보이게 함
   const [w, h, d] = m.size, t = 0.06;

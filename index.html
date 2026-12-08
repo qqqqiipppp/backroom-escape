@@ -29,7 +29,7 @@
   #clues { display: flex; gap: 9px; margin-top: 8px; align-items: center }
   #clues .c { width: 42px; height: 54px; border: 2px solid var(--brass); border-radius: 6px; background: var(--ink);
     display: flex; flex-direction: column; align-items: center; justify-content: center; font: bold 25px sans-serif }
-  #clues .c small { font-size: 11px; color: var(--muted); line-height: 1 }
+  #clues .c small { font-size: 20px; color: var(--muted); line-height: 1; font-weight: normal }
   #clues .key { width: 63px; height: 54px; margin-left: 12px; border-radius: 6px; border: 2px dashed #6a5640; display: flex; align-items: center; justify-content: center }
   #clues .key.has { border: 2px solid var(--gold) }
   #clues .key img { width: 44px; height: 44px; opacity: .25 } #clues .key.has img { opacity: 1 }
@@ -43,9 +43,10 @@
   #act { position: fixed; right: 24px; bottom: 24px; width: 104px; height: 104px; border-radius: 50%; font-size: 21px; font-weight: bold;
     background: var(--gold); color: var(--ink); border: 4px solid var(--brass); display: none }
   #boardBtn { position: fixed; right: 24px; bottom: 144px; width: 140px; height: 64px; font-size: 22px }
-  #items { position: fixed; right: 152px; bottom: 24px; display: flex; gap: 12px }
-  #items button { width: 76px; height: 76px; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 14px }
-  #items img { width: 48px; height: 48px }
+  /* 아이템 칸 고정 (검수 01): 열쇠 x876, 손전등 x964, 인형 x1052 */
+  #items button { position: fixed; bottom: 24px; width: 76px; height: 76px; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 20px; line-height: 1.1 }
+  #items .key { right: 328px } #items .flashlight { right: 240px } #items .doll { right: 152px }
+  #items img { width: 42px; height: 42px }
   #items button.on { border-color: var(--uv); box-shadow: 0 0 16px var(--uv) }
   #prompt { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px;
     background: #000a; font-size: 20px; display: none; pointer-events: none }
@@ -70,6 +71,7 @@
     background: var(--panel); border: 3px solid var(--brass); border-radius: 14px; box-shadow: 0 0 0 3px #1c130c, 0 10px 40px #000c }
   .box .head { display: flex; justify-content: space-between; align-items: center; min-height: 64px }
   .box .title { font-size: 24px; font-weight: bold; color: var(--gold) }
+  .box .step { font-size: 20px; color: var(--muted); margin-top: 6px }
   .box .x { width: 72px; height: 64px; font-size: 22px }
   .box .rule { height: 2px; background: var(--brass); margin: 8px 0 12px }
   .box .body { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 14px }
@@ -83,7 +85,7 @@
   @keyframes shake { 25% { transform: translateX(-8px) } 75% { transform: translateX(8px) } }
   .box .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px }
   .box .side { width: 168px; height: 64px; font-size: 22px }
-  .box .main { width: 184px; height: 64px; font-size: 24px; font-weight: bold; background: var(--gold); color: var(--ink) }
+  .box .main { min-width: 184px; padding: 0 24px; height: 64px; font-size: 24px; font-weight: bold; background: var(--gold); color: var(--ink) }
   .box .ghost { height: 64px; padding: 0 24px; font-size: 20px }
   /* 보기 */
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100% }
@@ -125,6 +127,10 @@
   .pframe { width: 104px; height: 108px; border: 6px solid #915f3b; background: var(--paper); color: var(--ink); font-size: 25px }
   .pframe.empty { background: #1c130c; color: #8a6a45; border-style: dashed }
   .pcard { width: 104px; height: 88px; background: #fff8e6; color: var(--ink); font-size: 22px; border: 3px solid var(--brass) }
+  /* 스토리 쪽지 */
+  .box.note { width: 680px; height: 440px }
+  .paper { margin-top: 10px; padding: 26px; border-radius: 8px; background: #e9d6b0; color: var(--ink); font-size: 28px; line-height: 42px;
+    text-align: center; word-break: keep-all }
   /* 결과 화면 */
   .box.result { width: 670px; height: auto; padding: 36px 50px; align-items: center; gap: 22px; text-align: center }
   .result .mark { width: 64px; height: 64px; border-radius: 50%; border: 4px solid var(--ok); color: var(--ok); font: bold 36px sans-serif;

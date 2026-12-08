@@ -83,7 +83,9 @@ test('한 판 끝까지: 오답 → 정답 → 열쇠 없이 탈출 불가 → �
     const key = g.objects.find(o => o.kind === 'key');
     if (needsAction(key)) answer(g, key, right(key.question));
     assert.deepEqual(answer(g, key, right(key.question)).reward, { type: 'item', item: 'key' });
+    const w0 = g.wrong;
     assert.equal(tryExit(g, g.code === '0000' ? '1111' : '0000'), 'wrong');
+    assert.equal(g.wrong, w0, '비밀번호 오입력은 틀린 횟수에 안 넣음');
     assert.equal(tryExit(g, g.code), 'escaped');
     assert.ok(g.escaped);
   }

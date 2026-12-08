@@ -78,7 +78,7 @@ export const clues = game => game.objects.filter(o => o.kind === 'clue');
 // 탈출 시도: 'need-key' | 'wrong' | 'escaped'
 export function tryExit(game, code) {
   if (!game.items.has('key')) return 'need-key';
-  if (String(code) !== game.code) { game.wrong++; return 'wrong'; }
+  if (String(code) !== game.code) return 'wrong'; // 교과 문제가 아니므로 틀린 횟수에 넣지 않음
   game.escaped = true;
   return 'escaped';
 }
