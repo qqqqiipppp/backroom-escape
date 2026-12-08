@@ -75,9 +75,11 @@ export function answerText(o) {
 
 export const clues = game => game.objects.filter(o => o.kind === 'clue');
 
-// 탈출 시도: 'need-key' | 'wrong' | 'escaped'
+// 탈출 시도: 'need-key' | 'need-clues' | 'wrong' | 'escaped'
+// 단서 4개를 다 모아야 비밀번호를 넣을 수 있음 (오입력 벌칙이 없어 남은 자리를 찍어 맞히는 것을 막음)
 export function tryExit(game, code) {
   if (!game.items.has('key')) return 'need-key';
+  if (!clues(game).every(o => o.solved)) return 'need-clues';
   if (String(code) !== game.code) return 'wrong'; // 교과 문제가 아니므로 틀린 횟수에 넣지 않음
   game.escaped = true;
   return 'escaped';

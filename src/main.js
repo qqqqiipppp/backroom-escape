@@ -54,17 +54,51 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, W), new THREE.MeshLamber
 floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, W / 2);
 scene.add(floor);
 
-// 바닥과 맞닿은 벽 칸만 그림
-const visibleWalls = [];
+// 방을 둘러싼 벽 = 나무 판자, 그 밖의 복도 벽(기둥) = 거친 콘크리트 → 방과 복도가 한눈에 구분됨
+const roomWall = (x, y) => lv.rooms.some(r => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h);
+// 거친 콘크리트 (임시: 코드로 그림, GPT 텍스처가 오면 교체)
+function concreteTex() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d'), rnd = makeRng(7);
+  g.fillStyle = '#8c877e'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 60; i++) { // 얼룩
+    const x = rnd() * 512, y = rnd() * 512, r = 20 + rnd() * 70, gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(${rnd() < .5 ? '60,55,48' : '170,165,155'},${0.08 + rnd() * 0.12})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 9000; i++) { // 거친 알갱이
+    g.fillStyle = `rgba(${rnd() < .5 ? '40,36,30' : '215,210,200'},${rnd() * 0.25})`;
+    g.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(35,30,25,.45)'; g.beginPath(); g.arc(rnd() * 512, rnd() * 512, 1 + rnd() * 3, 0, 7); g.fill(); } // 기공
+  g.strokeStyle = 'rgba(50,45,40,.35)'; g.lineWidth = 2; // 거푸집 자국
+  for (const y of [170, 341]) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
+  g.strokeStyle = 'rgba(40,35,30,.5)'; g.lineWidth = 1.2; // 잔금
+  for (let k = 0; k < 4; k++) {
+    let x = rnd() * 512, y = rnd() * 512;
+    g.beginPath(); g.moveTo(x, y);
+    for (let s = 0; s < 8; s++) { x += (rnd() - 0.5) * 40; y += 10 + rnd() * 20; g.lineTo(x, y); }
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, WALL_H / CELL);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const visible = { wood: [], concrete: [] }; // 바닥과 맞닿은 벽 칸만 그림
 for (let y = 0; y < lv.size; y++)
   for (let x = 0; x < lv.size; x++)
     if (isWall(lv, x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isWall(lv, x + dx, y + dy)))
-      visibleWalls.push([x, y]);
-const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(CELL, WALL_H, CELL),
-  new THREE.MeshLambertMaterial({ map: wallTex }), visibleWalls.length);
+      visible[roomWall(x, y) ? 'wood' : 'concrete'].push([x, y]);
 const m = new THREE.Matrix4();
-visibleWalls.forEach(([x, y], i) => walls.setMatrixAt(i, m.makeTranslation((x + .5) * CELL, WALL_H / 2, (y + .5) * CELL)));
-scene.add(walls);
+for (const [kind, map] of [['wood', wallTex], ['concrete', concreteTex()]]) {
+  const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(CELL, WALL_H, CELL), new THREE.MeshLambertMaterial({ map }), visible[kind].length);
+  visible[kind].forEach(([x, y], i) => walls.setMatrixAt(i, m.makeTranslation((x + .5) * CELL, WALL_H / 2, (y + .5) * CELL)));
+  scene.add(walls);
+}
 
 // ---------- 경사 지붕 + 서까래 + 용마루 ----------
 const roofY = z => { const t = (z % ROOF_P) / ROOF_P; return ROOF_LOW + (ROOF_HIGH - ROOF_LOW) * (1 - Math.abs(t * 2 - 1)); };
@@ -382,6 +416,8 @@ function investigate(o) {
   if (o.kind === 'note') return ui.storyNote(o.n + 1, NOTE_TEXT.length, NOTE_TEXT[o.n], closeUI);
   if (o.kind === 'final') {
     if (!game.items.has('key')) return ui.message('탈출 문', '문이 잠겨 있어요.\n열쇠가 필요해요.', '확인', closeUI);
+    const got = clues(game).filter(c => c.solved).length;
+    if (got < clues(game).length) return ui.message('탈출 문', `단서 ${clues(game).length}개를 모두 모아야 비밀번호를 넣을 수 있어요.\n지금 모은 단서: ${got}개`, '확인', closeUI);
     if (!doorUnlocked) return ui.message('탈출 문', '열쇠 구멍이 있어요.', '열쇠 사용', () => { doorUnlocked = true; models[o.id].unlock(); investigate(o); }, ['닫기', closeUI]);
     return ui.askCode('최종 탈출 방 · 비밀번호', 4, '모은 단서 1~4번의 숫자를 순서대로 입력하세요.', code => {
       if (tryExit(game, code) === 'wrong') return '비밀번호를 다시 확인해 보세요.'; // 검수 01: 교과 오답이 아니므로 집계·괴물 없음
@@ -499,7 +535,10 @@ function drawMap() {
   mg.fillStyle = '#211811'; mg.fillRect(0, 0, mapEl.width, mapEl.height);
   for (let y = 0; y < lv.size; y++)
     for (let x = 0; x < lv.size; x++) {
-      if (isWall(lv, x, y)) continue;
+      if (isWall(lv, x, y)) { // 콘크리트 기둥은 회색, 방 벽은 바탕색(짙은 갈색) 그대로
+        if (!roomWall(x, y)) { mg.fillStyle = '#6f6a62'; mg.fillRect(x * MAP_S, y * MAP_S, MAP_S, MAP_S); }
+        continue;
+      }
       const r = lv.roomOf[y * lv.size + x];
       mg.fillStyle = r >= 0 ? ROOM_COLOR[lv.rooms[r].type] : '#b89a6a';
       mg.fillRect(x * MAP_S, y * MAP_S, MAP_S, MAP_S);

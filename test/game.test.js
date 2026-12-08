@@ -79,6 +79,11 @@ test('한 판 끝까지: 오답 → 정답 → 열쇠 없이 탈출 불가 → �
       assert.deepEqual(r.reward, { type: 'digit', no: o.no, digit: o.digit });
     }
     assert.equal(answer(g, c[0], right(c[0].question)), null, '이미 푼 문제는 다시 보상 없음');
+    const last = c[c.length - 1];
+    last.solved = false; // 단서 하나가 모자라면 열쇠가 있어도 비밀번호를 못 넣음
+    g.items.add('key');
+    assert.equal(tryExit(g, g.code), 'need-clues');
+    last.solved = true; g.items.delete('key');
     assert.equal(tryExit(g, g.code), 'need-key');
     const key = g.objects.find(o => o.kind === 'key');
     if (needsAction(key)) answer(g, key, right(key.question));
