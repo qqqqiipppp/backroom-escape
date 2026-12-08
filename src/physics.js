@@ -2,8 +2,9 @@ import { isWall } from './maze.js';
 
 export const CELL = 3; // 칸 한 변 길이(m)
 
-// 원(반지름 r)이 벽 칸과 겹치는지
+// 원(반지름 r)이 벽 칸이나 오브젝트(lv.solids: {x, z, r} 원)와 겹치는지
 export function hits(lv, x, z, r) {
+  for (const s of lv.solids || []) if (Math.hypot(x - s.x, z - s.z) < r + s.r) return true;
   for (let gy = Math.floor((z - r) / CELL); gy <= Math.floor((z + r) / CELL); gy++)
     for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++)
       if (isWall(lv, gx, gy)) return true;

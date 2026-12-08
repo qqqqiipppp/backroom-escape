@@ -30,6 +30,41 @@
   #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000;
     font-size: 22px; z-index: 9; text-align: center }
   @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex } }
+  /* 조사하기 (태블릿 버튼은 오른손 엄지 자리, 지도 버튼은 그 위) */
+  #act { position: fixed; right: 16px; bottom: 16px; width: 104px; height: 104px; border-radius: 50%;
+    border: 3px solid #ffc080; background: #3a2412e6; color: #ffe2b8; font: bold 20px sans-serif; display: none }
+  body.touch #mapBtn { right: 32px; bottom: 136px }
+  #prompt { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 6px;
+    background: #000a; color: #ffe2b8; font-size: 20px; display: none; pointer-events: none }
+  /* 진행 상태: 단서 숫자, 아이템 */
+  #status { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; pointer-events: none;
+    font-size: 20px; text-shadow: 0 1px 3px #000 }
+  #status .clue { width: 44px; height: 60px; border: 2px solid #8a6a45; border-radius: 6px; background: #000a;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; font: bold 26px monospace; color: #ffc080 }
+  #status .clue small { font: 12px sans-serif; color: #a08060 }
+  #status .item { margin-left: 8px; font-size: 30px }
+  /* 문제 창 */
+  #panel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000b; z-index: 5 }
+  #panel .box { width: min(860px, 94vw); max-height: 94vh; overflow: auto; padding: 22px 28px; border-radius: 10px;
+    background: #22180f; border: 2px solid #8a6a45; display: flex; flex-direction: column; gap: 14px }
+  #panel .title { font-size: 18px; color: #c8a070 }
+  #panel .q { font-size: 26px; line-height: 1.5; white-space: pre-line; color: #fff3dc }
+  #panel .qimg { max-width: 100%; max-height: 260px; object-fit: contain; background: #fff; border-radius: 6px }
+  #panel button { font-family: inherit; cursor: pointer; border-radius: 8px; border: 2px solid #8a6a45; background: #3a2818; color: #fff3dc }
+  #panel .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+  #panel .choice { min-height: 72px; font-size: 24px; text-align: left; padding: 0 18px }
+  #panel .fields { display: flex; gap: 12px; justify-content: center }
+  #panel .field { min-width: 120px; height: 72px; padding: 0 14px; border: 2px solid #8a6a45; border-radius: 8px; background: #0008;
+    font: bold 34px monospace; display: flex; align-items: center; justify-content: center; color: #ffc080 }
+  #panel .field::after { content: attr(data-unit); font: 18px sans-serif; color: #c8a070; margin-left: 6px }
+  #panel .field.on { border-color: #ffc080; box-shadow: 0 0 10px #ffc08088 }
+  #panel .pad { display: grid; grid-template-columns: repeat(3, 96px) 120px; grid-auto-rows: 64px; gap: 12px; justify-content: center }
+  #panel .key { font-size: 28px }
+  #panel .key.ok { grid-column: 4; grid-row: 1 / span 4; background: #6a4a20; border-color: #ffc080 }
+  #panel .fb { font-size: 22px; min-height: 30px }
+  #panel .fb.no { color: #ff9a80 } #panel .fb.yes { color: #a8f080; font-size: 26px }
+  #panel .explain { font-size: 20px; color: #e8d8b8 }
+  #panel .wide { height: 64px; font-size: 22px }
 </style>
 <script type="importmap">
 { "imports": {
@@ -47,6 +82,10 @@
 <canvas id="map"></canvas>
 <div id="stick"><div id="knob"></div></div>
 <button id="mapBtn">지도</button>
+<button id="act">조사하기</button>
+<div id="prompt">E · 조사하기</div>
+<div id="status"></div>
+<div id="panel"></div>
 <div id="rotate">태블릿을 가로로 돌려주세요 ↻</div>
 <div id="hud"></div>
 <script type="module" src="src/main.js"></script>

@@ -7,6 +7,7 @@ export function setupTouch(surface, stick, knob) {
   let moveId = null, lookId = null, ox = 0, oy = 0, lx = 0, ly = 0;
 
   surface.addEventListener('pointerdown', e => {
+    surface.setPointerCapture?.(e.pointerId); // 손가락이 창이나 버튼 위로 가도 손을 뗀 순간을 놓치지 않음
     if (e.clientX < innerWidth / 2 && moveId === null) {
       moveId = e.pointerId; ox = e.clientX; oy = e.clientY;
       stick.style.left = ox + 'px'; stick.style.top = oy + 'px';

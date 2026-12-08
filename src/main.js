@@ -3,6 +3,8 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { generateLevel, isWall } from './maze.js';
 import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
+import { setupGame, answer, tryExit, clues } from './game.js';
+import * as ui from './ui.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
 // 경사 지붕: z 방향으로 ROOF_P(m)마다 처마(ROOF_LOW)→용마루(ROOF_HIGH)→처마 반복
@@ -15,8 +17,12 @@ if (TOUCH) document.body.classList.add('touch');
 
 // ?seed=123 으로 같은 맵 재현
 const seed = Number(new URLSearchParams(location.search).get('seed')) || (Math.random() * 1e9 | 0);
+const params = new URLSearchParams(location.search);
 const lv = generateLevel(seed);
 document.getElementById('hud').textContent = `seed ${seed}`;
+// 문제 팩: ?pack=파일이름 (data/ 폴더 안), 기본은 data/questions.json
+const pack = await (await fetch(`data/${params.get('pack') || 'questions'}.json`)).json();
+const game = setupGame(lv, pack, seed);
 
 // ---------- 렌더러 · 씬 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
@@ -120,24 +126,101 @@ scene.add(new THREE.HemisphereLight(0xffd9a0, 0x6b5030, 0.9));
 const headLight = new THREE.PointLight(0xffc080, 12, 13, 1.5);
 scene.add(headLight);
 
+// ---------- 방탈출 오브젝트 (임시 모형: GPT 오브젝트 명세가 오면 교체) ----------
+const SHAPES = { // [가로, 높이, 깊이, 색, 바닥에서 높이]
+  clue: [[0.9, 1.0, 0.9, 0x6b4a2e, 0], [0.7, 0.08, 0.7, 0xb38d54, 1.0]], // 받침대 + 놋쇠 판
+  key: [[1.0, 0.5, 0.7, 0x554239, 0], [1.0, 0.12, 0.7, 0x644c3d, 0.5]], // 상자 + 뚜껑
+  final: [[1.5, 2.4, 0.3, 0x3a2a1c, 0], [1.1, 2.0, 0.34, 0x5a3e26, 0]], // 문틀 + 문
+};
+const SOLID_R = { clue: 0.65, key: 0.7, final: 0.85 };
+lv.solids = [];
+const objMeshes = game.objects.map(o => {
+  const g = new THREE.Group(), x = o.x * CELL, z = o.y * CELL;
+  for (const [w, h, d, color, y] of SHAPES[o.kind]) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+    mesh.position.y = y + h / 2;
+    g.add(mesh);
+  }
+  g.position.set(x, 0, z);
+  scene.add(g);
+  lv.solids.push({ x, z, r: SOLID_R[o.kind] });
+  return g;
+});
+const glow = (o, color) => objMeshes[o.id].children.forEach(m => m.material.emissive.setHex(color));
+
+// ---------- 진행 상태 표시 ----------
+const statusEl = document.getElementById('status');
+function updateStatus() {
+  statusEl.innerHTML = clues(game).map(o => `<div class="clue"><small>${o.no}</small>${o.solved ? o.digit : '?'}</div>`).join('')
+    + (game.items.has('key') ? '<span class="item">🔑</span>' : '');
+}
+updateStatus();
+
 // ---------- 조작 ----------
 const controls = new PointerLockControls(camera, document.body);
 const startEl = document.getElementById('start');
-let playing = false; // 터치 기기에서 시작했는지
-if (TOUCH) startEl.querySelector('p').innerHTML = '화면을 눌러 시작<br>왼쪽: 누르고 밀어서 이동 (끝까지 밀면 달리기) · 오른쪽: 밀어서 둘러보기';
+let playing = false, inUI = false, startTime = 0; // playing: 터치 기기에서 시작했는지
+if (TOUCH) startEl.querySelector('p').innerHTML = '화면을 눌러 시작<br>왼쪽: 누르고 밀어서 이동 (끝까지 밀면 달리기) · 오른쪽: 밀어서 둘러보기<br>물건 앞에서 조사하기 버튼';
+else startEl.querySelector('p').innerHTML += ' · 조사하기 E';
 startEl.addEventListener('click', () => {
+  startTime ||= performance.now();
   if (!TOUCH) return controls.lock();
   playing = true; startEl.style.display = 'none';
   document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
 });
 controls.addEventListener('lock', () => (startEl.style.display = 'none'));
-controls.addEventListener('unlock', () => (startEl.style.display = 'flex'));
+controls.addEventListener('unlock', () => { if (!inUI) startEl.style.display = 'flex'; });
+document.addEventListener('pointerlockerror', () => (startEl.style.display = 'flex'));
+
+// 창을 열 때 PC는 마우스 잠금을 풀고, 닫을 때 다시 잠금
+function openUI() { inUI = true; if (!TOUCH) controls.unlock(); }
+function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
+
+function investigate(o) {
+  openUI();
+  if (o.kind === 'final') {
+    if (!game.items.has('key')) return ui.message('탈출 문', '문이 잠겨 있어요.\n열쇠가 필요해요.', '확인', closeUI);
+    return ui.askCode('탈출 문', 4, '단서 방에서 모은 숫자를\n1번부터 순서대로 입력하세요.', code => {
+      if (tryExit(game, code) === 'wrong') return '비밀번호가 틀렸어요.';
+      const t = Math.round((performance.now() - startTime) / 1000);
+      ui.message('탈출 성공!', `숨겨진 다락방에서 탈출했어요!\n걸린 시간 ${Math.floor(t / 60)}분 ${t % 60}초 · 틀린 횟수 ${game.wrong}번`,
+        '다시 하기', () => (location.href = location.pathname));
+      return null;
+    }, closeUI);
+  }
+  const title = o.kind === 'clue' ? `단서 방 ${o.no}` : '잠긴 상자';
+  const rewardText = () => o.kind === 'clue' ? `단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요! 🔑';
+  if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
+  ui.askQuestion(title, o.question, input => {
+    if (!answer(game, o, input)?.ok) return null;
+    glow(o, 0x2a4a10);
+    updateStatus();
+    return rewardText();
+  }, closeUI);
+}
+
+// 바라보고 있는 가까운 오브젝트
+const fwd = new THREE.Vector3(), side = new THREE.Vector3(), toObj = new THREE.Vector3();
+function targetObject() {
+  camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+  let best = null, bestD = 2.6;
+  for (const o of game.objects) {
+    toObj.set(o.x * CELL - camera.position.x, 0, o.y * CELL - camera.position.z);
+    const d = toObj.length();
+    if (d < bestD && toObj.normalize().dot(fwd) > 0.5) { best = o; bestD = d; }
+  }
+  return best;
+}
+const actBtn = document.getElementById('act'), promptEl = document.getElementById('prompt');
+let target = null;
+actBtn.addEventListener('click', () => target && investigate(target));
 
 const keys = new Set();
 const toggleMap = () => (mapEl.style.display = mapEl.style.display === 'block' ? 'none' : 'block');
 addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.code === 'KeyM') toggleMap();
+  if (e.code === 'KeyE' && controls.isLocked && target) investigate(target);
 });
 addEventListener('keyup', e => keys.delete(e.code));
 document.getElementById('mapBtn').addEventListener('click', toggleMap);
@@ -163,19 +246,20 @@ function drawMap() {
 }
 
 // ---------- 루프 ----------
-const fwd = new THREE.Vector3(), side = new THREE.Vector3();
 let last = performance.now(), bob = 0, flicker = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
 
-  if (playing && (pad.lookX || pad.lookY)) { // 터치 시점 회전
+  const active = (controls.isLocked || playing) && !ui.isOpen();
+  if (!active) pad.lookX = pad.lookY = 0;
+  if (active && (pad.lookX || pad.lookY)) { // 터치 시점 회전
     look.setFromQuaternion(camera.quaternion);
     look.y -= pad.lookX * LOOK_SPEED;
     look.x = Math.max(-1.4, Math.min(1.4, look.x - pad.lookY * LOOK_SPEED));
     camera.quaternion.setFromEuler(look);
     pad.lookX = pad.lookY = 0;
   }
-  if (controls.isLocked || playing) {
+  if (active) {
     let ix = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft'));
     let iz = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown'));
     let mag = Math.hypot(ix, iz), run = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -191,6 +275,16 @@ function frame(now) {
   }
   camera.position.y = EYE + Math.sin(bob) * 0.04;
 
+  // 조사할 수 있는 오브젝트 표시
+  const t = active ? targetObject() : null;
+  if (t !== target) {
+    if (target && !target.solved) glow(target, 0);
+    if (t && !t.solved) glow(t, 0x3a2208);
+    target = t;
+    actBtn.style.display = t && TOUCH ? 'block' : 'none';
+    promptEl.style.display = t && !TOUCH ? 'block' : 'none';
+  }
+
   // 가끔 형광등이 깜빡임
   if (flicker > 0) flicker -= dt; else if (Math.random() < dt * 0.08) flicker = 0.25;
   const on = flicker > 0 ? (Math.random() < .5 ? .3 : 1) : 1;
@@ -202,6 +296,7 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
+if (params.has('debug')) window.__dbg = { camera, game, investigate }; // 검증용
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);

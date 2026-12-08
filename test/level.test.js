@@ -46,6 +46,7 @@ test('무작위로 오래 움직여도 벽을 통과하지 않음', () => {
   for (const seed of SEEDS.slice(0, 30)) {
     const lv = generateLevel(seed), rnd = makeRng(seed);
     let x = (lv.start.x + 0.5) * CELL, z = (lv.start.y + 0.5) * CELL;
+    lv.solids = [{ x: x + 1.5, z, r: 0.6 }]; // 시작 방 안의 오브젝트도 통과하지 않아야 함
     for (let i = 0; i < 3000; i++) {
       [x, z] = move(lv, x, z, (rnd() - 0.5) * 2, (rnd() - 0.5) * 2); // 한 프레임 최대 1m (매우 큰 값)
       assert.ok(!hits(lv, x, z, 0.35), `seed ${seed} step ${i}: 벽과 겹침`);
