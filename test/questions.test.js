@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isCorrect } from '../src/questions.js';
+import { isCorrect, modeFor } from '../src/questions.js';
 
 test('객관식: 보기 번호로 판정', () => {
   const q = { type: 'choice', options: ['a', 'b', 'c'], answer: 1 };
@@ -23,6 +23,24 @@ test('여러 칸: 모든 칸이 맞아야 정답', () => {
   assert.ok(!isCorrect(q, ['60', '']));
 });
 
+test('순서: 순서와 개수가 모두 맞아야 정답', () => {
+  const q = { type: 'order', items: ['a', 'b', 'c'], answer: [2, 0, 1] };
+  assert.ok(isCorrect(q, [2, 0, 1]));
+  assert.ok(!isCorrect(q, [0, 2, 1]));
+  assert.ok(!isCorrect(q, [2, 0]));
+});
+
+test('정답 형태에 따라 오브젝트가 정해짐', () => {
+  assert.equal(modeFor({ type: 'number', answer: 900 }), 'dial');
+  assert.equal(modeFor({ type: 'number', answer: 4.25 }), 'board', '소수는 다이얼로 못 맞춤');
+  assert.equal(modeFor({ type: 'number', answer: 12345 }), 'board', '5자리 이상');
+  assert.equal(modeFor({ type: 'number', answer: [10, 20] }), 'board', '허용 답이 여럿');
+  assert.equal(modeFor({ type: 'choice', options: ['a', 'b', 'c', 'd'] }), 'arrows');
+  assert.equal(modeFor({ type: 'choice', options: ['a', 'b', 'c', 'd', 'e'] }), 'board');
+  assert.equal(modeFor({ type: 'order', items: ['a', 'b', 'c'] }), 'order');
+  assert.equal(modeFor({ type: 'multi', labels: ['a'], answer: [1] }), 'board');
+});
+
 test('글자 답 (단어 자물쇠 대비)', () => {
   assert.ok(isCorrect({ type: 'number', answer: '사과' }, ' 사과 '));
 });
@@ -31,10 +49,11 @@ test('샘플 문제 팩: 형식이 맞고 각 문제의 정답이 실제로 정�
   const pack = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url)));
   assert.ok(pack.questions.length >= 5, '한 판에 문제 5개 필요');
   for (const q of pack.questions) {
-    assert.ok(['choice', 'number', 'multi'].includes(q.type), q.id);
+    assert.ok(['choice', 'number', 'multi', 'order'].includes(q.type), q.id);
+    if (q.type === 'order') assert.deepEqual([...q.answer].sort(), q.items.map((_, i) => i), q.id);
     if (q.type === 'choice') assert.ok(q.answer >= 0 && q.answer < q.options.length, q.id);
     if (q.type === 'multi') assert.equal(q.labels.length, q.answer.length, q.id);
-    const input = q.type === 'multi' ? q.answer.map(String) : q.type === 'choice' ? q.answer : String([].concat(q.answer)[0]);
+    const input = q.type === 'multi' ? q.answer.map(String) : q.type === 'choice' || q.type === 'order' ? q.answer : String([].concat(q.answer)[0]);
     assert.ok(isCorrect(q, input), q.id);
   }
 });

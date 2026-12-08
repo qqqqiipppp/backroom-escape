@@ -62,9 +62,33 @@
   #panel .key { font-size: 28px }
   #panel .key.ok { grid-column: 4; grid-row: 1 / span 4; background: #6a4a20; border-color: #ffc080 }
   #panel .fb { font-size: 22px; min-height: 30px }
-  #panel .fb.no { color: #ff9a80 } #panel .fb.yes { color: #a8f080; font-size: 26px }
+  #panel .fb.yes { color: #a8f080; font-size: 26px }
   #panel .explain { font-size: 20px; color: #e8d8b8 }
   #panel .wide { height: 64px; font-size: 22px }
+  #panel .fb.no { color: #d38455 } /* 명세: 오답 강조색 */
+  #panel .shake { animation: shake .35s }
+  @keyframes shake { 25% { transform: translateX(-8px) } 75% { transform: translateX(8px) } }
+  #panel .area { display: flex; flex-direction: column; gap: 14px }
+  #panel .go { background: #6a4a20; border-color: #b89553 }
+  /* 숫자 자물쇠 금고 (명세: 철 #403A35, 황동 #B89553) */
+  #panel .dials { display: flex; gap: 14px; justify-content: center; padding: 16px; background: #403a35; border-radius: 10px; align-self: center }
+  #panel .dial { display: flex; flex-direction: column; gap: 6px; align-items: center }
+  #panel .dbtn { width: 88px; height: 64px; font-size: 26px; background: #524841 }
+  #panel .dnum { width: 88px; height: 104px; border-radius: 10px; background: linear-gradient(#8a6e3a, #b89553 30%, #d8b878 50%, #b89553 70%, #8a6e3a);
+    color: #211a17; font: bold 60px monospace; display: flex; align-items: center; justify-content: center; touch-action: none }
+  /* 방향 자물쇠 */
+  #panel .cross { display: grid; grid-template-columns: repeat(3, minmax(150px, 220px)); grid-template-rows: repeat(3, 96px); gap: 10px;
+    justify-content: center; padding: 16px; background: #403a35; border-radius: 10px; align-self: center }
+  #panel .arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: #b89553; color: #211a17;
+    border-color: #8a6e3a; font-size: 22px }
+  #panel .arrow .ar { font-size: 26px; line-height: 1 }
+  #panel .arrow.up { grid-area: 1 / 2 } #panel .arrow.right { grid-area: 2 / 3 } #panel .arrow.down { grid-area: 3 / 2 } #panel .arrow.left { grid-area: 2 / 1 }
+  #panel .knob { grid-area: 2 / 2; width: 72px; height: 72px; margin: auto; border-radius: 50%; background: #b89553; border: 6px solid #8a6e3a }
+  /* 순서 버튼 판 (명세: 나무 #915F3B, 입력 테두리 #327D78) */
+  #panel .order { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 18px; background: #915f3b; border-radius: 10px }
+  #panel .obtn { position: relative; min-height: 96px; font-size: 26px; background: #e9d6b0; color: #211a17; border: 5px solid #b89553; border-radius: 48px }
+  #panel .obtn.on { border-color: #327d78; box-shadow: 0 0 12px #327d78 }
+  #panel .obtn .badge { position: absolute; left: 10px; top: 6px; font: bold 20px sans-serif; color: #327d78 }
 </style>
 <script type="importmap">
 { "imports": {

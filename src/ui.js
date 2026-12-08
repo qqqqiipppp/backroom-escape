@@ -73,28 +73,33 @@ function keypad(box, labels, maxLen, onSubmit, autoNext = false) {
 }
 
 // 문제 창. check(input) → 정답이면 보상 설명 문자열, 오답이면 null
-export function askQuestion(title, q, check, onClose) {
+// mode: dial(숫자 자물쇠 금고) | arrows(방향 자물쇠) | order(순서 버튼 판) | board(키패드·보기 버튼)
+export function askQuestion(title, q, check, onClose, mode = 'board') {
   const box = open(title);
   box.append(el('div', 'q', q.q));
   if (q.img) { const im = el('img', 'qimg'); im.src = q.img; box.append(im); }
   const fb = el('div', 'fb');
-  const area = el('div');
+  const area = el('div', 'area');
   box.append(area, fb);
   const submit = (input, reset) => {
     const reward = check(input);
     if (reward == null) {
       fb.className = 'fb no';
-      fb.textContent = '다시 생각해 봐요.' + (q.hint ? `  힌트: ${q.hint}` : '');
+      fb.textContent = '다시 확인해 보세요.' + (q.hint ? `  힌트: ${q.hint}` : '');
+      fb.classList.remove('shake'); void fb.offsetWidth; fb.classList.add('shake');
       reset?.();
       return;
     }
     area.remove();
     fb.className = 'fb yes';
-    fb.textContent = `정답! ${reward}`;
+    fb.textContent = `✔ ${mode === 'board' ? '정답!' : '열림!'} ${reward}`;
     if (q.explain) box.insertBefore(el('div', 'explain', q.explain), fb.nextSibling);
     closeBtn.textContent = '계속하기';
   };
-  if (q.type === 'choice') {
+  if (mode === 'dial') dials(area, String(q.answer).length, submit);
+  else if (mode === 'arrows') arrows(area, q.options, submit);
+  else if (mode === 'order') orderButtons(area, q.items, submit);
+  else if (q.type === 'choice') {
     const g = el('div', 'choices');
     q.options.forEach((o, i) => {
       const b = el('button', 'choice', `${i + 1}. ${o}`);
@@ -108,6 +113,67 @@ export function askQuestion(title, q, check, onClose) {
     keypad(area, labels, 10, (vals, reset) => submit(q.type === 'multi' ? vals : vals[0], reset));
   }
   const closeBtn = bottomButton(box, '닫기', onClose);
+}
+
+// 숫자 자물쇠 금고: 다이얼마다 ▲▼를 누르거나 숫자를 위아래로 밀어서 돌림
+function dials(area, n, submit) {
+  const vals = Array(Math.max(2, n)).fill(0), row = el('div', 'dials');
+  vals.forEach((_, i) => {
+    const up = el('button', 'dbtn', '▲'), num = el('div', 'dnum', '0'), dn = el('button', 'dbtn', '▼');
+    const turn = d => { vals[i] = (vals[i] + d + 10) % 10; num.textContent = vals[i]; };
+    up.onclick = () => turn(1);
+    dn.onclick = () => turn(-1);
+    let sy = null;
+    num.onpointerdown = e => { sy = e.clientY; num.setPointerCapture(e.pointerId); };
+    num.onpointermove = e => { if (sy != null && Math.abs(e.clientY - sy) > 28) { turn(e.clientY < sy ? 1 : -1); sy = e.clientY; } };
+    num.onpointerup = num.onpointercancel = () => (sy = null);
+    const col = el('div', 'dial');
+    col.append(up, num, dn);
+    row.append(col);
+  });
+  const go = el('button', 'wide go', '열기');
+  go.onclick = () => submit(vals.join(''));
+  area.append(row, go);
+  onKey = e => { if (e.key === 'Enter') go.onclick(); };
+}
+
+// 방향 자물쇠: 보기마다 화살표 키 하나. 정답 보기의 화살표를 누름
+function arrows(area, options, submit) {
+  const ARROWS = [['▲', 'up'], ['▶', 'right'], ['▼', 'down'], ['◀', 'left']];
+  const cross = el('div', 'cross');
+  options.forEach((o, i) => {
+    const [a, pos] = ARROWS[i];
+    const b = el('button', `arrow ${pos}`);
+    b.append(el('span', 'ar', a), el('span', null, o));
+    b.onclick = () => submit(i);
+    cross.append(b);
+  });
+  cross.append(el('div', 'knob'));
+  area.append(cross);
+  const KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
+  onKey = e => { if (KEYS[e.key] < options.length) submit(KEYS[e.key]); };
+}
+
+// 순서 버튼 판: 누른 순서대로 번호가 붙고, 다 누르면 채점. 틀리면 처음부터
+function orderButtons(area, items, submit) {
+  const picked = [], grid = el('div', 'order');
+  const btns = items.map((t, i) => {
+    const b = el('button', 'obtn');
+    b.append(el('span', 'badge'), el('span', null, t));
+    b.onclick = () => {
+      if (picked.includes(i)) return;
+      picked.push(i);
+      b.classList.add('on');
+      b.firstChild.textContent = picked.length;
+      if (picked.length === items.length) submit([...picked], reset);
+    };
+    grid.append(b);
+    return b;
+  });
+  const reset = () => { picked.length = 0; btns.forEach(b => { b.classList.remove('on'); b.firstChild.textContent = ''; }); };
+  const again = el('button', 'wide', '처음부터 다시 누르기');
+  again.onclick = reset;
+  area.append(grid, again);
 }
 
 // 비밀번호 창: 한 칸에 숫자 하나. check(code) → 결과 문자열이 null이면 성공(창 닫힘)
@@ -124,10 +190,11 @@ export function askCode(title, len, hintText, check, onClose) {
   bottomButton(box, '닫기', onClose);
 }
 
-export function message(title, text, button = '확인', onClose) {
+export function message(title, text, button = '확인', onClose, second) {
   const box = open(title);
   box.append(el('div', 'q', text));
   bottomButton(box, button, onClose);
+  if (second) bottomButton(box, second[0], second[1]); // [글자, 누르면 할 일]
 }
 
 addEventListener('keydown', e => { if (isOpen() && onKey) { onKey(e); e.stopPropagation(); } }, true);

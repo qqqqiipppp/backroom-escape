@@ -1,6 +1,6 @@
 // 한 판의 진행: 단서 방 → 비밀번호 숫자, 열쇠 방 → 열쇠, 최종 방 → 열쇠 + 비밀번호로 탈출
 import { makeRng } from './maze.js';
-import { isCorrect } from './questions.js';
+import { isCorrect, modeFor } from './questions.js';
 
 export function setupGame(lv, pack, seed) {
   const rnd = makeRng((seed ^ 0x9e3779b9) >>> 0);
@@ -11,7 +11,7 @@ export function setupGame(lv, pack, seed) {
   lv.rooms.forEach((r, room) => {
     if (r.type === 'start') return;
     const o = { id: objects.length, room, kind: r.type, x: r.x + r.w / 2, y: r.y + r.h / 2, solved: false };
-    if (r.type !== 'final') o.question = qs[qi++ % qs.length]; // 문제가 모자라면 다시 사용
+    if (r.type !== 'final') { o.question = qs[qi++ % qs.length]; o.mode = modeFor(o.question); } // 문제가 모자라면 다시 사용
     if (r.type === 'clue') { o.no = ++no; o.digit = Math.floor(rnd() * 10); }
     objects.push(o);
   });

@@ -126,27 +126,33 @@ scene.add(new THREE.HemisphereLight(0xffd9a0, 0x6b5030, 0.9));
 const headLight = new THREE.PointLight(0xffc080, 12, 13, 1.5);
 scene.add(headLight);
 
-// ---------- 방탈출 오브젝트 (임시 모형: GPT 오브젝트 명세가 오면 교체) ----------
+// ---------- 방탈출 오브젝트 (임시 모형: docs/design/02-objects.md 색 사용, 크기·위치는 수정 명세가 오면 반영) ----------
 const SHAPES = { // [가로, 높이, 깊이, 색, 바닥에서 높이]
-  clue: [[0.9, 1.0, 0.9, 0x6b4a2e, 0], [0.7, 0.08, 0.7, 0xb38d54, 1.0]], // 받침대 + 놋쇠 판
-  key: [[1.0, 0.5, 0.7, 0x554239, 0], [1.0, 0.12, 0.7, 0x644c3d, 0.5]], // 상자 + 뚜껑
+  board: [[0.9, 1.0, 0.9, 0x6b4a2e, 0], [0.7, 0.08, 0.7, 0xb89553, 1.0]], // 받침대 + 황동 판
+  dial: [[0.9, 0.8, 0.6, 0x403a35, 0.1], [0.8, 0.6, 0.62, 0x524841, 0.2], [0.5, 0.14, 0.66, 0xb89553, 0.5]], // 금고 몸통 + 문 + 다이얼
+  arrows: [[0.12, 0.9, 0.12, 0x403a35, 0], [0.7, 0.8, 0.1, 0x403a35, 0.9], [0.2, 0.6, 0.14, 0xb89553, 1.0], [0.6, 0.2, 0.14, 0xb89553, 1.2]], // 기둥 + 뒷판 + 십자 키
+  order: [[0.12, 0.9, 0.12, 0x915f3b, 0], [1.0, 0.7, 0.1, 0x915f3b, 0.9], [0.84, 0.5, 0.13, 0xb89553, 1.0]], // 기둥 + 테두리판 + 버튼
+  key: [[0.85, 0.41, 0.52, 0x915f3b, 0], [0.85, 0.13, 0.52, 0x75472e, 0.41], [0.08, 0.11, 0.56, 0xb89553, 0.33]], // 상자 + 뚜껑 + 걸쇠
   final: [[1.5, 2.4, 0.3, 0x3a2a1c, 0], [1.1, 2.0, 0.34, 0x5a3e26, 0]], // 문틀 + 문
 };
-const SOLID_R = { clue: 0.65, key: 0.7, final: 0.85 };
+const shapeOf = o => o.kind === 'clue' ? o.mode : o.kind;
+const SOLID_R = { board: 0.65, dial: 0.65, arrows: 0.5, order: 0.6, key: 0.6, final: 0.85 };
+const GLOW_TARGET = 0x327d78, GLOW_DONE = 0x1e3a10; // 명세: 조사 표시 청록
 lv.solids = [];
 const objMeshes = game.objects.map(o => {
   const g = new THREE.Group(), x = o.x * CELL, z = o.y * CELL;
-  for (const [w, h, d, color, y] of SHAPES[o.kind]) {
+  for (const [w, h, d, color, y] of SHAPES[shapeOf(o)]) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
     mesh.position.y = y + h / 2;
     g.add(mesh);
   }
   g.position.set(x, 0, z);
   scene.add(g);
-  lv.solids.push({ x, z, r: SOLID_R[o.kind] });
+  lv.solids.push({ x, z, r: SOLID_R[shapeOf(o)] });
   return g;
 });
 const glow = (o, color) => objMeshes[o.id].children.forEach(m => m.material.emissive.setHex(color));
+let doorUnlocked = false; // 탈출 문에 열쇠를 썼는지
 
 // ---------- 진행 상태 표시 ----------
 const statusEl = document.getElementById('status');
@@ -180,6 +186,7 @@ function investigate(o) {
   openUI();
   if (o.kind === 'final') {
     if (!game.items.has('key')) return ui.message('탈출 문', '문이 잠겨 있어요.\n열쇠가 필요해요.', '확인', closeUI);
+    if (!doorUnlocked) return ui.message('탈출 문', '열쇠 구멍이 있어요.', '🔑 열쇠 사용', () => { doorUnlocked = true; investigate(o); }, ['닫기', closeUI]);
     return ui.askCode('탈출 문', 4, '단서 방에서 모은 숫자를\n1번부터 순서대로 입력하세요.', code => {
       if (tryExit(game, code) === 'wrong') return '비밀번호가 틀렸어요.';
       const t = Math.round((performance.now() - startTime) / 1000);
@@ -188,22 +195,23 @@ function investigate(o) {
       return null;
     }, closeUI);
   }
-  const title = o.kind === 'clue' ? `단서 방 ${o.no}` : '잠긴 상자';
+  const NAMES = { dial: '숫자 자물쇠 금고', arrows: '방향 자물쇠', order: '순서 버튼 판', board: '단서 받침대' };
+  const title = o.kind === 'clue' ? `단서 방 ${o.no} · ${NAMES[o.mode]}` : '잠긴 상자';
   const rewardText = () => o.kind === 'clue' ? `단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요! 🔑';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   ui.askQuestion(title, o.question, input => {
     if (!answer(game, o, input)?.ok) return null;
-    glow(o, 0x2a4a10);
+    glow(o, GLOW_DONE);
     updateStatus();
     return rewardText();
-  }, closeUI);
+  }, closeUI, o.mode);
 }
 
 // 바라보고 있는 가까운 오브젝트
 const fwd = new THREE.Vector3(), side = new THREE.Vector3(), toObj = new THREE.Vector3();
 function targetObject() {
   camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-  let best = null, bestD = 2.6;
+  let best = null, bestD = 2.2 + 0.6; // 조사 거리 2.2m(명세) + 오브젝트 반지름 정도
   for (const o of game.objects) {
     toObj.set(o.x * CELL - camera.position.x, 0, o.y * CELL - camera.position.z);
     const d = toObj.length();
@@ -279,7 +287,7 @@ function frame(now) {
   const t = active ? targetObject() : null;
   if (t !== target) {
     if (target && !target.solved) glow(target, 0);
-    if (t && !t.solved) glow(t, 0x3a2208);
+    if (t && !t.solved) glow(t, GLOW_TARGET);
     target = t;
     actBtn.style.display = t && TOUCH ? 'block' : 'none';
     promptEl.style.display = t && !TOUCH ? 'block' : 'none';
