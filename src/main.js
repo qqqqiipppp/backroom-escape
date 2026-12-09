@@ -3,7 +3,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, LETTERS, sealed, furnitureOf, pick } from './game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick } from './game.js';
 import { THEMES } from './rooms.js';
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
@@ -215,12 +215,12 @@ function dropItem(item, x, z, y = 0, yaw = 0) {
   for (const item of ['flashlight', 'doll']) dropItem(item, t.spots[item].x, t.spots[item].z, t.spots[item].y, t.group.rotation.y);
   for (const item of ['broom', 'mousetrap']) dropItem(item, t.spots[item].x, t.spots[item].z, 0, t.group.rotation.y); // 탁자 양옆 바닥
 }
-const ITEM_NAME = { flashlight: '손전등(자외선)', doll: '버려진 인형', broom: '빗자루', mousetrap: '쥐덫' };
+const ITEM_NAME = { flashlight: '손전등', doll: '버려진 인형', broom: '빗자루', mousetrap: '쥐덫' };
 const ITEM_HELP = {
-  flashlight: '손전등 버튼(F)으로 켜고 끌 수 있어요. 숨은 글씨를 비춰 보세요.',
-  doll: '인형 버튼(G)으로 복도에 내려놓으면 괴물이 인형에게 끌려가요.',
-  broom: '거미줄이나 먼지 괴물 앞에서 조사하기를 누르면 쓸어 낼 수 있어요.',
-  mousetrap: '쥐구멍 앞에서 조사하기를 누르면 쥐덫을 놓아요. 다치지 않게 가두는 덫이에요.',
+  flashlight: '손전등 버튼(F)으로 켜고 꺼요. 보라색 빛으로 숨은 글씨를 비춰 봐요.',
+  doll: '인형 버튼(G)으로 복도에 내려놓으면 괴물이 인형에게 다가가요. 그동안 다른 길로 피해요.',
+  broom: '거미줄이나 먼지 괴물 앞에서 조사하기를 누르면 쓸어낼 수 있어요.',
+  mousetrap: '쥐구멍 앞에서 조사하기를 누르면 쥐덫을 놓아요. 생쥐를 다치게 하지 않는 덫이에요.',
 };
 function pickUp(p) {
   scene.remove(p.mesh);
@@ -228,7 +228,7 @@ function pickUp(p) {
   game.items.add(p.item);
   if (p.item === 'doll') decoyFlow = null;
   updateStatus();
-  ui.message('주웠어요', `${ITEM_NAME[p.item]}을(를) 얻었어요.\n${ITEM_HELP[p.item]}`, '확인', closeUI);
+  ui.message('주웠어요', `${ITEM_NAME[p.item]}${josa(ITEM_NAME[p.item])} 얻었어요.\n${ITEM_HELP[p.item]}`, '확인', closeUI);
 }
 
 // 손전등: 카메라에 붙은 자외선 빛
@@ -251,52 +251,83 @@ function placeDoll() {
   dropItem('doll', x, z);
   const cx = Math.floor(x / CELL), cy = Math.floor(z / CELL);
   decoyFlow = monsterOk[cy * lv.size + cx] ? flowField(lv, monsterOk, cx, cy) : null;
-  monster.decoyDone = false;
+  for (const e of monsters) e.m.decoyDone = false;
   updateStatus();
 }
 
 // ---------- 괴물 (src/monster.js: 복도만 다님, 퍼즐 방은 안전) ----------
 const monsterOk = walkable(lv);
-const monster = createMonster(lv, monsterOk, makeRng(seed + 1));
 const NO_PATH = new Float32Array(lv.size * lv.size).fill(Infinity);
-let toPlayer = NO_PATH, lurkFlow = null, flowT = 0, invuln = 0, lastState = 'wander';
-// 다락방 괴물 (03-creatures.md): 낡은 천을 덮은 옷걸이 같은 모습, 키 2.02m
-const monsterRig = (() => {
-  const g = new THREE.Group(), body = new THREE.Group(); // body: 상체 기울이기용 (골반 높이 0.64m 기준)
-  body.position.y = 0.64;
+let toPlayer = NO_PATH, lurkFlow = null, flowT = 0, invuln = 0;
+const rigBox = (parent, w, h, d, color, x, y, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color)); m.position.set(x, y, z); parent.add(m); return m; };
+// 선생님 괴물 (사용자 요청 12-09: 안경 쓰고 양복 입은 선생님 느낌): 키 2.05m, 남색 양복·흰 셔츠·빨간 넥타이, 둥근 안경이 하얗게 번뜩임, 손에 지시봉
+function teacherRig() {
+  const g = new THREE.Group(), body = new THREE.Group(), box = rigBox, SUIT = 0x2f3a4f, PANTS = 0x262c38, SKIN = 0xd9a882, HAIR = 0x2a211c;
+  body.position.y = 0.9;
   g.add(body);
-  const box = (parent, w, h, d, color, x, y, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color)); m.position.set(x, y, z); parent.add(m); return m; };
-  const legs = [-0.12, 0.12].map(x => { const p = new THREE.Group(); p.position.set(x, 0.64, 0); g.add(p); box(p, 0.15, 0.64, 0.18, 0x403a35, 0, -0.32); return p; });
-  box(body, 0.55, 0.93, 0.36, 0x544034, 0, 0.44);                 // 몸통 (중심 1.08m)
-  box(body, 0.42, 0.42, 0.35, 0x403a35, 0, 1.17);                 // 머리 (중심 1.81m)
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), new THREE.MeshBasicMaterial({ map: decalTex('monster-face'), transparent: true, fog: false }));
-  face.position.set(0, 1.17, 0.176);
-  body.add(face);
-  const plate = box(body, 0.25, 0.13, 0.4, 0x915f3b, -0.3, 0.9);   // 비대칭 어깨판 (왼쪽, 12°)
-  plate.rotation.z = THREE.MathUtils.degToRad(12);
-  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.16), lam(0x327d78));
-  cloth.position.set(-0.3, 0.78, 0.205);
-  body.add(cloth);
-  const arms = [-0.35, 0.35].map(x => { const p = new THREE.Group(); p.position.set(x, 0.86, 0); body.add(p); box(p, 0.13, 0.7, 0.17, 0x544034, 0, -0.35); return p; });
+  const legs = [-0.12, 0.12].map(x => { const p = new THREE.Group(); p.position.set(x, 0.9, 0); g.add(p); box(p, 0.17, 0.86, 0.2, PANTS, 0, -0.43); box(p, 0.19, 0.08, 0.32, 0x141414, 0, -0.86, 0.05); return p; }); // 바지·구두
+  box(body, 0.56, 0.78, 0.3, SUIT, 0, 0.39);                         // 양복 상의
+  box(body, 0.18, 0.5, 0.02, 0xf2efe6, 0, 0.5, 0.155);               // 셔츠
+  box(body, 0.07, 0.4, 0.02, 0xa83a3a, 0, 0.47, 0.168);              // 넥타이
+  for (const x of [-0.12, 0.12]) { const l = box(body, 0.09, 0.42, 0.02, 0x3a4760, x, 0.55, 0.162); l.rotation.z = x > 0 ? -0.25 : 0.25; } // 옷깃
+  box(body, 0.12, 0.1, 0.12, SKIN, 0, 0.83);                         // 목
+  box(body, 0.34, 0.38, 0.32, SKIN, 0, 1.06);                        // 머리
+  box(body, 0.36, 0.1, 0.34, HAIR, 0, 1.25); box(body, 0.36, 0.2, 0.06, HAIR, 0, 1.12, -0.15); // 가르마 머리
+  const glass = new THREE.MeshBasicMaterial({ color: 0xf4f1e6, fog: false }); // 렌즈가 하얗게 번뜩여 눈이 안 보임
+  for (const x of [-0.08, 0.08]) {
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.058, 20), glass); lens.position.set(x, 1.08, 0.165); body.add(lens);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.009, 6, 20), lam(0x1c1c1c)); rim.position.set(x, 1.08, 0.168); body.add(rim);
+  }
+  box(body, 0.05, 0.012, 0.012, 0x1c1c1c, 0, 1.085, 0.17);           // 안경 다리 사이
+  box(body, 0.12, 0.02, 0.012, 0x7a4a3a, 0, 0.96, 0.165);            // 꾹 다문 입
+  const arms = [-0.34, 0.34].map(x => { const p = new THREE.Group(); p.position.set(x, 0.72, 0); body.add(p); box(p, 0.13, 0.66, 0.16, SUIT, 0, -0.33); box(p, 0.11, 0.12, 0.12, SKIN, 0, -0.72); return p; });
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), lam(0x8a5a3a)); // 지시봉
+  stick.position.set(0, -0.74, 0.3); stick.rotation.x = Math.PI / 2.3;
+  arms[1].add(stick);
   scene.add(g);
-  return { g, body, legs, arms, phase: 0, lean: 0 };
-})();
-// 걷기(팔 16°, 주기 1.1초) · 추격(앞으로 14°, 주기 0.65초) · 인형 관찰(아래로 28°, 멈춤)
-function poseMonster(dt) {
-  const st = monster.state, moving = !(st === 'decoy' && monster.t <= 8) && !(st === 'lurk' && lurkFlow?.[monster.cy * lv.size + monster.cx] === 0);
-  const period = st === 'chase' ? 0.65 : 1.1, swing = THREE.MathUtils.degToRad(st === 'chase' ? 24 : 16);
-  if (moving) monsterRig.phase += dt * Math.PI * 2 / period;
-  const target = THREE.MathUtils.degToRad(st === 'chase' ? 14 : st === 'decoy' && !moving ? 28 : 0);
-  monsterRig.lean += (target - monsterRig.lean) * Math.min(1, dt / 0.18);
-  monsterRig.body.rotation.x = monsterRig.lean;
-  const a = moving ? Math.sin(monsterRig.phase) * swing : 0;
-  monsterRig.arms[0].rotation.x = a; monsterRig.arms[1].rotation.x = -a;
-  monsterRig.legs[0].rotation.x = -a * 0.8; monsterRig.legs[1].rotation.x = a * 0.8;
+  return { g, body, legs, arms, phase: 0, lean: 0, rest: 0 };
 }
-function lurkAt(o) { // 오답 → 괴물이 그 방 문 앞으로 찾아옴
+// 털북숭이 거인 (사용자 요청 12-09: 빅풋·거대 유인원 느낌, 독자 디자인): 키 약 2.3m, 넓은 어깨, 무릎까지 닿는 긴 팔, 늘 구부정
+function hairyRig() {
+  const g = new THREE.Group(), body = new THREE.Group(), box = rigBox, FUR = 0x4a3428, DARK = 0x35251c, SKIN = 0x8a6a52;
+  body.position.y = 0.6;
+  g.add(body);
+  const legs = [-0.17, 0.17].map(x => { const p = new THREE.Group(); p.position.set(x, 0.6, 0); g.add(p); box(p, 0.24, 0.6, 0.26, FUR, 0, -0.3); box(p, 0.28, 0.08, 0.36, DARK, 0, -0.56, 0.05); return p; });
+  box(body, 0.82, 1.0, 0.5, FUR, 0, 0.5);                           // 몸통 (털)
+  box(body, 0.5, 0.55, 0.06, SKIN, 0, 0.45, 0.25);                  // 가슴 (맨살)
+  for (const [x, y] of [[-0.36, 0.98], [0.36, 0.98], [0, 1.02], [-0.2, 0.1], [0.2, 0.1]]) box(body, 0.2, 0.14, 0.54, DARK, x, y); // 어깨·허리 털 뭉치
+  box(body, 0.46, 0.44, 0.42, FUR, 0, 1.24, 0.06);                  // 머리
+  box(body, 0.34, 0.26, 0.06, SKIN, 0, 1.2, 0.28);                  // 얼굴
+  box(body, 0.4, 0.07, 0.1, DARK, 0, 1.33, 0.29);                   // 튀어나온 눈썹 뼈
+  box(body, 0.14, 0.08, 0.06, DARK, 0, 1.13, 0.32);                 // 코
+  for (const x of [-0.08, 0.08]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false })); e.position.set(x, 1.26, 0.315); body.add(e); } // 어둠에서 빛나는 눈
+  const arms = [-0.5, 0.5].map(x => { const p = new THREE.Group(); p.position.set(x, 0.95, 0); body.add(p); box(p, 0.2, 1.0, 0.24, FUR, 0, -0.5); box(p, 0.24, 0.16, 0.26, SKIN, 0, -1.04); return p; }); // 손이 무릎 아래까지
+  scene.add(g);
+  return { g, body, legs, arms, phase: 0, lean: 0, rest: THREE.MathUtils.degToRad(12) };
+}
+const first = createMonster(lv, monsterOk, makeRng(seed + 1));
+const monsters = [ // 큰 괴물 둘 (사용자 요청 12-09). 오답이면 그 방 문에 더 가까운 하나만 찾아옴, 인형에는 둘 다 끌림
+  { m: first, rig: teacherRig(), last: 'wander', name: '선생님 괴물' },
+  { m: createMonster(lv, monsterOk, makeRng(seed + 2), first), rig: hairyRig(), last: 'wander', name: '털북숭이 거인' },
+];
+const monster = first; // 검증 스크립트 호환
+// 걷기(팔 16°, 주기 1.1초) · 추격(앞으로 14°, 주기 0.65초) · 인형 관찰(아래로 28°, 멈춤)
+function poseMonster({ m, rig }, dt) {
+  const st = m.state, moving = !(st === 'decoy' && m.t <= 8) && !(st === 'lurk' && lurkFlow?.[m.cy * lv.size + m.cx] === 0);
+  const period = st === 'chase' ? 0.65 : 1.1, swing = THREE.MathUtils.degToRad(st === 'chase' ? 24 : 16);
+  if (moving) rig.phase += dt * Math.PI * 2 / period;
+  const target = rig.rest + THREE.MathUtils.degToRad(st === 'chase' ? 14 : st === 'decoy' && !moving ? 28 : 0);
+  rig.lean += (target - rig.lean) * Math.min(1, dt / 0.18);
+  rig.body.rotation.x = rig.lean;
+  const a = moving ? Math.sin(rig.phase) * swing : 0;
+  rig.arms[0].rotation.x = a; rig.arms[1].rotation.x = -a;
+  rig.legs[0].rotation.x = -a * 0.8; rig.legs[1].rotation.x = a * 0.8;
+}
+function lurkAt(o) { // 오답 → 그 방 문에 더 가까운 괴물 하나가 찾아옴
   const d = doorOutside(lv.rooms[o.room]);
   lurkFlow = flowField(lv, monsterOk, d.x, d.y);
-  alertLurk(monster);
+  const near = monsters.reduce((a, b) => (lurkFlow[b.m.cy * lv.size + b.m.cx] < lurkFlow[a.m.cy * lv.size + a.m.cx] ? b : a));
+  alertLurk(near.m);
 }
 const warnEl = document.getElementById('warn');
 let warnT = 0;
@@ -308,24 +339,27 @@ function updateMonster(dt) {
     const px = Math.floor(camera.position.x / CELL), py = Math.floor(camera.position.z / CELL);
     toPlayer = monsterOk[py * lv.size + px] ? flowField(lv, monsterOk, px, py) : NO_PATH;
   }
-  stepMonster(monster, dt, { lv, ok: monsterOk, toPlayer, lurkFlow, decoyFlow });
-  if (monster.decoyDone) decoyFlow = null;
-  if (monster.state !== lastState) {
-    if (monster.state === 'chase') warn('무언가 쫓아와요! 달려요!');
-    if (monster.state === 'lurk') warn('문밖에서 발소리가 들려요…');
-    if (monster.state === 'decoy') warn('괴물이 인형에게 다가가요');
-    lastState = monster.state;
-  }
-  monsterRig.g.position.set(monster.x, 0, monster.z);
-  if (monster.yaw !== undefined) monsterRig.g.rotation.y = monster.yaw;
-  poseMonster(dt);
   invuln -= dt;
-  if (invuln <= 0 && Math.hypot(monster.x - camera.position.x, monster.z - camera.position.z) < 0.9) {
-    banish(monster, { lv, toPlayer });
-    takeHit(20, '괴물에게 붙잡혔어요!');
+  for (const e of monsters) {
+    const { m, rig } = e;
+    stepMonster(m, dt, { lv, ok: monsterOk, toPlayer, lurkFlow, decoyFlow });
+    if (m.state !== e.last) {
+      if (m.state === 'chase') warn('무언가 쫓아와요! 달려요!');
+      if (m.state === 'lurk') warn('문밖에서 발소리가 들려요…');
+      if (m.state === 'decoy') warn(`${e.name}이 인형에게 다가가요.`); // 두 이름 모두 받침으로 끝남
+      e.last = m.state;
+    }
+    rig.g.position.set(m.x, 0, m.z);
+    if (m.yaw !== undefined) rig.g.rotation.y = m.yaw;
+    poseMonster(e, dt);
+    if (invuln <= 0 && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) < 0.9) {
+      banish(m, { lv, toPlayer });
+      takeHit(1, `${e.name}에게 붙잡혔어요!`);
+    }
   }
+  if (monsters.every(e => e.m.decoyDone)) decoyFlow = null;
 }
-// 피격 공통: ENERGY 감소, 빨간 테두리, 0이면 다시 도전
+// 피격 공통: 하트 감소, 빨간 테두리, 0이면 다시 도전
 function takeHit(amount, text) {
   invuln = 2;
   const left = hurt(game, amount);
@@ -333,9 +367,9 @@ function takeHit(amount, text) {
   updateStatus();
   if (left <= 0) {
     openUI();
-    ui.result('lose', 'ENERGY가 바닥났어요', '너무 많이 붙잡혔어요.\n같은 다락방에서 다시 도전해요!', null, '다시 하기',
+    ui.result('lose', '하트를 모두 잃었어요', '괴물에게 너무 많이 붙잡혔어요.\n같은 다락방에서 다시 도전해요!', null, '다시 하기',
       () => (location.href = `${location.pathname}?seed=${seed}`));
-  } else warn(`${text} ENERGY -${amount}`);
+  } else warn(`${text} 하트 ${amount === 1 ? '1개' : '반 개'}를 잃었어요.`);
 }
 
 // ---------- 3-1: 거미줄·거미, 먼지 괴물, 생쥐·쥐구멍 (src/creatures.js, 03-creatures.md) ----------
@@ -475,7 +509,7 @@ const CHEER = [ // 07-creatures-polish.md 응원 쪽지 문구
 ];
 function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐구멍
   if (t.kind === 'web' || t.kind === 'dust') {
-    if (!game.items.has('broom')) return ui.message(t.kind === 'web' ? '거미줄' : '먼지 괴물', '손으로는 치울 수 없어요.\n빗자루가 있으면 쓸어 낼 수 있어요.', '확인', closeUI);
+    if (!game.items.has('broom')) return ui.message(t.kind === 'web' ? '거미줄' : '먼지 괴물', '손으로는 치울 수 없어요.\n빗자루가 있으면 쓸어낼 수 있어요.', '확인', closeUI);
     closeUI();
     if (t.kind === 'web') sweepWeb(t); else { sweepDust(t); warn('먼지를 쓸어냈어요!', 1.5); }
     return;
@@ -483,11 +517,11 @@ function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐구멍
   const mo = cr.mouse; // 쥐구멍
   if (mo.state === 'caught') {
     mo.state = 'done';
-    const before = game.energy;
-    game.energy = Math.min(MAX_ENERGY, game.energy + MOUSE_HEAL);
+    const before = game.hearts;
+    game.hearts = Math.min(MAX_HEARTS, game.hearts + MOUSE_HEAL);
     updateStatus();
-    const gain = game.energy - before; // 실제로 오른 만큼만 표시
-    return ui.cheerNote(CHEER[Math.floor(Math.random() * CHEER.length)], gain ? `ENERGY +${gain} · ${game.energy}/${MAX_ENERGY}` : 'ENERGY가 가득 찼어요.',
+    const gain = game.hearts - before; // 실제로 오른 만큼만 표시
+    return ui.cheerNote(CHEER[Math.floor(Math.random() * CHEER.length)], gain ? `하트 ${gain === 1 ? '1개' : '반 개'}를 되찾았어요. (${game.hearts}/${MAX_HEARTS})` : '하트가 이미 가득 차 있어요.',
       () => { // 닫으면 덫이 열리고 생쥐가 구멍으로 0.25초에 들어감 (07)
         closeUI();
         const h = cr.hole, hx = h.x + h.dir[0] * 1.45, hz = h.z + h.dir[1] * 1.45;
@@ -500,7 +534,7 @@ function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐구멍
         setTimeout(() => { mouseMesh.visible = false; scene.remove(trapMesh); }, 900);
       });
   }
-  if (mo.trap) return ui.message('쥐구멍', '쥐덫을 놓았어요. 생쥐가 지나가면 들어갈 거예요.', '확인', closeUI);
+  if (mo.trap) return ui.message('쥐구멍', '쥐덫을 이미 놓았어요. 생쥐가 돌아오면 덫에 들어갈 거예요.', '확인', closeUI);
   if (!game.items.has('mousetrap')) return ui.message('쥐구멍', '작은 쥐구멍이 있어요.\n쥐덫이 있으면 놓아 볼 수 있어요.', '확인', closeUI);
   game.items.delete('mousetrap');
   mo.trap = true;
@@ -547,8 +581,9 @@ function updateStatus() {
   document.getElementById('clueCount').textContent = `단서 ${cs.filter(o => o.solved).length}/${cs.length}`;
   document.getElementById('clues').innerHTML = cs.map(o => `<div class="c"><small>${o.no}</small>${o.solved ? o.digit : '?'}</div>`).join('')
     + `<div class="key${game.items.has('key') ? ' has' : ''}"><img src="assets/icons/key.png" alt="열쇠"></div>`;
-  document.getElementById('energyBar').style.width = `${game.energy / MAX_ENERGY * 100}%`;
-  document.getElementById('energyNum').textContent = `${game.energy} / ${MAX_ENERGY}`;
+  const hearts = document.getElementById('hearts'); // 하트 5칸: 가득 · 반 · 빈
+  hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<svg viewBox="0 0 24 22" class="${game.hearts >= i + 1 ? 'full' : game.hearts > i ? 'half' : ''}"><path d="M12 21C9 19 1.5 14 1.5 7.5A5.3 5.3 0 0 1 12 5a5.3 5.3 0 0 1 10.5 2.5C22.5 14 15 19 12 21z"/></svg>`).join('');
+  hearts.setAttribute('aria-label', `하트 ${game.hearts}개 남음`);
   itemsEl.innerHTML = '';
   const btn = (icon, label, on, fn) => {
     const b = document.createElement('button');
@@ -593,7 +628,7 @@ document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard
 const controls = new PointerLockControls(camera, document.body);
 const startEl = document.getElementById('start');
 let playing = false, inUI = false, startTime = 0; // playing: 터치 기기에서 시작했는지
-if (!TOUCH) document.getElementById('startHelp').innerHTML = 'WASD로 이동하고 마우스로 둘러봐요. Shift 달리기<br>조사하기 E · 손전등 F · 인형 G';
+if (!TOUCH) document.getElementById('startHelp').innerHTML = 'WASD로 걷고 마우스로 둘러봐요. Shift를 누르면 달려요.<br>조사하기 E · 손전등 F · 인형 G';
 startEl.addEventListener('click', () => {
   startTime ||= performance.now();
   document.body.classList.add('started');
@@ -609,7 +644,11 @@ document.addEventListener('pointerlockerror', () => (startEl.style.display = 'fl
 function openUI() { inUI = true; if (!TOUCH) controls.unlock(); }
 function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
 
-const josa = w => (w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를'; // 받침 있으면 을
+const josa = (w, a = '을', b = '를') => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b); // 받침 있으면 을·이
+const NAMES = { // 메인 오브젝트 이름 (창 제목·봉인 해제 알림)
+  dial: '숫자 자물쇠 금고', keys: '열쇠 꾸러미', order: '책꽂이', board: '단서 받침대',
+  word: '단어 자물쇠', frame: '액자', poster: '포스터', pictures: '빈 액자 벽' };
+const mainName = o => (o.kind === 'key' ? '잠긴 상자' : NAMES[o.look || o.mode]);
 function pickPart(f) { // 열린 가구에서 재료 줍기 → HUD 슬롯과 메인 받침에 바로 표시
   if (!pick(game, f)) return;
   models[f.id].item.visible = false;
@@ -618,7 +657,8 @@ function pickPart(f) { // 열린 가구에서 재료 줍기 → HUD 슬롯과 �
   updateStatus();
   if (sealed(game, main)) return warn(`재료를 주웠어요: ${f.item}`, 2);
   setTimeout(() => animate(seals[main.id].unlock()), 800); // 마지막 칸은 0.80초에 봉인 해제
-  warn(main.kind === 'key' ? '봉인이 풀렸어요. 열쇠 오브젝트를 살펴보세요!' : '봉인이 풀렸어요. 메인을 살펴보세요!', 2.4);
+  const nm = mainName(main);
+  warn(`봉인이 풀렸어요! 이제 ${nm}${josa(nm)} 살펴봐요.`, 2.4);
 }
 function investigate(o) {
   if (o.kind === 'furniture' && o.solved && !o.picked) return pickPart(o);
@@ -631,8 +671,8 @@ function investigate(o) {
     const got = clues(game).filter(c => c.solved).length;
     if (got < clues(game).length) return ui.message('탈출 문', `단서 ${clues(game).length}개를 모두 모아야 비밀번호를 넣을 수 있어요.\n지금 모은 단서: ${got}개`, '확인', closeUI);
     if (!doorUnlocked) return ui.message('탈출 문', '열쇠 구멍이 있어요.', '열쇠 사용', () => { doorUnlocked = true; models[o.id].unlock(); investigate(o); }, ['닫기', closeUI]);
-    return ui.askCode('최종 탈출 방 · 비밀번호', 4, '모은 단서 1~4번의 숫자를 순서대로 입력하세요.', code => {
-      if (tryExit(game, code) === 'wrong') return '비밀번호를 다시 확인해 보세요.'; // 검수 01: 교과 오답이 아니므로 집계·괴물 없음
+    return ui.askCode('탈출 문 · 비밀번호', 4, '모은 단서 1~4번의 숫자를 순서대로 넣어요.', code => {
+      if (tryExit(game, code) === 'wrong') return '비밀번호가 맞지 않아요. 단서 순서를 다시 확인해 봐요.'; // 검수 01: 교과 오답이 아니므로 집계·괴물 없음
       const t = Math.round((performance.now() - startTime) / 1000);
       ui.close();
       animate(models[o.id].solve()); // 05-A: 문이 열리고 뒤에서 빛이 남 → 0.95초 뒤 성공 창
@@ -641,11 +681,9 @@ function investigate(o) {
       return null;
     }, closeUI);
   }
-  const NAMES = { dial: '숫자 자물쇠 금고', keys: '열쇠 꾸러미', order: '책꽂이', board: '단서 받침대',
-    word: '단어 자물쇠', frame: '액자 뒤 쪽지', poster: '숨은 단서 포스터', pictures: '그림 순서대로 걸기' };
   const look = o.look || o.mode, room = THEMES[o.theme].name;
-  const title = o.kind === 'furniture' ? `${room} · ${o.name}` : o.kind === 'clue' ? `${room} · ${NAMES[look]}` : `${room} · 잠긴 상자`;
-  const rewardText = () => o.kind === 'furniture' ? `안에 있는 ${o.item}${josa(o.item)} 재료 줍기로 주워요.` : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요!';
+  const title = o.kind === 'furniture' ? `${room} · ${o.name}` : o.kind === 'clue' || o.kind === 'key' ? `${room} · ${mainName(o)}` : '';
+  const rewardText = () => o.kind === 'furniture' ? `안에 ${o.item}${josa(o.item, '이', '가')} 있어요. 재료 줍기를 눌러 주워요.` : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}${'2459'.includes(o.digit) ? '예요' : '이에요'}.` : '열쇠를 얻었어요!';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   if (sealed(game, o)) { // 봉인: 이 방 가구를 열고 재료를 주워 받침에 모아야 함
     const left = furnitureOf(game, o).filter(f => !f.picked).length;
@@ -657,13 +695,13 @@ function investigate(o) {
     return ui.message(title, '액자를 들어 올렸더니 뒤에 쪽지가 붙어 있어요.', '쪽지 읽기', () => investigate(o), ['닫기', closeUI]);
   }
   if (look === 'poster' && !o.revealed) {
-    if (!flash.visible) return ui.message(title, '종이에 희미한 자국만 보여요.\n손전등을 켜고 비춰 보세요.', '확인', closeUI);
+    if (!flash.visible) return ui.message(title, '종이에 희미한 자국만 보여요.\n손전등을 켜고 비춰 봐요.', '확인', closeUI);
     o.revealed = true;
     models[o.id].reveal('?');
   }
   const solved = () => {
     openModel(o);
-    if (o.kind === 'furniture') setTimeout(() => warn(`${o.item}${josa(o.item)} 주워요.`, 2), 600);
+    if (o.kind === 'furniture') setTimeout(() => warn(`${o.item}${josa(o.item)} 주워요!`, 2), 600);
     if (look === 'poster') models[o.id].reveal(String(o.digit));
     updateStatus();
   };
@@ -676,7 +714,7 @@ function investigate(o) {
       keys: '정답 열쇠가 꽂혔어요.\n바늘이 금색 칸에 들어가 "딸깍!" 할 때 눌러서 돌려요.', order: '책등에 적힌 내용을 보고 정답 순서대로 책을 꽂아요.',
       pictures: '그림 카드를 순서대로 빈 액자에 걸어요.',
     };
-    ui.askAction(title, mode === 'keys' ? PROMPT.keys : `정답판을 보고 오브젝트에 답을 옮겨 넣으세요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels, onMiss: () => lurkAt(o) }, input => {
+    ui.askAction(title, mode === 'keys' ? PROMPT.keys : `정답판을 보고 답을 장치에 옮겨 넣어요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels, onMiss: () => lurkAt(o) }, input => {
       const r = answer(game, o, input);
       if (!r?.ok) return { ok: false };
       solved();
@@ -820,7 +858,7 @@ function frame(now) {
   }
   camera.position.y = EYE + Math.sin(bob) * 0.04;
 
-  if (startTime && !game.escaped && game.energy > 0) { updateMonster(dt); updateCreatures(dt, now); }
+  if (startTime && !game.escaped && game.hearts > 0) { updateMonster(dt); updateCreatures(dt, now); }
   if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
 
   // 조사할 수 있는 오브젝트 표시
@@ -854,14 +892,14 @@ function frame(now) {
     const r = lv.roomOf[Math.floor(camera.position.z / CELL) * lv.size + Math.floor(camera.position.x / CELL)];
     if (r !== partsRoom) { partsRoom = r; drawParts(); }
   }
-  if (startTime && !game.escaped && game.energy > 0) {
+  if (startTime && !game.escaped && game.hearts > 0) {
     const t = Math.floor((now - startTime) / 1000);
     timeEl.textContent = `탐색 시간 ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, pickups, lv, monsterOk, notes, cr }; // 검증용
+if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr }; // 검증용
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { generateLevel } from '../src/maze.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, sealed, furnitureOf, pick } from '../src/game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../src/game.js';
 
 const pack = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url)));
 const right = q => q.type === 'multi' ? q.answer.map(String) : q.type === 'choice' || q.type === 'order' ? q.answer : String([].concat(q.answer)[0]);
@@ -49,13 +49,14 @@ test('단어 문제 1단계 보기: 4개, 정답 1개 포함, 중복 없음', ()
   }
 });
 
-test('ENERGY: 20씩 줄고 0 아래로 내려가지 않음', () => {
+test('하트: 괴물 1개·먼지 반 개씩 줄고 0 아래로 내려가지 않음', () => {
   const g = setupGame(generateLevel(1), pack, 1);
-  assert.equal(g.energy, MAX_ENERGY);
-  for (let i = 0; i < 4; i++) hurt(g);
-  assert.equal(g.energy, 20);
+  assert.equal(g.hearts, MAX_HEARTS);
+  for (let i = 0; i < 3; i++) hurt(g);
+  assert.equal(hurt(g, 0.5), 1.5);
+  assert.equal(hurt(g), 0.5);
   assert.equal(hurt(g), 0);
-  assert.equal(hurt(g), 0);
+  assert.equal(hurt(g, 0.5), 0);
 });
 
 test('문제가 5개보다 적어도 한 판이 만들어짐', () => {

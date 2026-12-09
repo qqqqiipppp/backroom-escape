@@ -33,11 +33,12 @@ export function flowField(lv, ok, tx, ty) {
 // 방 문 바로 바깥 복도 칸
 export const doorOutside = r => ({ x: r.door.x + r.door.dx, y: r.door.y + r.door.dy });
 
-export function createMonster(lv, ok, rnd) {
-  // 시작 방 문에서 가장 먼 복도 칸에서 등장
+export function createMonster(lv, ok, rnd, other) {
+  // 시작 방 문에서 가장 먼 복도 칸에서 등장. other(먼저 나온 괴물)가 있으면 그 괴물과도 먼 칸
   const s = doorOutside(lv.rooms[0]), d = flowField(lv, ok, s.x, s.y);
+  const e = other ? flowField(lv, ok, other.cx, other.cy) : null, score = i => (e ? Math.min(d[i], e[i]) : d[i]);
   let best = -1;
-  d.forEach((v, i) => { if (v !== Infinity && (best < 0 || v > d[best])) best = i; });
+  d.forEach((v, i) => { if (v !== Infinity && (!e || e[i] !== Infinity) && (best < 0 || score(i) > score(best))) best = i; });
   const cx = best % lv.size, cy = Math.floor(best / lv.size);
   return { cx, cy, x: (cx + 0.5) * CELL, z: (cy + 0.5) * CELL, next: null, prev: -1, state: 'wander', t: 0, rnd };
 }

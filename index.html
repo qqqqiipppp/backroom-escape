@@ -46,10 +46,11 @@
   #clues .key { width: 63px; height: 54px; margin-left: 12px; border-radius: 6px; border: 2px dashed #6a5640; display: flex; align-items: center; justify-content: center }
   #clues .key.has { border: 2px solid var(--gold) }
   #clues .key img { width: 44px; height: 44px; opacity: .25 } #clues .key.has img { opacity: 1 }
-  #hudp .en { display: flex; justify-content: space-between; margin-top: 8px; font-size: 20px }
-  #hudp .en b { color: var(--ok); font-size: 22px }
-  #hudp .bar { height: 11px; border-radius: 6px; background: #1c130c; overflow: hidden; margin-top: 3px }
-  #hudp .bar i { display: block; height: 100%; background: var(--ok); transition: width .3s }
+  /* 하트 5칸 (가득 · 반 · 빈) */
+  #hudp .hearts { display: flex; gap: 8px; margin-top: 10px; height: 30px }
+  #hudp .hearts svg { width: 32px; height: 30px; fill: #4a3426; stroke: #1c130c; stroke-width: 1 }
+  #hudp .hearts svg.full { fill: #e06a5a }
+  #hudp .hearts svg.half { fill: url(#halfHeart) }
   #hudp .t { font-size: 20px; margin-top: 4px }
 
   /* 버튼 (오른손 엄지 쪽) */
@@ -194,8 +195,8 @@
 <div id="hudp" class="wood">
   <div class="n" id="clueCount">단서 0/4</div>
   <div id="clues"></div>
-  <div class="en"><span>ENERGY</span><b id="energyNum">100 / 100</b></div>
-  <div class="bar"><i id="energyBar"></i></div>
+  <div class="hearts" id="hearts" role="img"></div>
+  <svg width="0" height="0" style="position:absolute"><linearGradient id="halfHeart"><stop offset="50%" stop-color="#e06a5a"/><stop offset="50%" stop-color="#4a3426"/></linearGradient></svg>
   <div class="t" id="timeText">탐색 시간 0:00</div>
 </div>
 <div id="parts" class="wood"></div>
@@ -209,12 +210,12 @@
 <canvas id="map" class="wood"></canvas>
 <div id="start">
   <h1>숨겨진 다락방</h1>
-  <p id="startHelp">왼쪽을 밀어 이동하고, 오른쪽을 밀어 둘러봐요.<br>물건 앞에서는 조사하기를 눌러요.</p>
+  <p id="startHelp">화면 왼쪽을 밀어 걷고, 오른쪽을 밀어 둘러봐요.<br>물건 앞에서는 조사하기를 눌러요.</p>
   <button id="startBtn">게임 시작</button>
 </div>
 <div id="panel"></div>
 <div id="board"></div>
-<div id="rotate">태블릿을 가로로 돌려주세요 ↻</div>
+<div id="rotate">태블릿을 가로로 돌려 주세요 ↻</div>
 <div id="hud"></div>
 <script type="module" src="src/main.js"></script>
 </body>

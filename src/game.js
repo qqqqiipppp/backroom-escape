@@ -3,7 +3,7 @@ import { makeRng } from './maze.js';
 import { isCorrect, modeFor } from './questions.js';
 import { THEMES, CLUE_THEMES } from './rooms.js';
 
-export const MAX_ENERGY = 100;
+export const MAX_HEARTS = 5; // 하트 5개, 반 개(0.5) 단위로 줄고 늚
 // 단어 자물쇠 오답 음절 후보 (정답 글자와 겹치지 않는 것을 고름)
 const SYLLABLES = [...'가각사형둔삼정원변직수점선면도분초예평행비율약배합차곱몫길넓이높'];
 
@@ -52,7 +52,7 @@ export function setupGame(lv, pack, seed) {
     });
   });
   const code = objects.filter(o => o.kind === 'clue').map(o => o.digit).join('');
-  return { objects, code, items: new Set(), escaped: false, wrong: 0, energy: MAX_ENERGY };
+  return { objects, code, items: new Set(), escaped: false, wrong: 0, hearts: MAX_HEARTS };
 }
 
 // 2단계 진행: 1단계(문제 창)에서 맞히면 정답판에 기록(answered),
@@ -87,7 +87,7 @@ export function answer(game, o, input) {
 export const LETTERS = ['가', '나', '다', '라'];
 export function answerText(o) {
   const q = o.question;
-  if (!o.answered) return '풀지 않음';
+  if (!o.answered) return '아직 안 풀었어요';
   if (o.mode === 'keys') return `${LETTERS[q.answer]} 열쇠 (${q.options[q.answer]})`;
   if (q.type === 'order') return q.answer.map(i => q.items[i]).join(' → ');
   if (q.type === 'choice') return `${q.answer + 1}번 (${q.options[q.answer]})`;
@@ -107,8 +107,8 @@ export function tryExit(game, code) {
   return 'escaped';
 }
 
-// 괴물에게 닿음 → 남은 ENERGY (0이면 게임 오버)
-export function hurt(game, amount = 20) {
-  game.energy = Math.max(0, game.energy - amount);
-  return game.energy;
+// 괴물에게 닿음(하트 1개) · 먼지 괴물(반 개) → 남은 하트 (0이면 게임 오버)
+export function hurt(game, amount = 1) {
+  game.hearts = Math.max(0, game.hearts - amount);
+  return game.hearts;
 }

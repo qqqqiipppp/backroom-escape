@@ -132,15 +132,15 @@ export function askQuiz(title, q, view, check, onClose, next) {
   w.body.append(area);
   const done = r => {
     area.querySelectorAll('button').forEach(b => (b.disabled = true));
-    feedback(w.fb, true, r.next ? '정답이에요! 정답판에 기록했어요. 이제 오브젝트를 조작해 단서를 얻어요.' : `정답이에요! ${r.reward}`);
+    feedback(w.fb, true, r.next ? '정답이에요! 정답판에 적어 두었어요. 이제 장치에 답을 옮겨 넣어 열어요.' : `정답이에요! ${r.reward}`);
     if (q.explain) w.fb.append(el('div', 'explain', q.explain));
-    w.primary(r.next ? '2단계 조작하기' : '확인', () => { close(); r.next ? next() : onClose?.(); });
+    w.primary(r.next ? '2단계: 장치 열기' : '확인', () => { close(); r.next ? next() : onClose?.(); });
     onKey = e => { if (e.key === 'Enter') w.box.querySelector('.main').click(); };
   };
   const submit = (input, reset) => {
     const r = check(input);
     if (r.ok) return done(r);
-    feedback(w.fb, false, '다시 확인해 보세요.' + (q.hint ? `  힌트: ${q.hint}` : ''));
+    feedback(w.fb, false, '다시 생각해 봐요.' + (q.hint ? `  힌트: ${q.hint}` : ''));
     reset?.();
   };
   const opts = view.choices || (q.type === 'choice' && q.options);
@@ -155,13 +155,13 @@ export function askQuiz(title, q, view, check, onClose, next) {
     onKey = e => { const n = Number(e.key); if (n >= 1 && n <= opts.length) submit(view.choices ? opts[n - 1] : n - 1); };
   } else if (q.type === 'order') {
     const p = orderPad(area, q.items);
-    w.primary('제출', () => p.full() ? submit([...p.picked], p.reset) : feedback(w.fb, false, '모두 순서대로 눌러 주세요.'));
+    w.primary('정답 확인', () => p.full() ? submit([...p.picked], p.reset) : feedback(w.fb, false, '모두 순서대로 눌러요.'));
     const again = el('button', 'ghost', '처음부터 다시 누르기');
     again.onclick = p.reset;
     area.append(again);
   } else {
     const k = keypad(area, q.type === 'multi' ? q.labels : [q.unit || ''], 10);
-    w.primary('제출', () => submit(q.type === 'multi' ? [...k.vals] : k.vals[0], k.reset));
+    w.primary('정답 확인', () => submit(q.type === 'multi' ? [...k.vals] : k.vals[0], k.reset));
     const prev = onKey;
     onKey = e => (e.key === 'Enter' ? w.box.querySelector('.main').click() : prev(e));
   }
@@ -170,12 +170,12 @@ export function askQuiz(title, q, view, check, onClose, next) {
 // ---------- 2단계: 조작 창 ----------
 // mode: dial | keys | order | word | pictures. data: { q, wheels }
 export function askAction(title, prompt, mode, data, check, onClose) {
-  const w = frame(title, onClose, { step: '2/2 오브젝트 조작' });
+  const w = frame(title, onClose, { step: '2/2 장치 열기' });
   w.body.append(el('div', 'q', prompt));
   const area = el('div', 'area');
   w.body.append(area);
   const q = data.q;
-  const submit = (input, reset, wrongText = '조작이 달라요. 정답판을 보고 다시 해 보세요.') => {
+  const submit = (input, reset, wrongText = '장치가 열리지 않아요. 정답판을 보고 다시 해 봐요.') => {
     const r = check(input);
     if (!r.ok) { feedback(w.fb, false, wrongText); reset?.(); return; }
     area.querySelectorAll('button').forEach(b => (b.disabled = true));
@@ -243,7 +243,7 @@ export function askAction(title, prompt, mode, data, check, onClose) {
       misses++;
       wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake');
       if (misses >= 3) { misses = 0; data.onMiss?.(); feedback(w.fb, false, '자물쇠가 크게 덜컹했어요! 괴물이 소리를 들었을지도 몰라요.'); }
-      else feedback(w.fb, false, `놓쳤어요. 금색에서 빛날 때 눌러요. (${misses}/3)`);
+      else feedback(w.fb, false, `놓쳤어요. 바늘이 금색 칸에 있을 때 눌러요. (${misses}/3)`);
     };
     wrap.onpointerdown = tap;
     bar.onpointerdown = tap;
@@ -292,7 +292,7 @@ export function askCode(title, len, text, check, onClose) {
 
 // 스토리 쪽지 읽기 창 (05-D: 680×440)
 export function storyNote(n, total, text, onClose) {
-  const w = frame(`스토리 쪽지 ${n}/${total}`, onClose, { board: false });
+  const w = frame(`이야기 쪽지 ${n}/${total}`, onClose, { board: false });
   w.box.classList.add('note');
   w.body.append(el('div', 'paper', text));
   w.primary('확인', () => { close(); onClose?.(); });
@@ -326,7 +326,7 @@ export function message(title, text, button = '확인', onClick, second) {
   if (second) w.x.textContent = second[0];
 }
 
-// 결과 화면 (탈출 성공 · ENERGY 소진). stats: [[이름, 값], ...]
+// 결과 화면 (탈출 성공 · 하트 소진). stats: [[이름, 값], ...]
 export function result(kind, title, text, stats, button, onClick) {
   panel.innerHTML = '';
   panel.style.display = 'flex';
@@ -357,7 +357,7 @@ export function openBoard() {
   head.append(el('div', 'title', '정답판'), x);
   body.append(el('div', 'desc', '문제에서 확인한 정답과 모은 단서를 다시 볼 수 있어요.'));
   const table = el('div', 'rows');
-  table.append(Object.assign(el('div', 'row hdr'), { innerHTML: '<span>방</span><span>확인한 정답</span><span>모은 단서</span>' }));
+  table.append(Object.assign(el('div', 'row hdr'), { innerHTML: '<span>방</span><span>확인한 정답</span><span>얻은 것</span>' }));
   for (const r of rows) {
     const d = el('div', 'row');
     d.append(el('span', null, r.room), el('span', 'ans', r.answer), el('span', 'dig', r.digit));

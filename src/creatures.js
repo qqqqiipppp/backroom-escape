@@ -5,7 +5,7 @@ import { flowField, doorOutside } from './monster.js';
 
 export const WEB_SLOW = 0.65;          // 거미줄을 지나는 동안 이동 속도 배수
 export const DUST_SPEED = 0.44 * 3;    // 걷기(3m/s)의 0.44배
-export const DUST_HURT = 10, MOUSE_HEAL = 20;
+export const DUST_HURT = 0.5, MOUSE_HEAL = 1; // 하트 반 개 잃음 · 하트 1개 되찾음
 const DUST_SEE = 5, DUST_GIVEUP = 9;   // 칸 수
 const MOUSE_SPEED = 1.55 * 3;
 

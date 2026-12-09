@@ -82,3 +82,11 @@ test('인형에게 가는 중에 학생이 인형을 주워도 멈추지 않고 
   assert.doesNotThrow(() => stepMonster(m, 0.05, { lv, ok, toPlayer: new Float32Array(lv.size * lv.size).fill(Infinity), lurkFlow: null, decoyFlow: null }));
   assert.equal(m.state, 'wander');
 });
+
+test('두 번째 괴물은 첫 괴물과 멀리 떨어져 등장', () => {
+  for (const seed of [1, 3, 7]) {
+    const lv = generateLevel(seed), ok = walkable(lv), a = createMonster(lv, ok, makeRng(1)), b = createMonster(lv, ok, makeRng(2), a);
+    const d = flowField(lv, ok, a.cx, a.cy)[b.cy * lv.size + b.cx];
+    assert.ok(d >= 10 && d !== Infinity, `seed ${seed}: 거리 ${d}`);
+  }
+});
