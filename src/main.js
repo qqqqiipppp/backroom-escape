@@ -7,6 +7,7 @@ import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answe
 import { THEMES } from './rooms.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
+import { loadCatalog, chooser, unitLabel, validId } from './catalog.js';
 const { sfx } = sound;
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
@@ -27,8 +28,11 @@ const seed = Number(new URLSearchParams(location.search).get('seed')) || (Math.r
 const params = new URLSearchParams(location.search);
 const lv = generateLevel(seed);
 document.getElementById('hud').textContent = `seed ${seed}`;
-// 문제 팩: ?pack=파일이름 (data/ 폴더 안), 기본은 data/questions.json
-const pack = await (await fetch(`data/${params.get('pack') || 'questions'}.json`)).json();
+// 문제 팩: ?pack=단원 id (data/packs/<id>.json, 목록은 data/packs/index.json). 없거나 못 읽으면 샘플(data/questions.json)
+const packId = validId(params.get('pack')) ? params.get('pack') : null;
+const pack = await fetch(packId ? `data/packs/${packId}.json` : 'data/questions.json').then(r => (r.ok ? r.json() : null)).catch(() => null)
+  ?? await (await fetch('data/questions.json')).json();
+
 const game = setupGame(lv, pack, seed);
 
 // ---------- 렌더러 · 씬 ----------
@@ -608,6 +612,26 @@ document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard
 // ---------- 조작 ----------
 const controls = new PointerLockControls(camera, document.body);
 const startEl = document.getElementById('start');
+// 시작 화면 단원 칸: QR로 들어오면(?pack) 단원 이름만, 아니면 학년·학기·과목·단원 고르기 (고르면 그 단원으로 다시 열림)
+{
+  const box = document.getElementById('unitBox');
+  box.addEventListener('click', e => e.stopPropagation()); // 고르는 동안 게임이 시작되지 않게
+  loadCatalog().then(cat => {
+    const unit = cat.units.find(u => u.id === packId);
+    if (unit && pack.title) {
+      box.innerHTML = `<div class="now">${unitLabel(unit)}</div><a href="?">다른 단원 고르기</a>`;
+      return;
+    }
+    box.innerHTML = `<div class="hd">단원 고르기</div>${packId ? '<div class="warn">이 단원 문제를 찾지 못해 샘플 문제로 열었어요.</div>' : '<div class="now">지금은 샘플 문제예요.</div>'}`;
+    const go = u => { if (u?.ready) location.search = `?pack=${u.id}`; };
+    const c = chooser(box, cat.units, packId, (u, picked) => picked && go(u)); // 학년·학기·과목만 바꿀 때는 그대로
+    const open = document.createElement('button');
+    open.className = 'openUnit'; open.textContent = '이 단원으로 열기';
+    open.onclick = () => go(c.current());
+    box.append(open);
+    box.insertAdjacentHTML('beforeend', '<a href="teacher.html">선생님: 단원 QR 만들기</a>');
+  }).catch(() => (box.style.display = 'none'));
+}
 let playing = false, inUI = false, startTime = 0; // playing: 터치 기기에서 시작했는지
 if (!TOUCH) document.getElementById('startHelp').innerHTML = 'WASD로 걷고 마우스로 둘러봐요. Shift를 누르면 달려요.<br>조사하기 E · 손전등 F · 인형 G';
 startEl.addEventListener('click', () => {

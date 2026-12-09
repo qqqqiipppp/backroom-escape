@@ -61,3 +61,18 @@ test('샘플 문제 팩: 형식이 맞고 각 문제의 정답이 실제로 정�
     assert.ok(isCorrect(q, input), q.id);
   }
 });
+
+test('단원 목록: id가 겹치지 않고, 준비된 단원은 문제 파일(메인 5·가구 18 이상)이 있고 모두 올바름', async () => {
+  const fs = await import('node:fs');
+  const cat = JSON.parse(fs.readFileSync(new URL('../data/packs/index.json', import.meta.url)));
+  const ids = cat.units.map(u => u.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const u of cat.units) {
+    const f = new URL(`../data/packs/${u.id}.json`, import.meta.url);
+    assert.equal(fs.existsSync(f), !!u.ready, `${u.id} ready 표시와 파일이 다름`);
+    if (!u.ready) continue;
+    const p = JSON.parse(fs.readFileSync(f));
+    assert.ok(p.main.length >= 5 && p.sub.length >= 18, u.id);
+    for (const q of [...p.main, ...p.sub]) assert.ok(isCorrect(q, q.answer), `${u.id} ${q.id} 정답이 스스로 맞지 않음`);
+  }
+});

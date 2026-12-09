@@ -20,6 +20,16 @@
   #start { position: fixed; inset: 0; background: linear-gradient(90deg, #120c07f2 0%, #120c07c0 55%, #120c0740 100%); cursor: pointer; z-index: 4 }
   #start h1 { position: absolute; left: 70px; top: 207px; font-size: 74px; font-weight: 900; color: var(--text); text-shadow: 0 4px 18px #000 }
   #start p { position: absolute; left: 76px; top: 355px; width: 600px; font-size: 24px; line-height: 1.5 }
+  /* 시작 화면 단원 칸 (오른쪽) */
+  #unitBox { position: absolute; right: 64px; top: 190px; width: 420px; padding: 20px 24px; border-radius: 16px; cursor: default; font-size: 19px }
+  #unitBox:empty { display: none }
+  #unitBox .hd { font-size: 24px; font-weight: bold; margin-bottom: 6px }
+  #unitBox .now { font-size: 21px; line-height: 1.4; margin-bottom: 8px }
+  #unitBox .warn { color: #e9a07a; margin-bottom: 8px }
+  #unitBox label { display: flex; align-items: center; gap: 12px; margin: 8px 0 }
+  #unitBox select { flex: 1; height: 48px; font-size: 19px; border-radius: 10px; background: #2b211b; color: #fff3dc; border: 2px solid #bd9859; padding: 0 8px }
+  #start #unitBox .openUnit { position: static; width: 100%; height: 52px; font-size: 20px; margin-top: 6px }
+  #unitBox a { display: block; margin-top: 10px; color: #e9c386; font-size: 17px }
   #start button { position: absolute; left: 76px; top: 487px; width: 264px; height: 80px; font-size: 28px; font-weight: bold; background: var(--gold); color: var(--ink) }
 
   /* 진행 패널 */
@@ -218,6 +228,7 @@
   <h1>숨겨진 다락방</h1>
   <p id="startHelp">화면 왼쪽을 밀어 걷고, 오른쪽을 밀어 둘러봐요.<br>물건 앞에서는 조사하기를 눌러요.</p>
   <button id="startBtn">게임 시작</button>
+  <div id="unitBox" class="wood"></div>
 </div>
 <div id="panel"></div>
 <div id="board"></div>
