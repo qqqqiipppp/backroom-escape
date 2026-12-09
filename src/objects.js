@@ -150,18 +150,38 @@ const BUILD = {
     };
   },
   // 4. 순서 버튼 판 (벽걸이형, 중심 1.48) 0.96 × 0.63 × 0.1275
+  // 책꽂이 (벽, 중심 1.35) 0.96 × 0.95 × 0.24: 위 칸에 책이 누워 쌓여 있다가, 풀면 정답 순서대로 서고 아래 수납칸 덮개가 내려가 열림
   order(q) {
-    const g = new THREE.Group(), n = Math.min(6, q.items.length);
-    box(g, 0.96, 0.63, 0.0675, C.wood, 0, 0, 0.034);
-    box(g, 0.84, 0.48, 0.027, C.iron, 0, -0.03, 0.0675 + 0.0135);
-    const NAMES = ['one', 'two', 'three', 'four', 'five', 'six'];
-    for (let i = 0; i < n; i++) {
-      const x = ((i % 3) - 1) * 0.225, y = (i < 3 ? 0.09 : -0.09) - 0.03, z = 0.0945 + 0.0165;
-      disc(g, 0.1425, 0.033, C.brass, x, y, z);
-      plate(g, 0.108, 0.108, decal(`button-${NAMES[i]}`), x, y, z + 0.017);
-    }
-    const bar = box(g, 0.36, 0.039, 0.015, C.ironDoor, 0, 0.255, 0.0675 + 0.0075);
-    return { group: g, size: [0.96, 0.63, 0.1275], centerY: 1.48, solve() { bar.material.color.setHex(C.teal); return null; } };
+    const g = new THREE.Group(), n = Math.min(6, q.items.length), D = 0.24, T = 0.03;
+    box(g, 0.96, 0.95, T, C.woodDark, 0, 0, T / 2);                              // 뒤판
+    for (const x of [-0.465, 0.465]) box(g, T, 0.95, D, C.wood, x, 0, D / 2);  // 옆판
+    for (const y of [0.46, -0.05, -0.46]) box(g, 0.9, T, D - T, C.wood, 0, y, (D + T) / 2); // 윗판·책 선반·바닥판
+    const COLORS = [0x8b3a3a, 0x2f5d62, 0x6b4f8a, 0xb07a2a, 0x3f6b3a, 0x4a5a8c], base = -0.05 + T / 2;
+    const anims = [];
+    const books = q.items.slice(0, n).map((t, i) => {
+      const h = 0.24 + (i % 3) * 0.025, b = new THREE.Group();
+      box(b, 0.07, h, 0.17, COLORS[i], 0, 0, 0);
+      plate(b, 0.062, 0.062, textTex(String(t), { bg: '#e9d6b0', size: 0.5 }), 0, 0.02, 0.086); // 책등 이름표
+      b.userData.h = h;
+      b.rotation.z = Math.PI / 2;                                                 // 처음엔 누워 쌓임
+      b.position.set(0.22, base + 0.035 + i * 0.071, 0.1);
+      g.add(b);
+      return b;
+    });
+    (q.answer || []).slice(0, n).forEach((i, k) => { // 정답 순서대로 왼쪽부터 세움
+      const b = books[i];
+      anims.push({ pivot: b, axis: 'z', to: 0 }, { pivot: b, pos: 'x', to: -0.36 + k * 0.085 }, { pivot: b, pos: 'y', to: base + b.userData.h / 2 });
+    });
+    const note = plate(g, 0.16, 0.11, null, 0, -0.44, 0.12);                    // 수납칸 안 단서 쪽지
+    note.material = new THREE.MeshLambertMaterial({ color: 0xe9d6b0, side: THREE.DoubleSide });
+    note.rotation.x = -Math.PI / 2;
+    const flap = new THREE.Group();                                             // 아래 경첩 덮개
+    flap.position.set(0, -0.445, D);
+    g.add(flap);
+    box(flap, 0.9, 0.37, 0.025, C.wood, 0, 0.185, 0.0125);
+    box(flap, 0.18, 0.03, 0.03, C.brass, 0, 0.32, 0.04);
+    anims.push({ pivot: flap, axis: 'x', to: 80 });
+    return { group: g, size: [0.96, 0.95, D], centerY: 1.35, solve: () => anims };
   },
   // 5. 잠긴 상자 (바닥형) 0.99 × 0.82 × 0.68
   key() {

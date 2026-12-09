@@ -3,7 +3,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, LETTERS, dots, sealed, furnitureOf, pick } from './game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_ENERGY, needsAction, answerText, LETTERS, sealed, furnitureOf, pick } from './game.js';
 import { THEMES } from './rooms.js';
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
@@ -641,7 +641,7 @@ function investigate(o) {
       return null;
     }, closeUI);
   }
-  const NAMES = { dial: '숫자 자물쇠 금고', keys: '열쇠 꾸러미', order: '순서 버튼 판', board: '단서 받침대',
+  const NAMES = { dial: '숫자 자물쇠 금고', keys: '열쇠 꾸러미', order: '책꽂이', board: '단서 받침대',
     word: '단어 자물쇠', frame: '액자 뒤 쪽지', poster: '숨은 단서 포스터', pictures: '그림 순서대로 걸기' };
   const look = o.look || o.mode, room = THEMES[o.theme].name;
   const title = o.kind === 'furniture' ? `${room} · ${o.name}` : o.kind === 'clue' ? `${room} · ${NAMES[look]}` : `${room} · 잠긴 상자`;
@@ -673,7 +673,7 @@ function investigate(o) {
     const mode = o.look === 'pictures' ? 'pictures' : o.mode;
     const PROMPT = { // 검수 01: 마지막 문장에 손으로 할 행동
       dial: '다이얼을 돌려 숫자를 맞춰요.', word: '글자 바퀴를 돌려 단어를 맞춰요.',
-      keys: '정답 열쇠가 꽂혔어요.\n바늘이 금색 칸에 들어가 "딸깍!" 할 때 눌러서 돌려요.', order: '점 무늬 버튼을 정답 순서대로 눌러요.',
+      keys: '정답 열쇠가 꽂혔어요.\n바늘이 금색 칸에 들어가 "딸깍!" 할 때 눌러서 돌려요.', order: '책등에 적힌 내용을 보고 정답 순서대로 책을 꽂아요.',
       pictures: '그림 카드를 순서대로 빈 액자에 걸어요.',
     };
     ui.askAction(title, mode === 'keys' ? PROMPT.keys : `정답판을 보고 오브젝트에 답을 옮겨 넣으세요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels, onMiss: () => lurkAt(o) }, input => {
@@ -685,7 +685,7 @@ function investigate(o) {
   };
   if (o.answered) return action();
   // 1단계: 문제 창
-  const view = { choices: o.choices, lettered: o.mode === 'keys', dotted: o.mode === 'order' && o.look !== 'pictures', twoStep: needsAction(o) };
+  const view = { choices: o.choices, lettered: o.mode === 'keys', twoStep: needsAction(o) };
   ui.askQuiz(title, o.question, view, input => {
     const r = answer(game, o, input);
     if (!r?.ok) { lurkAt(o); return { ok: false }; }

@@ -1,6 +1,6 @@
 // 창 UI (docs/design/04-ui.md): 1280×800 기준 800×624 창
 // 공통 틀: 제목 + 닫기 / 구분선 / 문제 글 / 조작 영역 / 피드백 줄 / 아래 줄(정답판 · 주 버튼)
-import { LETTERS, dots } from './game.js';
+import { LETTERS } from './game.js';
 
 const panel = document.getElementById('panel'), boardEl = document.getElementById('board');
 let onKey = null;          // PC 키보드 입력
@@ -101,6 +101,7 @@ function keypad(area, labels, maxLen, autoNext = false) {
 }
 
 // 눌러서 순서 매기기 (1단계 순서 문제, 2단계 순서 버튼 판). labels: 버튼 글자
+const BOOK_COLORS = ['#8b3a3a', '#2f5d62', '#6b4f8a', '#b07a2a', '#3f6b3a', '#4a5a8c']; // 책등 색
 function orderPad(area, labels, cls = 'obtn') {
   const picked = [], grid = el('div', 'order');
   const btns = labels.map((t, i) => {
@@ -121,7 +122,7 @@ function orderPad(area, labels, cls = 'obtn') {
 }
 
 // ---------- 1단계: 문제 창 ----------
-// view: { choices?(단어 보기), dotted?(순서 항목에 점 무늬), lettered?(보기에 가나다라) }
+// view: { choices?(단어 보기), lettered?(보기에 가나다라) }
 // check(input) → { ok, next, reward } ; next() → 2단계 창 열기
 export function askQuiz(title, q, view, check, onClose, next) {
   const w = frame(title, onClose, { step: view.twoStep ? '1/2 문제 풀기' : '문제 풀기' });
@@ -153,7 +154,7 @@ export function askQuiz(title, q, view, check, onClose, next) {
     area.append(g);
     onKey = e => { const n = Number(e.key); if (n >= 1 && n <= opts.length) submit(view.choices ? opts[n - 1] : n - 1); };
   } else if (q.type === 'order') {
-    const p = orderPad(area, q.items.map((t, i) => view.dotted ? `${dots(i)}  ${t}` : t));
+    const p = orderPad(area, q.items);
     w.primary('제출', () => p.full() ? submit([...p.picked], p.reset) : feedback(w.fb, false, '모두 순서대로 눌러 주세요.'));
     const again = el('button', 'ghost', '처음부터 다시 누르기');
     again.onclick = p.reset;
@@ -248,22 +249,21 @@ export function askAction(title, prompt, mode, data, check, onClose) {
     bar.onpointerdown = tap;
     w.primary('돌리기', tap);
     onKey = e => { if (e.key === 'Enter' || e.key === ' ') tap(); };
-  } else if (mode === 'order') { // 점 무늬 버튼을 순서대로
-    const p = orderPad(area, q.items.map((_, i) => dots(i)), 'obtn dotbtn');
-    w.primary('확인', () => (p.full() ? submit([...p.picked], p.reset) : feedback(w.fb, false, '버튼을 모두 순서대로 눌러 주세요.')));
-  } else if (mode === 'pictures') { // 카드를 빈 액자에 걸기 (틀려도 배치 유지)
-    const slots = q.items.map(() => null), frames = el('div', 'frames'), shelf = el('div', 'shelf');
+  } else if (mode === 'pictures' || mode === 'order') { // 카드를 빈 액자에 걸기 / 책을 책꽂이에 꽂기 (틀려도 배치 유지)
+    const books = mode === 'order', slots = q.items.map(() => null);
+    const frames = el('div', books ? 'frames bookshelf' : 'frames'), shelf = el('div', books ? 'shelf pile' : 'shelf');
+    const look = (b, i) => { if (books) b.style.setProperty('--c', BOOK_COLORS[i % BOOK_COLORS.length]); return b; };
     const render = () => {
       frames.innerHTML = '';
       slots.forEach((it, k) => {
-        const f = el('button', 'pframe' + (it == null ? ' empty' : ''), it == null ? `${k + 1}` : q.items[it]);
+        const f = look(el('button', (books ? 'pframe book' : 'pframe') + (it == null ? ' empty' : ''), it == null ? `${k + 1}` : q.items[it]), it);
         f.onclick = () => { slots[k] = null; render(); };
         frames.append(f);
       });
       shelf.innerHTML = '';
       q.items.forEach((t, i) => {
         if (slots.includes(i)) return;
-        const c = el('button', 'pcard', t);
+        const c = look(el('button', books ? 'pcard book' : 'pcard', t), i);
         c.onclick = () => { slots[slots.indexOf(null)] = i; render(); };
         shelf.append(c);
       });
