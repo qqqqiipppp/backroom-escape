@@ -48,7 +48,7 @@ for sec in sections:
             c = cells(l)
             if len(c) == 2 and c[0].startswith('재료'):
                 f['item'] = nums(re.search(r'닫힌 상태 중심 \(([^)]*)\)', c[1]).group(1))
-                if '가동 서랍' in c[1]: f['itemMoves'] = 1  # 서랍 바닥 위 → 서랍과 함께 나옴
+                if '가동 서랍' in c[1] or '가동 문' in c[1]: f['itemMoves'] = 1  # 서랍 바닥·문 바깥 → 함께 움직임
             if len(c) != 5 or c[0] == '부품': continue
             shape, col, pos, note = c[1], c[2], c[3], c[4]
             p = {'pos': nums(pos.strip('()'))[:3], 'color': hexes(col)[0]}

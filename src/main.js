@@ -645,7 +645,7 @@ function investigate(o) {
     word: '단어 자물쇠', frame: '액자 뒤 쪽지', poster: '숨은 단서 포스터', pictures: '그림 순서대로 걸기' };
   const look = o.look || o.mode, room = THEMES[o.theme].name;
   const title = o.kind === 'furniture' ? `${room} · ${o.name}` : o.kind === 'clue' ? `${room} · ${NAMES[look]}` : `${room} · 잠긴 상자`;
-  const rewardText = () => o.kind === 'furniture' ? `열렸어요! 안에 있는 ${o.item}${josa(o.item)} 재료 줍기로 주워요.` : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요!';
+  const rewardText = () => o.kind === 'furniture' ? `안에 있는 ${o.item}${josa(o.item)} 재료 줍기로 주워요.` : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}이에요.` : '열쇠를 얻었어요!';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   if (sealed(game, o)) { // 봉인: 이 방 가구를 열고 재료를 주워 받침에 모아야 함
     const left = furnitureOf(game, o).filter(f => !f.picked).length;
@@ -673,10 +673,10 @@ function investigate(o) {
     const mode = o.look === 'pictures' ? 'pictures' : o.mode;
     const PROMPT = { // 검수 01: 마지막 문장에 손으로 할 행동
       dial: '다이얼을 돌려 숫자를 맞춰요.', word: '글자 바퀴를 돌려 단어를 맞춰요.',
-      keys: '정답 글자가 적힌 열쇠를 열쇠 구멍에 꽂고 옆으로 밀어 돌려요.', order: '점 무늬 버튼을 정답 순서대로 눌러요.',
+      keys: '정답 열쇠가 꽂혔어요.\n바늘이 금색 칸에 들어가 "딸깍!" 할 때 눌러서 돌려요.', order: '점 무늬 버튼을 정답 순서대로 눌러요.',
       pictures: '그림 카드를 순서대로 빈 액자에 걸어요.',
     };
-    ui.askAction(title, `정답판을 보고 오브젝트에 답을 옮겨 넣으세요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels }, input => {
+    ui.askAction(title, mode === 'keys' ? PROMPT.keys : `정답판을 보고 오브젝트에 답을 옮겨 넣으세요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels, onMiss: () => lurkAt(o) }, input => {
       const r = answer(game, o, input);
       if (!r?.ok) return { ok: false };
       solved();
@@ -826,6 +826,10 @@ function frame(now) {
   // 조사할 수 있는 오브젝트 표시
   const t = active ? targetObject() : null;
   if (t && flash.visible && t.look === 'poster' && !t.revealed) { t.revealed = true; models[t.id].reveal(t.solved ? String(t.digit) : '?'); } // 손전등으로 비추면 바로 나타남
+  for (const f of game.objects) if (f.kind === 'furniture' && f.solved && !f.picked) { // 열린 가구 속 재료가 은은하게 빛남
+    const k = 0.35 + 0.35 * Math.sin(now * 0.004);
+    models[f.id].item.traverse(c => c.material?.emissive?.setRGB(k, k * 0.7, k * 0.3));
+  }
   for (const a of opening) {
     const v = a.prop ? a.pivot : a.pos ? a.pivot.position : a.pivot.rotation, k = a.prop || a.pos || a.axis;
     v[k] += (a.to - v[k]) * Math.min(1, dt * 4);

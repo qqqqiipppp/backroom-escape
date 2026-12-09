@@ -5,6 +5,7 @@ import DATA from './furniture-data.js';
 const NAMES = { kitchen: '주방', bedroom: '안방', study: '서재', playroom: '놀이방', bathroom: '화장실' };
 export const THEMES = Object.fromEntries(Object.entries(DATA).map(([id, room]) => [id, {
   ...room, name: NAMES[id],
-  furniture: room.furniture.map(f => ({ ...f, item: [f.itemInfo.name, f.itemInfo.color, f.itemInfo.icon] })),
+  // itemPos: 재료 위치 (u, y, d) · item: [이름, 색, 아이콘] (같은 이름을 쓰면 위치가 덮여 재료가 사라짐)
+  furniture: room.furniture.map(f => ({ ...f, itemPos: f.item, item: [f.itemInfo.name, f.itemInfo.color, f.itemInfo.icon] })),
 }]));
 export const CLUE_THEMES = ['kitchen', 'bedroom', 'study', 'playroom'];

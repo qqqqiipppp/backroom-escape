@@ -114,3 +114,11 @@ test('한 판 끝까지: 오답 → 정답 → 열쇠 없이 탈출 불가 → �
     assert.ok(g.escaped);
   }
 });
+
+test('가구 재료 위치는 숫자 (이름으로 덮이지 않음)', async () => {
+  const { THEMES } = await import('../src/rooms.js');
+  for (const t of Object.values(THEMES)) for (const f of t.furniture) {
+    assert.ok(f.itemPos.length === 3 && f.itemPos.every(Number.isFinite), f.name);
+    assert.equal(typeof f.item[0], 'string');
+  }
+});

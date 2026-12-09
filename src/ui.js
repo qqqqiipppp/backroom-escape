@@ -201,69 +201,53 @@ export function askAction(title, prompt, mode, data, check, onClose) {
     area.append(row);
     w.primary('열기', () => submit(faces.map((f, i) => f[idx[i]]).join('')));
     onKey = e => { if (e.key === 'Enter') w.box.querySelector('.main').click(); };
-  } else if (mode === 'keys') { // 열쇠 꾸러미 (06-keyring.md): 정답 글자 열쇠를 끌어(또는 눌러) 꽂고, 오른쪽으로 70px 밀어(또는 돌리기) 90° 돌림
-    const wrap = el('div', 'keyring'), ring = el('div', 'ring'), lock = el('div', 'lock'), hole = el('div', 'hole'), hint = el('div', 'lockhint', '여기에 꽂으세요');
-    lock.append(hole, hint);
-    wrap.append(ring, lock);
-    area.append(wrap);
-    let inserted = null;
-    const slots = [], keys = q.options.map((_, i) => {
-      const slot = el('div', 'kslot'), k = el('div', 'rkey'), img = el('img');
-      img.src = 'assets/icons/key-ring-key.png';
-      img.draggable = false;
-      k.append(img, el('span', 'tag', LETTERS[i]));
-      slot.append(k);
-      ring.append(slot);
-      slots.push(slot);
-      return k;
-    });
-    const turnBtn = w.primary('돌리기', () => turn());
-    turnBtn.disabled = true;
-    const putBack = () => { // 원래 자리로 (0.22초)
-      if (inserted == null) return;
-      const k = keys[inserted];
-      k.classList.remove('in'); k.style.transform = '';
-      slots[inserted].append(k);
-      inserted = null;
-      turnBtn.disabled = true;
-      hint.textContent = '여기에 꽂으세요';
+  } else if (mode === 'keys') { // 열쇠 따기: 맞는 열쇠가 꽂혀 좌우로 흔들림 → 금색 칸(딸깍)에 있을 때 누르면 열림. 3번 놓치면 괴물
+    const ZONE = [56, 70], PERIOD = 1700; // 각도(°): 0~70 왕복, 금색 칸에 약 0.5초 머묾
+    const wrap = el('div', 'pick'), key = el('div', 'pkey'), img = el('img'), tag = el('span', 'tag', LETTERS[q.answer]);
+    const pop = el('div', 'pop', '딸깍!'), bar = el('div', 'pbar'), gold = el('i', 'gold'), ptr = el('b', 'ptr');
+    img.src = 'assets/icons/key-ring-key.png';
+    img.draggable = false;
+    key.append(img, tag);
+    gold.style.left = `${(ZONE[0] / ZONE[1]) * 100}%`; // 바늘이 금색 칸에 있을 때 = 딸깍
+    bar.append(gold, ptr);
+    wrap.append(key, pop);
+    area.append(wrap, bar);
+    const t0 = performance.now();
+    const angle = t => 35 + 35 * Math.sin(((t - t0) / PERIOD) * 2 * Math.PI);
+    const inZone = t => angle(t) >= ZONE[0];
+    wrap.__inZone = () => inZone(performance.now()); // 검증용
+    let misses = 0, done = false, wasHot = false;
+    const loop = () => {
+      if (done || !wrap.isConnected) return;
+      const now = performance.now(), hot = inZone(now);
+      key.style.transform = `rotate(${angle(now)}deg)`;
+      ptr.style.left = `${(angle(now) / ZONE[1]) * 100}%`;
+      wrap.classList.toggle('hot', hot);
+      if (hot && !wasHot) click(1800, 0.03); // 딸깍
+      wasHot = hot;
+      requestAnimationFrame(loop);
     };
-    const insert = i => { putBack(); inserted = i; keys[i].classList.add('in'); hole.append(keys[i]); turnBtn.disabled = false; hint.textContent = '오른쪽으로 밀기 →'; };
-    const turn = () => {
-      if (inserted == null) return;
-      const k = keys[inserted];
-      k.style.transform = 'rotate(90deg)';
-      submit(inserted, () => { // 다른 열쇠: 20°에서 막히고 흔들린 뒤 원래 걸이로
-        k.style.transform = 'rotate(20deg)';
-        k.classList.remove('wiggle'); void k.offsetWidth; k.classList.add('wiggle');
-        setTimeout(putBack, 460);
-      }, '이 열쇠는 돌아가지 않아요. 정답판을 다시 보세요.');
+    requestAnimationFrame(loop);
+    const tap = () => {
+      if (done) return;
+      if (inZone(performance.now())) {
+        done = true;
+        key.style.transform = 'rotate(90deg)';
+        click(900, 0.08);
+        pop.textContent = '철컥!';
+        wrap.classList.add('hot');
+        submit(q.answer);
+        return;
+      }
+      misses++;
+      wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake');
+      if (misses >= 3) { misses = 0; data.onMiss?.(); feedback(w.fb, false, '자물쇠가 크게 덜컹했어요! 괴물이 소리를 들었을지도 몰라요.'); }
+      else feedback(w.fb, false, `놓쳤어요. 금색에서 빛날 때 눌러요. (${misses}/3)`);
     };
-    keys.forEach((k, i) => {
-      let sx = 0, sy = 0, moved = false, drag = false;
-      k.onpointerdown = e => { sx = e.clientX; sy = e.clientY; moved = false; drag = true; k.setPointerCapture(e.pointerId); };
-      k.onpointermove = e => {
-        if (!drag) return;
-        const dx = e.clientX - sx, dy = e.clientY - sy;
-        if (Math.hypot(dx, dy) > 8) { moved = true; if (k.parentNode !== hole) lock.classList.add('drop'); }
-        if (k.parentNode === hole) k.style.transform = `rotate(${Math.max(0, Math.min(70, dx)) / 70 * 90}deg)`; // 0~70px → 0~90°
-        else k.style.transform = `translate(${dx}px, ${dy}px)`;
-      };
-      k.onpointerup = k.onpointercancel = e => {
-        if (!drag) return;
-        drag = false;
-        lock.classList.remove('drop');
-        if (k.parentNode === hole) {
-          if (e.clientX - sx >= 70) turn(); else k.style.transform = ''; // 70px 전에 떼면 원래 각도
-          return;
-        }
-        k.style.transform = '';
-        const r = lock.getBoundingClientRect();
-        const onLock = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-        if (!moved || onLock) insert(i); // 8px 안에서 떼면 누르기 → 꽂힘
-      };
-    });
-    onKey = e => { const n = Number(e.key); if (n >= 1 && n <= keys.length) insert(n - 1); else if (e.key === 'Enter') turn(); };
+    wrap.onpointerdown = tap;
+    bar.onpointerdown = tap;
+    w.primary('돌리기', tap);
+    onKey = e => { if (e.key === 'Enter' || e.key === ' ') tap(); };
   } else if (mode === 'order') { // 점 무늬 버튼을 순서대로
     const p = orderPad(area, q.items.map((_, i) => dots(i)), 'obtn dotbtn');
     w.primary('확인', () => (p.full() ? submit([...p.picked], p.reset) : feedback(w.fb, false, '버튼을 모두 순서대로 눌러 주세요.')));
@@ -320,6 +304,18 @@ export function cheerNote(text, gainText, onClose) {
   w.box.classList.add('note');
   w.body.append(el('div', 'paper', text), el('div', 'heal', gainText));
   w.primary('확인', () => { close(); onClose?.(); });
+}
+
+// 짧은 효과음 (딸깍·철컥). 소리를 못 내는 기기에서는 조용히 넘어감
+let audio;
+function click(freq, len) {
+  try {
+    audio ??= new AudioContext();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = 'square'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+  } catch { /* 소리 없음 */ }
 }
 
 // 짧은 안내 창. second: [글자, 할 일]

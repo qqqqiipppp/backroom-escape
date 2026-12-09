@@ -369,6 +369,7 @@ function model(parts) {
   return g;
 }
 export const itemModel = (theme, slot) => model(PROPS.items[theme][slot]);
+const ITEM_SCALE = 1.5;
 function furniture(f, theme, slot) {
   const g = new THREE.Group(), D = f.D, op = f.open;
   const pv = new THREE.Group(); // 개폐축
@@ -384,7 +385,9 @@ function furniture(f, theme, slot) {
   }
   const ii = f.itemInfo, holder = f.itemMoves ? pv : g; // 재료: 선반(고정) 또는 서랍 바닥(가동) 위
   const item = itemModel(theme, slot); // 09: 밑면을 선반·서랍 받침 윗면에
-  item.position.set(f.item[0] - holder.position.x, f.item[1] - ii.size[1] / 2 - holder.position.y, f.item[2] + D - holder.position.z);
+  item.scale.setScalar(ITEM_SCALE); // 멀리서도 무엇인지 보이게 (사용자 요청 12-09)
+  const [iu, iy, id] = f.itemPos;
+  item.position.set(iu - holder.position.x, iy - ii.size[1] / 2 - holder.position.y, id + D - holder.position.z);
   holder.add(item);
   const anim = op.type === 'slide' ? { pivot: pv, pos: 'z', to: op.dist } : { pivot: pv, axis: op.type === 'door' ? 'y' : 'x', to: op.angle };
   return {
