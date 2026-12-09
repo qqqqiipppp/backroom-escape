@@ -429,6 +429,30 @@ function placeOnWall(m, room, cell, f) { // 왼쪽(X=0)·오른쪽(X=15) 벽, �
   return { bx: p.x, bz: p.z, fx, fz };
 }
 
+// 놀이방 가운데 흔들 목마 (사용자 요청 12-09, 독자 디자인): 길이 약 1.3m, 높이 약 0.95m. 반환 { group, rock(그룹: 앞뒤로 흔들림) }
+export function makeRockingHorse() {
+  const g = new THREE.Group(), rock = new THREE.Group(), RED = 0xd8483f, YEL = 0xf2c230, GRN = 0x4bb35a;
+  g.add(rock);
+  const add = (geo, color, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat(color)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); rock.add(m); return m; };
+  for (const x of [-0.24, 0.24]) add(new THREE.TorusGeometry(1.05, 0.05, 8, 28, 1.3), YEL, x, 1.17, 0, 0, Math.PI / 2, -Math.PI / 2 - 0.65); // 둥근 받침 다리(호)
+  add(new THREE.BoxGeometry(0.5, 0.06, 0.9), YEL, 0, 0.22, 0);                  // 발판
+  for (const z of [-0.3, 0.3]) add(new THREE.CylinderGeometry(0.06, 0.08, 0.2, 10), YEL, 0, 0.33, z);
+  add(new THREE.CapsuleGeometry(0.2, 0.55, 6, 14), RED, 0, 0.55, 0, Math.PI / 2);  // 몸통
+  add(new THREE.BoxGeometry(0.34, 0.06, 0.36), GRN, 0, 0.76, -0.04);             // 안장
+  add(new THREE.BoxGeometry(0.34, 0.22, 0.06), GRN, 0, 0.86, -0.2);              // 등받이
+  add(new THREE.CapsuleGeometry(0.11, 0.3, 6, 12), RED, 0, 0.8, 0.38, -0.55);     // 목
+  add(new THREE.CapsuleGeometry(0.13, 0.22, 6, 12), RED, 0, 0.98, 0.52, -1.25);   // 머리(주둥이가 앞으로)
+  for (const x of [-0.07, 0.07]) {
+    add(new THREE.ConeGeometry(0.04, 0.12, 8), RED, x, 1.12, 0.44);               // 귀
+    add(new THREE.SphereGeometry(0.035, 10, 8), 0xffffff, x * 1.55, 1.03, 0.6);    // 눈
+    add(new THREE.SphereGeometry(0.018, 8, 6), 0x1c1c1c, x * 1.6, 1.035, 0.63);
+  }
+  add(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 8), GRN, 0, 0.95, 0.42, 0, 0, Math.PI / 2); // 손잡이
+  add(new THREE.BoxGeometry(0.06, 0.24, 0.12), YEL, 0, 1.05, 0.32);                // 갈기
+  add(new THREE.CapsuleGeometry(0.05, 0.22, 4, 8), YEL, 0, 0.62, -0.46, 0.7);      // 꼬리
+  return { group: g, rock };
+}
+
 // 방 장식: 두 색 깔개, 벽 양각, 주등 (빛은 내지 않는 발광 갓 — 태블릿 성능)
 export function makeDecor(theme, room, cell) {
   const g = new THREE.Group(), { rug, decor, lamp } = theme;

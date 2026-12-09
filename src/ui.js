@@ -103,7 +103,7 @@ function keypad(area, labels, maxLen, autoNext = false) {
 }
 
 // 눌러서 순서 매기기 (1단계 순서 문제, 2단계 순서 버튼 판). labels: 버튼 글자
-const BOOK_COLORS = ['#8b3a3a', '#2f5d62', '#6b4f8a', '#b07a2a', '#3f6b3a', '#4a5a8c']; // 책등 색
+const BOOK_COLORS = ['#8b3a3a', '#2f5d62', '#6b4f8a', '#b07a2a', '#3f6b3a', '#4a5a8c']; // 책 표지 색
 function orderPad(area, labels, cls = 'obtn') {
   const picked = [], grid = el('div', 'order');
   const btns = labels.map((t, i) => {

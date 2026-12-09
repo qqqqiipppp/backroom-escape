@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { generateLevel } from '../src/maze.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../src/game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick, reward } from '../src/game.js';
 
 const pack = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url)));
 const right = q => q.type === 'multi' ? q.answer.map(String) : q.type === 'choice' || q.type === 'order' ? q.answer : String([].concat(q.answer)[0]);
@@ -122,4 +122,13 @@ test('가구 재료 위치는 숫자 (이름으로 덮이지 않음)', async () 
     assert.ok(f.itemPos.length === 3 && f.itemPos.every(Number.isFinite), f.name);
     assert.equal(typeof f.item[0], 'string');
   }
+});
+
+test('보상: 하트가 모자라면 하트, 가득이면 쉴드(최대 1). 쉴드는 한 번 막고 사라짐', () => {
+  const g = setupGame(generateLevel(1), pack, 1);
+  assert.equal(reward(g), 'shield'); assert.equal(g.shield, 1);
+  assert.equal(reward(g), null);
+  assert.equal(hurt(g), MAX_HEARTS, '쉴드가 막음'); assert.equal(g.shield, 0);
+  assert.equal(hurt(g, 0.5), MAX_HEARTS - 0.5);
+  assert.equal(reward(g), 'heart'); assert.equal(g.hearts, MAX_HEARTS, '반 개가 비어도 하트 1개로 가득까지만');
 });

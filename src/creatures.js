@@ -1,13 +1,14 @@
-// 다락방 생물 (docs/design/03-creatures.md): 거미줄, 먼지 괴물, 생쥐. 모두 복도에만 있음(방은 안전)
+// 다락방 생물 (docs/design/03-creatures.md): 거미줄, 먼지 괴물, 생쥐 여러 마리 + 복도 상식 퀴즈 자리(명화 액자·화분). 모두 복도에만 있음(방은 안전)
 import { makeRng } from './maze.js';
 import { CELL } from './physics.js';
 import { flowField, doorOutside } from './monster.js';
 
 export const WEB_SLOW = 0.65;          // 거미줄을 지나는 동안 이동 속도 배수
 export const DUST_SPEED = 0.44 * 3;    // 걷기(3m/s)의 0.44배
-export const DUST_HURT = 0.5, MOUSE_HEAL = 1; // 하트 반 개 잃음 · 하트 1개 되찾음
+export const DUST_HURT = 0.5;        // 하트 반 개 잃음
 const DUST_SEE = 5, DUST_GIVEUP = 9;   // 칸 수
-const MOUSE_SPEED = 1.55 * 3;
+export const MICE = 4;                 // 복도를 돌아다니는 생쥐 수 (사용자 요청 12-09)
+const MOUSE_SPEED = 2.4, MOUSE_LURE = 4, MOUSE_CATCH = 0.6, MOUSE_RESPAWN = 45; // m/s · 쥐덫 미끼가 닿는 칸 수 · 잡히는 거리(m) · 새 생쥐까지 초
 
 const center = (i, N) => ({ x: (i % N + 0.5) * CELL, z: (Math.floor(i / N) + 0.5) * CELL });
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -29,9 +30,10 @@ export function placeCreatures(lv, ok, seed) {
   };
   const webs = take(5, 4).map(i => ({ cell: i, ...center(i, N), alive: true }));
   const dusts = take(2, 6, i => walls(i).length >= 2).map(i => ({ home: i, cell: i, ...center(i, N), state: 'pile', t: 0, next: null }));
-  const [h] = take(1, 3, i => walls(i).length >= 1);
-  const hole = h == null ? null : { cell: h, dir: walls(h)[0], ...center(h, N) };
-  return { webs, dusts, hole, mouse: { state: 'hidden', t: 20 + rnd() * 20, trap: false, rnd } };
+  const mice = take(MICE, 5).map(i => ({ cell: i, ...center(i, N), next: null, prev: -1, state: 'roam', t: rnd() * 2 }));
+  // 복도 상식 퀴즈 자리: 벽이 있는 칸, 명화 액자 3 + 화분 3
+  const quiz = take(6, 6, i => walls(i).length >= 1).map((i, k) => ({ cell: i, dir: walls(i)[0], ...center(i, N), look: k % 2 ? 'pot' : 'painting' }));
+  return { webs, dusts, mice, quiz, cells, rnd, respawn: 0 };
 }
 
 export const webAt = (cr, i) => cr.webs.find(w => w.alive && w.cell === i) || null;
@@ -72,26 +74,40 @@ export function stepDust(d, dt, { lv, ok, toPlayer }) {
 export function sweepDust(d) { d.state = 'scatter'; d.t = 2; d.next = null; }
 export function dustHit(d, lv) { Object.assign(d, { state: 'pile', cell: d.home, next: null, ...center(d.home, lv.size), cool: 5 }); }
 
-// 생쥐: 가끔(학생이 근처 복도에 있을 때) 쥐구멍에서 3칸 떨어진 곳에 나타나 쪽지를 물고 구멍으로 달려감.
-// 쥐구멍 앞에 쥐덫이 있으면 잡혀서(다치지 않고 상자에 갇힘) 쪽지를 받을 수 있음
-export function stepMouse(cr, dt, { lv, ok, toPlayer }) {
-  const m = cr.mouse, h = cr.hole, N = lv.size;
-  if (!h || m.state === 'caught' || m.state === 'done') return null;
-  if (m.state === 'hidden') {
-    m.t -= dt;
-    if (m.t > 0 || !(toPlayer[h.cell] <= 7)) return null;
-    h.flow ||= flowField(lv, ok, h.cell % N, Math.floor(h.cell / N));
-    const starts = [];
-    h.flow.forEach((v, i) => v === 3 && starts.push(i));
-    if (!starts.length) { m.t = 30; return null; }
-    const s = starts[Math.floor(m.rnd() * starts.length)];
-    Object.assign(m, { state: 'run', cell: s, next: null, ...center(s, N) });
-    return 'appear';
+// 생쥐 여러 마리: 복도를 이리저리 돌아다니며 가끔 멈춤. 쥐덫(trap: { x, z, cell, flow, mouse })이 있으면
+// 미끼 냄새가 닿는 칸(MOUSE_LURE) 안의 생쥐는 쥐덫 쪽으로 가고, 0.6m 안에 들어오면 잡힘(다치지 않게 가둠).
+// 잡혀서 줄어든 만큼 45초 뒤 학생에게서 먼 복도에 새 생쥐가 나타남. 반환: 잡힌 생쥐 또는 null
+export function stepMice(cr, dt, { lv, ok, toPlayer, trap }) {
+  const N = lv.size;
+  let caught = null;
+  for (const m of cr.mice) {
+    if (m.state !== 'roam') continue;
+    if (m.t > 0) { m.t -= dt; continue; }
+    if (m.next == null) {
+      const nb = [m.cell + 1, m.cell - 1, m.cell + N, m.cell - N].filter(j => ok[j]);
+      const lured = trap && !trap.mouse && trap.flow[m.cell] <= MOUSE_LURE;
+      if (lured) m.next = nb.reduce((a, b) => (trap.flow[b] < trap.flow[a] ? b : a), m.cell);
+      else { const fwd = nb.filter(j => j !== m.prev); const pick = fwd.length ? fwd : nb; m.next = pick[Math.floor(cr.rnd() * pick.length)]; }
+      if (m.next === m.cell) m.next = null;
+    }
+    if (m.next != null) {
+      const t = center(m.next, N), dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz), step = MOUSE_SPEED * dt;
+      m.yaw = Math.atan2(dx, dz);
+      if (d <= step) { m.x = t.x; m.z = t.z; m.prev = m.cell; m.cell = m.next; m.next = null; if (cr.rnd() < 0.15) m.t = 0.5 + cr.rnd(); }
+      else { m.x += dx / d * step; m.z += dz / d * step; }
+    }
+    if (trap && !trap.mouse && Math.hypot(m.x - trap.x, m.z - trap.z) < MOUSE_CATCH) { m.state = 'caught'; trap.mouse = m; caught = m; }
   }
-  if (m.state === 'run' && walk(m, h.flow, MOUSE_SPEED, dt, ok, N)) {
-    if (cr.mouse.trap) { m.state = 'caught'; return 'caught'; }
-    m.state = 'hidden'; m.t = 25 + m.rnd() * 20;
-    return 'escaped';
-  }
-  return null;
+  const roaming = cr.mice.filter(m => m.state === 'roam').length;
+  if (roaming < MICE && (cr.respawn += dt) >= MOUSE_RESPAWN) { // 새 생쥐: 학생에게서 8칸 넘게 떨어진 복도
+    cr.respawn = 0;
+    const far = cr.cells.filter(i => !(toPlayer[i] <= 8));
+    if (far.length) { const i = far[Math.floor(cr.rnd() * far.length)]; cr.mice.push({ cell: i, ...center(i, N), next: null, prev: -1, state: 'roam', t: 0 }); }
+  } else if (roaming >= MICE) cr.respawn = 0;
+  return caught;
+}
+// 쥐덫 놓기: 미끼 냄새가 퍼지는 길(flow)을 미리 계산
+export function makeTrap(lv, ok, cell) {
+  const N = lv.size;
+  return { cell, ...center(cell, N), flow: flowField(lv, ok, cell % N, Math.floor(cell / N)), mouse: null };
 }

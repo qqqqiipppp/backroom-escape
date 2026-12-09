@@ -2,20 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateLevel } from '../src/maze.js';
 import { walkable, flowField } from '../src/monster.js';
-import { placeCreatures, stepDust, sweepDust, dustHit, stepMouse, webAt } from '../src/creatures.js';
+import { placeCreatures, stepDust, sweepDust, dustHit, stepMice, makeTrap, MICE, webAt } from '../src/creatures.js';
 import { CELL } from '../src/physics.js';
 
 const NONE = n => new Float32Array(n * n).fill(Infinity);
 
-test('배치: 같은 시드면 같음, 모두 복도 칸, 거미줄 5개·먼지 괴물 2개·쥐구멍 1개', () => {
-  for (let seed = 1; seed <= 40; seed++) {
-    const lv = generateLevel(seed), ok = walkable(lv);
-    const a = placeCreatures(lv, ok, seed), b = placeCreatures(lv, ok, seed);
-    assert.deepEqual(a.webs, b.webs);
-    assert.equal(a.webs.length, 5, `seed ${seed}`);
-    assert.ok(a.dusts.length >= 1, `seed ${seed} 먼지 괴물 없음`);
-    assert.ok(a.hole, `seed ${seed} 쥐구멍 없음`);
-    for (const c of [...a.webs.map(w => w.cell), ...a.dusts.map(d => d.home), a.hole.cell]) assert.equal(ok[c], 1);
+test('배치: 같은 시드면 같음, 모두 복도 칸, 거미줄 5·먼지 괴물 2·생쥐 4·상식 퀴즈 자리 6(벽 옆)', () => {
+  for (const seed of [1, 2, 3, 6, 9]) {
+    const lv = generateLevel(seed), ok = walkable(lv), a = placeCreatures(lv, ok, seed), b = placeCreatures(lv, ok, seed);
+    assert.deepEqual(a.webs.map(w => w.cell), b.webs.map(w => w.cell));
+    assert.equal(a.webs.length, 5); assert.equal(a.dusts.length, 2); assert.equal(a.mice.length, MICE); assert.equal(a.quiz.length, 6);
+    for (const c of [...a.webs.map(w => w.cell), ...a.dusts.map(d => d.home), ...a.mice.map(m => m.cell), ...a.quiz.map(q => q.cell)]) assert.equal(ok[c], 1);
+    for (const q of a.quiz) assert.equal(ok[q.cell + q.dir[0] + q.dir[1] * lv.size], 0, '퀴즈 자리 뒤는 벽');
   }
 });
 
@@ -57,21 +55,26 @@ test('먼지 괴물: 빗자루 → 2초 흩어졌다 더미에서 다시 뭉침,
   assert.equal(d.state, 'roll');
 });
 
-test('생쥐: 학생이 근처에 있으면 나타나 구멍으로 달려감, 쥐덫이 있으면 잡힘', () => {
-  for (const trap of [false, true]) {
-    const lv = generateLevel(6), ok = walkable(lv), N = lv.size, cr = placeCreatures(lv, ok, 6), h = cr.hole;
-    cr.mouse.trap = trap;
-    const ctx = { lv, ok, toPlayer: flowField(lv, ok, h.cell % N, Math.floor(h.cell / N)) };
-    let ev = null;
-    for (let i = 0; i < 2000 && ev !== 'caught' && ev !== 'escaped'; i++) ev = stepMouse(cr, 0.05, ctx) || ev;
-    assert.equal(ev, trap ? 'caught' : 'escaped');
-    assert.equal(cr.mouse.state, trap ? 'caught' : 'hidden');
-  }
+test('생쥐: 쥐덫이 없으면 계속 돌아다니고, 쥐덫 근처(미끼 4칸 안)로 오면 끌려와 잡힘', () => {
+  const lv = generateLevel(6), ok = walkable(lv), N = lv.size, cr = placeCreatures(lv, ok, 6);
+  const far = new Float32Array(N * N).fill(Infinity);
+  const start = cr.mice.map(m => m.cell);
+  for (let i = 0; i < 400; i++) assert.equal(stepMice(cr, 0.05, { lv, ok, toPlayer: far, trap: null }), null);
+  assert.ok(cr.mice.some((m, k) => m.cell !== start[k]), '생쥐가 움직여야 함');
+  for (const m of cr.mice) assert.equal(ok[m.cell], 1, '생쥐는 복도에만');
+  const m0 = cr.mice[0], trap = makeTrap(lv, ok, m0.cell); // 생쥐 바로 근처에 쥐덫
+  let got = null;
+  for (let i = 0; i < 400 && !got; i++) got = stepMice(cr, 0.05, { lv, ok, toPlayer: far, trap });
+  assert.ok(got, '잡혀야 함');
+  assert.equal(got.state, 'caught'); assert.equal(trap.mouse, got);
 });
 
-test('생쥐: 학생이 멀리 있으면 나타나지 않음', () => {
-  const lv = generateLevel(6), ok = walkable(lv), cr = placeCreatures(lv, ok, 6);
-  const ctx = { lv, ok, toPlayer: NONE(lv.size) };
-  for (let i = 0; i < 2000; i++) assert.equal(stepMouse(cr, 0.05, ctx), null);
-  assert.ok(Math.hypot(cr.hole.x, cr.hole.z) > 0 && CELL === 3);
+test('생쥐: 잡혀서 줄면 45초 뒤 학생에게서 먼 곳에 새로 나타남', () => {
+  const lv = generateLevel(6), ok = walkable(lv), N = lv.size, cr = placeCreatures(lv, ok, 6);
+  const far = new Float32Array(N * N).fill(Infinity);
+  cr.mice[0].state = 'caught';
+  for (let i = 0; i < 44 / 0.05; i++) stepMice(cr, 0.05, { lv, ok, toPlayer: far, trap: null });
+  assert.equal(cr.mice.filter(m => m.state === 'roam').length, MICE - 1);
+  for (let i = 0; i < 2 / 0.05; i++) stepMice(cr, 0.05, { lv, ok, toPlayer: far, trap: null });
+  assert.equal(cr.mice.filter(m => m.state === 'roam').length, MICE);
 });

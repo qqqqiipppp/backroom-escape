@@ -52,7 +52,7 @@ export function setupGame(lv, pack, seed) {
     });
   });
   const code = objects.filter(o => o.kind === 'clue').map(o => o.digit).join('');
-  return { objects, code, items: new Set(), escaped: false, wrong: 0, hearts: MAX_HEARTS };
+  return { objects, code, items: new Set(), escaped: false, wrong: 0, hearts: MAX_HEARTS, shield: 0 };
 }
 
 // 2단계 진행: 1단계(문제 창)에서 맞히면 정답판에 기록(answered),
@@ -107,8 +107,15 @@ export function tryExit(game, code) {
   return 'escaped';
 }
 
-// 괴물에게 닿음(하트 1개) · 먼지 괴물(반 개) → 남은 하트 (0이면 게임 오버)
+// 보상 (복도 상식 퀴즈·쥐덫): 하트가 모자라면 하트 1개, 가득이면 쉴드(최대 1개). 반환: 'heart' | 'shield' | null(둘 다 가득)
+export function reward(game) {
+  if (game.hearts < MAX_HEARTS) { game.hearts = Math.min(MAX_HEARTS, game.hearts + 1); return 'heart'; }
+  if (!game.shield) { game.shield = 1; return 'shield'; }
+  return null;
+}
+// 괴물에게 닿음(하트 1개) · 먼지 괴물(반 개). 쉴드가 있으면 쉴드가 대신 막음 → 남은 하트 (0이면 게임 오버)
 export function hurt(game, amount = 1) {
+  if (game.shield) { game.shield = 0; return game.hearts; }
   game.hearts = Math.max(0, game.hearts - amount);
   return game.hearts;
 }

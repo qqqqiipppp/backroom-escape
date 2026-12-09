@@ -3,16 +3,17 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick } from './game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick, reward } from './game.js';
 import { THEMES } from './rooms.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
+import { isCorrect } from './questions.js';
 import { loadCatalog, chooser, unitLabel, validId } from './catalog.js';
 const { sfx } = sound;
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
-import { makeObject, makeTable, makeNote, makeSeal, makeDecor, makeSetRoom } from './objects.js';
-import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMouse, WEB_SLOW, DUST_HURT, MOUSE_HEAL } from './creatures.js';
+import { makeObject, makeTable, makeNote, makeSeal, makeDecor, makeSetRoom, makeRockingHorse, roomPoint } from './objects.js';
+import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMice, makeTrap, WEB_SLOW, DUST_HURT } from './creatures.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
 // 경사 지붕: z 방향으로 ROOF_P(m)마다 처마(ROOF_LOW)→용마루(ROOF_HIGH)→처마 반복
@@ -32,6 +33,7 @@ document.getElementById('hud').textContent = `seed ${seed}`;
 const packId = validId(params.get('pack')) ? params.get('pack') : null;
 const pack = await fetch(packId ? `data/packs/${packId}.json` : 'data/questions.json').then(r => (r.ok ? r.json() : null)).catch(() => null)
   ?? await (await fetch('data/questions.json')).json();
+const trivia = (await fetch('data/trivia.json').then(r => r.json()).catch(() => ({ questions: [] }))).questions; // 복도 상식 퀴즈
 
 const game = setupGame(lv, pack, seed);
 
@@ -149,8 +151,18 @@ const models = game.objects.map(o => {
 });
 // 방 컨셉 (08): 깔개·벽 장식·주등 + 메인 오브젝트 봉인 받침 (가구에서 주운 재료가 놓임)
 const seals = {};
+let horse = null; // 놀이방 흔들 목마
 for (const o of game.objects.filter(o => o.theme && o.kind !== 'furniture')) {
   scene.add(makeDecor(THEMES[o.theme], lv.rooms[o.room], CELL));
+  if (o.theme === 'playroom') { // 놀이방 가운데 흔들 목마 (장식, 천천히 흔들림)
+    const h = makeRockingHorse(), r = lv.rooms[o.room], p = roomPoint(r, CELL, 7.5, 7.2);
+    h.group.position.set(p.x, 0, p.z);
+    h.group.rotation.y = Math.atan2(p.rx, p.rz) + 0.5;
+    h.group.scale.setScalar(1.3);
+    scene.add(h.group);
+    lv.solids.push({ x: p.x, z: p.z, r: 0.75 });
+    horse = h.rock;
+  }
   const s = makeSeal(furnitureOf(game, o).length, models[o.id], o.kind === 'key' ? 'key' : o.look || o.mode);
   scene.add(s.group);
   if (s.solid) lv.solids.push(s.solid);
@@ -227,7 +239,7 @@ const ITEM_HELP = {
   flashlight: '손전등 버튼(F)으로 켜고 꺼요. 보라색 빛으로 숨은 글씨를 비춰 봐요.',
   doll: '인형 버튼(G)으로 복도에 내려놓으면 괴물이 인형에게 다가가요. 그동안 다른 길로 피해요.',
   broom: '거미줄이나 먼지 괴물 앞에서 조사하기를 누르면 쓸어낼 수 있어요.',
-  mousetrap: '쥐구멍 앞에서 조사하기를 누르면 쥐덫을 놓아요. 생쥐를 다치게 하지 않는 덫이에요.',
+  mousetrap: '쥐덫 버튼으로 복도에 놓아요. 근처 생쥐가 미끼에 끌려와 잡히면 가서 꺼내 줘요. 생쥐를 다치게 하지 않는 덫이에요.',
 };
 function pickUp(p) {
   scene.remove(p.mesh);
@@ -345,6 +357,7 @@ soundBtn.addEventListener('click', e => { e.stopPropagation(); sound.toggleMute(
 // 피격 공통: 하트 감소, 빨간 테두리, 0이면 다시 도전
 function takeHit(amount, text) {
   invuln = 2;
+  if (game.shield) { hurt(game, amount); updateStatus(); sfx.clack(); return warn('쉴드가 막아 줬어요! 쉴드가 사라졌어요.', 2.4); }
   sfx.hit();
   const left = hurt(game, amount);
   document.getElementById('hurt').animate([{ opacity: 1 }, { opacity: 0 }], 600); // 04-ui.md: #D38455 테두리 18px, 0.6초
@@ -400,24 +413,28 @@ const dustMeshes = cr.dusts.map(d => { // 먼지 괴물: 중심 구 0.46 + 작�
   Object.assign(d, { kind: 'dust', mesh: g, roll, core, bits, face, eyeMats, grow: 0.57, px: d.x, pz: d.z });
   return g;
 });
-let holeMesh = null, trapMesh = null, mouseMesh = null;
-if (cr.hole) { // 쥐구멍: 벽 아래 어두운 반원
-  const h = cr.hole, [dx, dy] = h.dir;
-  holeMesh = new THREE.Mesh(new THREE.CircleGeometry(0.13, 16, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x120c07 }));
-  holeMesh.position.set(h.x + dx * 1.49, 0.001, h.z + dy * 1.49);
-  holeMesh.rotation.y = Math.atan2(-dx, -dy);
-  scene.add(holeMesh);
-  Object.assign(h, { kind: 'hole', front: { x: h.x + dx * 1.3, z: h.z + dy * 1.3 } });
-  mouseMesh = new THREE.Group(); // 생쥐 0.43 × 0.18 × 0.16 + 물고 있는 쪽지
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), lam(0x98735a)); body.scale.set(0.73, 0.64, 1); body.position.y = 0.07;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), lam(0xb28d70)); head.position.set(0, 0.08, 0.13);
-  const ears = [-0.035, 0.035].map(x => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.0225, 8, 6), lam(0xb78c7a)); e.position.set(x, 0.13, 0.12); return e; });
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.16, 6), lam(0x856559)); tail.rotation.x = Math.PI / 2.4; tail.position.set(0, 0.05, -0.17);
-  const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.05), new THREE.MeshLambertMaterial({ color: 0xe9d6b0, side: THREE.DoubleSide })); paper.rotation.x = -Math.PI / 2; paper.position.set(0, 0.06, 0.2);
-  mouseMesh.add(body, head, ...ears, tail, paper);
-  mouseMesh.visible = false;
-  scene.add(mouseMesh);
+// 생쥐 여러 마리 (11-3d-quality.md 2차 모형) · 쥐덫은 하나(놓았다 다시 가져가 또 씀)
+const mouseMeshes = new Map();
+const mouseMesh = mo => {
+  if (!mouseMeshes.has(mo)) { const md = buildModel('mouse'); scene.add(md.root); mouseMeshes.set(mo, md.root); }
+  return mouseMeshes.get(mo);
+};
+let trap = null, trapMesh = null;
+function placeTrap() { // 아이템 버튼: 지금 서 있는 복도 칸 바로 앞에 쥐덫
+  if (!game.items.has('mousetrap')) return;
+  camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+  const x = camera.position.x + fwd.x * 0.7, z = camera.position.z + fwd.z * 0.7, cell = Math.floor(z / CELL) * lv.size + Math.floor(x / CELL);
+  if (!monsterOk[cell]) return warn('쥐덫은 복도에 놓아요.', 2);
+  game.items.delete('mousetrap');
+  trap = Object.assign(makeTrap(lv, monsterOk, cell), { kind: 'trap', x, z });
+  trapMesh = itemMesh('mousetrap');
+  trapMesh.position.set(x, 0, z);
+  trapMesh.rotation.y = Math.atan2(fwd.x, fwd.z);
+  scene.add(trapMesh);
+  updateStatus();
+  warn('쥐덫을 놓았어요. 생쥐가 미끼에 끌려오면 잡혀요. 지도에 쥐덫이 보여요.', 2.6);
 }
+function takeTrap() { scene.remove(trapMesh); trap = trapMesh = null; game.items.add('mousetrap'); updateStatus(); }
 const fade = []; // 거미줄 쓸기: 0.30초에 투명해짐
 function sweepWeb(w) {
   w.alive = false;
@@ -473,16 +490,13 @@ function updateCreatures(dt, now) {
   const nowIn = !!webAt(cr, pc);
   if (nowIn && !inWeb) warn(game.items.has('broom') ? '거미줄에 걸려 느려졌어요. 빗자루로 걷어낼 수 있어요.' : '거미줄에 걸려 느려졌어요.', 2);
   inWeb = nowIn;
-  if (cr.hole) {
-    const ev = stepMouse(cr, dt, ctx), mo = cr.mouse;
-    if (mo.state !== 'done') mouseMesh.visible = mo.state === 'run'; // done: 쪽지 뒤 구멍으로 가는 연출이 직접 제어
-    if (mo.state === 'run') {
-      const h = cr.hole;
-      mouseMesh.position.set(mo.x, 0, mo.z);
-      mouseMesh.rotation.y = Math.atan2(h.x - mo.x || 0.001, h.z - mo.z);
-    }
-    if (ev === 'caught') { animate({ pivot: trapMesh.userData.door, pos: 'y', to: 0.06 }); warn('생쥐가 쪽지를 가져왔어요! 가까이에서 조사하기를 눌러요.', 2.5); }
+  const got = stepMice(cr, dt, { ...ctx, trap });
+  for (const mo of cr.mice) {
+    const mesh = mouseMesh(mo);
+    mesh.visible = mo.state === 'roam';
+    if (mo.state === 'roam') { mesh.position.set(mo.x, 0, mo.z); if (mo.yaw !== undefined) mesh.rotation.y = mo.yaw; }
   }
+  if (got) { animate({ pivot: trapMesh.userData.door, pos: 'y', to: 0.06 }); warn('쥐덫에 생쥐가 잡혔어요! 지도에서 쥐덫을 찾아가요.', 2.8); }
 }
 const CHEER = [ // 07-creatures-polish.md 응원 쪽지 문구
   '천천히 둘러보면 놓친 단서도 다시 찾을 수 있어요.',
@@ -492,45 +506,90 @@ const CHEER = [ // 07-creatures-polish.md 응원 쪽지 문구
   '작은 단서라도 이미 하나씩 잘 모아 가고 있어요.',
   '막히면 익숙한 방부터 한 번 더 둘러봐도 좋아요.',
 ];
-function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐구멍
+function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐덫
   if (t.kind === 'web' || t.kind === 'dust') {
     if (!game.items.has('broom')) return ui.message(t.kind === 'web' ? '거미줄' : '먼지 괴물', '손으로는 치울 수 없어요.\n빗자루가 있으면 쓸어낼 수 있어요.', '확인', closeUI);
     closeUI();
     if (t.kind === 'web') sweepWeb(t); else { sweepDust(t); sfx.sweep(); warn('먼지를 쓸어냈어요!', 1.5); }
     return;
   }
-  const mo = cr.mouse; // 쥐구멍
-  if (mo.state === 'caught') {
-    mo.state = 'done';
-    const before = game.hearts;
-    game.hearts = Math.min(MAX_HEARTS, game.hearts + MOUSE_HEAL);
+  if (t.kind === 'trap') { // 쥐덫 수거: 생쥐가 잡혀 있으면 보상, 아니면 다시 가져가기
+    if (!trap.mouse) return ui.message('쥐덫', '아직 생쥐가 잡히지 않았어요.\n쥐덫을 다시 가져갈까요?', '가져가기', () => { takeTrap(); closeUI(); }, ['그대로 두기', closeUI]);
+    const text = rewardText(reward(game));
     updateStatus();
-    const gain = game.hearts - before; // 실제로 오른 만큼만 표시
-    return ui.cheerNote(CHEER[Math.floor(Math.random() * CHEER.length)], gain ? `하트 ${gain === 1 ? '1개' : '반 개'}를 되찾았어요. (${game.hearts}/${MAX_HEARTS})` : '하트가 이미 가득 차 있어요.',
-      () => { // 닫으면 덫이 열리고 생쥐가 구멍으로 0.25초에 들어감 (07)
-        closeUI();
-        const h = cr.hole, hx = h.x + h.dir[0] * 1.45, hz = h.z + h.dir[1] * 1.45;
-        animate({ pivot: trapMesh.userData.door, pos: 'y', to: 0.16 });
-        mouseMesh.position.set(trapMesh.position.x, 0, trapMesh.position.z);
-        mouseMesh.rotation.y = Math.atan2(h.dir[0], h.dir[1]);
-        mouseMesh.children.at(-1).visible = false; // 쪽지는 이미 받음
-        mouseMesh.visible = true;
-        setTimeout(() => animate([{ pivot: mouseMesh, pos: 'x', to: hx }, { pivot: mouseMesh, pos: 'z', to: hz }]), 250);
-        setTimeout(() => { mouseMesh.visible = false; scene.remove(trapMesh); }, 900);
-      });
+    sfx.pick();
+    return ui.cheerNote(`생쥐를 풀어 주었더니 고맙다는 듯 쪽지를 두고 갔어요.\n"${CHEER[Math.floor(Math.random() * CHEER.length)]}"`, text, () => { takeTrap(); closeUI(); });
   }
-  if (mo.trap) return ui.message('쥐구멍', '쥐덫을 이미 놓았어요. 생쥐가 돌아오면 덫에 들어갈 거예요.', '확인', closeUI);
-  if (!game.items.has('mousetrap')) return ui.message('쥐구멍', '작은 쥐구멍이 있어요.\n쥐덫이 있으면 놓아 볼 수 있어요.', '확인', closeUI);
-  game.items.delete('mousetrap');
-  mo.trap = true;
-  trapMesh = itemMesh('mousetrap');
-  const h = cr.hole;
-  trapMesh.position.set(h.x + h.dir[0] * 1.15, 0, h.z + h.dir[1] * 1.15);
-  trapMesh.rotation.y = Math.atan2(h.dir[0], h.dir[1]);
-  scene.add(trapMesh);
-  updateStatus();
-  ui.message('쥐구멍', '쥐구멍 앞에 쥐덫을 놓았어요.\n생쥐가 쪽지를 물고 돌아오면 덫에 들어갈 거예요.', '확인', closeUI);
 }
+// ---------- 복도 상식 퀴즈 (사용자 요청 12-09): 명화 액자·화분. 맞히면 보상 1번, 틀리면 30초 뒤 다른 문제 ----------
+function canvasArt(k) { // 명화 느낌의 독자 그림 (밤하늘 소용돌이 · 해바라기 꽃병 · 언덕 풍경)
+  const c = document.createElement('canvas'); c.width = 256; c.height = 200;
+  const g = c.getContext('2d');
+  if (k === 0) {
+    g.fillStyle = '#1d3a6b'; g.fillRect(0, 0, 256, 200);
+    g.lineWidth = 6; g.lineCap = 'round';
+    for (let i = 0; i < 9; i++) { g.strokeStyle = i % 2 ? '#3f6fb0' : '#7aa7d8'; g.beginPath(); g.arc(70 + i * 22, 70 + (i % 3) * 12, 18 + (i % 4) * 6, i, i + 4); g.stroke(); }
+    g.fillStyle = '#f2d35c'; g.beginPath(); g.arc(210, 40, 20, 0, 7); g.fill();
+    for (const [x, y] of [[40, 30], [120, 25], [160, 60], [30, 90]]) { g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
+    g.fillStyle = '#1a2416'; g.beginPath(); g.moveTo(20, 200); g.lineTo(45, 60); g.lineTo(70, 200); g.fill();
+    g.fillStyle = '#24324a'; g.fillRect(0, 160, 256, 40);
+  } else if (k === 1) {
+    g.fillStyle = '#d9b45a'; g.fillRect(0, 0, 256, 200);
+    g.fillStyle = '#b98a3a'; g.fillRect(0, 140, 256, 60);
+    g.fillStyle = '#e7c66a'; g.beginPath(); g.moveTo(100, 190); g.lineTo(90, 130); g.lineTo(166, 130); g.lineTo(156, 190); g.fill();
+    for (const [x, y, r] of [[95, 70, 26], [150, 60, 30], [125, 105, 24], [180, 100, 22], [70, 110, 20]]) {
+      g.fillStyle = '#f0b428'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+      g.fillStyle = '#7a4a1c'; g.beginPath(); g.arc(x, y, r * 0.42, 0, 7); g.fill();
+    }
+  } else {
+    const sky = g.createLinearGradient(0, 0, 0, 120); sky.addColorStop(0, '#8fc0dc'); sky.addColorStop(1, '#e8e1c4');
+    g.fillStyle = sky; g.fillRect(0, 0, 256, 200);
+    for (const [y, col] of [[120, '#7ea05a'], [145, '#5e8746'], [170, '#3f6a35']]) { g.fillStyle = col; g.beginPath(); g.moveTo(0, 200); g.quadraticCurveTo(80, y - 40, 256, y); g.lineTo(256, 200); g.fill(); }
+    g.fillStyle = '#c4483a'; g.fillRect(170, 128, 26, 20); g.fillStyle = '#7b3a2a'; g.beginPath(); g.moveTo(166, 128); g.lineTo(183, 114); g.lineTo(200, 128); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+cr.quiz.forEach((q, k) => {
+  const [dx, dy] = q.dir, g = new THREE.Group(), face = Math.atan2(-dx, -dy); // 벽에서 복도 쪽을 봄
+  if (q.look === 'painting') {
+    g.position.set(q.x + dx * 1.47, 1.55, q.z + dy * 1.47);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.68, 0.05), lam(0x8a6a3a)); g.add(frame);
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.56), new THREE.MeshLambertMaterial({ map: canvasArt(k % 3) }));
+    art.position.z = 0.027; g.add(art);
+  } else { // 화분: 토분 + 흙 + 잎 덩이
+    g.position.set(q.x + dx * 1.2, 0, q.z + dy * 1.2);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.34, 16), lam(0xb0613f)); pot.position.y = 0.17;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 16), lam(0xc0714d)); rim.position.y = 0.33;
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.02, 16), lam(0x4a3426)); soil.position.y = 0.34;
+    g.add(pot, rim, soil);
+    for (const [x, y, z, r, c] of [[0, 0.62, 0, 0.2, 0x4f7f3a], [-0.12, 0.52, 0.05, 0.14, 0x5f9446], [0.13, 0.55, -0.04, 0.15, 0x3f6a30], [0.02, 0.8, 0.02, 0.12, 0x6aa04e]]) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), lam(c)); leaf.position.set(x, y, z); g.add(leaf);
+    }
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.3, 6), lam(0x4a5a2a)); stem.position.y = 0.48; g.add(stem);
+  }
+  g.rotation.y = face;
+  scene.add(g);
+  Object.assign(q, { kind: 'quiz', mesh: g, done: false, cool: 0, front: { x: q.x + dx * 0.9, z: q.z + dy * 0.9 } });
+});
+const triviaLeft = [...trivia].sort(() => Math.random() - 0.5);
+function corridorQuiz(o) {
+  const title = o.look === 'painting' ? '명화 액자 · 상식 퀴즈' : '화분 · 상식 퀴즈';
+  if (o.done) return ui.message(title, '이미 보상을 받은 곳이에요.\n다른 명화 액자나 화분을 찾아봐요.', '확인', closeUI);
+  const wait = Math.ceil((o.cool - performance.now()) / 1000);
+  if (wait > 0) return ui.message(title, `${wait}초 뒤에 다른 문제로 다시 도전할 수 있어요.`, '확인', closeUI);
+  o.q ||= triviaLeft.pop() || trivia[Math.floor(Math.random() * trivia.length)];
+  if (!o.q) return closeUI();
+  openUI();
+  ui.askQuiz(title, o.q, { twoStep: false }, input => {
+    if (isCorrect(o.q, input)) { o.done = true; const r = rewardText(reward(game)); updateStatus(); return { ok: true, reward: r }; }
+    o.cool = performance.now() + 30000; o.q = null; // 30초 뒤 다른 문제
+    setTimeout(() => { if (ui.isOpen()) { ui.close(); closeUI(); } warn('아쉬워요! 30초 뒤에 다른 문제로 다시 도전할 수 있어요.', 2.6); }, 900);
+    return { ok: false };
+  }, closeUI);
+}
+// 보상 문구 (game.reward 결과)
+const rewardText = r => r === 'heart' ? `하트 1개를 받았어요. (${game.hearts}/${MAX_HEARTS})` : r === 'shield' ? '쉴드를 얻었어요! 괴물에 한 번 닿아도 막아 줘요.' : '하트와 쉴드가 이미 가득 차 있어요.';
 
 // ---------- 05-D: 복도 스토리 쪽지 3개 (시작 방·두 번째 단서 방·최종 방 앞 복도 벽) ----------
 const NOTE_TEXT = [
@@ -568,7 +627,8 @@ function updateStatus() {
     + `<div class="key${game.items.has('key') ? ' has' : ''}"><img src="assets/icons/key.png" alt="열쇠"></div>`;
   const hearts = document.getElementById('hearts'); // 하트 5칸: 가득 · 반 · 빈
   hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<svg viewBox="0 0 24 22" class="${game.hearts >= i + 1 ? 'full' : game.hearts > i ? 'half' : ''}"><path d="M12 21C9 19 1.5 14 1.5 7.5A5.3 5.3 0 0 1 12 5a5.3 5.3 0 0 1 10.5 2.5C22.5 14 15 19 12 21z"/></svg>`).join('');
-  hearts.setAttribute('aria-label', `하트 ${game.hearts}개 남음`);
+  hearts.setAttribute('aria-label', `하트 ${game.hearts}개 남음${game.shield ? ', 쉴드 있음' : ''}`);
+  if (game.shield) hearts.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="shield"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>');
   itemsEl.innerHTML = '';
   const btn = (icon, label, on, fn) => {
     const b = document.createElement('button');
@@ -578,7 +638,7 @@ function updateStatus() {
     itemsEl.append(b);
   };
   if (game.items.has('broom')) btn('broom', '빗자루', false, () => warn('거미줄·먼지 괴물 앞에서 조사하기'));
-  if (game.items.has('mousetrap')) btn('mousetrap', '쥐덫', false, () => warn('쥐구멍 앞에서 조사하기'));
+  if (game.items.has('mousetrap')) btn('mousetrap', '쥐덫', false, placeTrap);
   if (game.items.has('key')) btn('key', '열쇠', false, () => warn('열쇠는 탈출 문에서 써요'));
   if (game.items.has('flashlight')) btn('flashlight', flash.visible ? '켜짐' : '손전등', flash.visible, toggleFlash);
   if (game.items.has('doll')) btn('doll', '인형', false, placeDoll);
@@ -672,7 +732,8 @@ function investigate(o) {
   openUI();
   if (o.kind === 'pickup') return pickUp(o);
   if (o.kind === 'note') return ui.storyNote(o.n + 1, NOTE_TEXT.length, NOTE_TEXT[o.n], closeUI);
-  if (o.kind === 'web' || o.kind === 'dust' || o.kind === 'hole') return useOnCreature(o);
+  if (o.kind === 'web' || o.kind === 'dust' || o.kind === 'trap') return useOnCreature(o);
+  if (o.kind === 'quiz') return corridorQuiz(o);
   if (o.kind === 'final') {
     if (!game.items.has('key')) return ui.message('탈출 문', '문이 잠겨 있어요.\n열쇠가 필요해요.', '확인', closeUI);
     const got = clues(game).filter(c => c.solved).length;
@@ -719,7 +780,7 @@ function investigate(o) {
     const mode = o.look === 'pictures' ? 'pictures' : o.mode;
     const PROMPT = { // 검수 01: 마지막 문장에 손으로 할 행동
       dial: '다이얼을 돌려 숫자를 맞춰요.', word: '글자 바퀴를 돌려 단어를 맞춰요.',
-      keys: '정답 열쇠가 꽂혔어요.\n바늘이 금색 칸에 들어가 "딸깍!" 할 때 눌러서 돌려요.', order: '책등에 적힌 내용을 보고 정답 순서대로 책을 꽂아요.',
+      keys: '정답 열쇠가 꽂혔어요.\n바늘이 금색 칸에 들어가 "딸깍!" 할 때 눌러서 돌려요.', order: '책 표지에 적힌 내용을 보고 정답 순서대로 책을 꽂아요.',
       pictures: '그림 카드를 순서대로 빈 액자에 걸어요.',
     };
     ui.askAction(title, mode === 'keys' ? PROMPT.keys : `정답판을 보고 답을 장치에 옮겨 넣어요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels, onMiss: () => lurkAt(o) }, input => {
@@ -767,7 +828,8 @@ function targetObject() {
   };
   for (const w of cr.webs) if (w.alive) consider(w, w.x, w.z, 0.7);
   for (const d of cr.dusts) if (d.state !== 'scatter') consider(d, d.x, d.z, 0.7);
-  if (cr.hole && cr.mouse.state !== 'done') consider(cr.hole, cr.hole.front.x, cr.hole.front.z, 0.7);
+  if (trap) consider(trap, trap.x, trap.z, 0.7);
+  for (const q of cr.quiz) consider(q, q.front.x, q.front.z, COS25);
   for (const p of pickups) { // 바닥의 아이템은 조금 더 너그럽게(아래를 내려다보기 어려움)
     toObj.set(p.x - camera.position.x, 0, p.z - camera.position.z);
     const d = toObj.length();
@@ -824,6 +886,11 @@ function drawMap() {
     }
     mg.drawImage(roomDone(o) ? ICONS.done : ICONS.todo, ix - S / 2, iy - S / 2, S, S);
   }
+  if (trap) { // 쥐덫: 노란 고리, 생쥐가 잡히면 빨갛게 깜빡임
+    const tx = trap.x / CELL * MAP_S, tz = trap.z / CELL * MAP_S, on = trap.mouse && Math.floor(performance.now() / 400) % 2;
+    mg.beginPath(); mg.arc(tx, tz, 9, 0, 7); mg.lineWidth = 4; mg.strokeStyle = '#2c2017'; mg.stroke();
+    mg.fillStyle = trap.mouse ? (on ? '#e06a5a' : '#ffd27a') : '#ffd27a'; mg.fill();
+  }
   // 현재 위치와 방향 (▲)
   camera.getWorldDirection(fwd);
   mg.save();
@@ -872,6 +939,7 @@ function frame(now) {
   // 조사할 수 있는 오브젝트 표시
   const t = active ? targetObject() : null;
   if (t && flash.visible && t.look === 'poster' && !t.revealed) { t.revealed = true; models[t.id].reveal(t.solved ? String(t.digit) : '?'); } // 손전등으로 비추면 바로 나타남
+  if (horse) horse.rotation.x = Math.sin(now * 0.0018) * 0.12; // 목마가 천천히 앞뒤로
   for (const f of game.objects) if (f.kind === 'furniture' && f.solved && !f.picked) { // 열린 가구 속 재료가 은은하게 빛남
     const k = 0.35 + 0.35 * Math.sin(now * 0.004);
     models[f.id].item.traverse(c => c.material?.emissive?.setRGB(k, k * 0.7, k * 0.3));
@@ -907,7 +975,7 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr }; // 검증용
+if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, get trap() { return trap; } }; // 검증용
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
