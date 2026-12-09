@@ -630,18 +630,18 @@ function updateStatus() {
   hearts.setAttribute('aria-label', `하트 ${game.hearts}개 남음${game.shield ? ', 쉴드 있음' : ''}`);
   if (game.shield) hearts.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="shield"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>');
   itemsEl.innerHTML = '';
-  const btn = (icon, label, on, fn) => {
+  const btn = (icon, label, on, fn, key) => {
     const b = document.createElement('button');
-    b.innerHTML = `<img src="assets/icons/${icon}.png" alt=""><span>${label}</span>`;
+    b.innerHTML = `<img src="assets/icons/${icon}.png" alt=""><span>${label}${key ? `<small class="hotkey"> (${key})</small>` : ''}</span>`;
     b.className = `${icon}${on ? ' on' : ''}`;
     b.onclick = fn;
     itemsEl.append(b);
   };
   if (game.items.has('broom')) btn('broom', '빗자루', false, () => warn('거미줄·먼지 괴물 앞에서 조사하기'));
-  if (game.items.has('mousetrap')) btn('mousetrap', '쥐덫', false, placeTrap);
+  if (game.items.has('mousetrap')) btn('mousetrap', '쥐덫', false, placeTrap, 'T');
   if (game.items.has('key')) btn('key', '열쇠', false, () => warn('열쇠는 탈출 문에서 써요'));
-  if (game.items.has('flashlight')) btn('flashlight', flash.visible ? '켜짐' : '손전등', flash.visible, toggleFlash);
-  if (game.items.has('doll')) btn('doll', '인형', false, placeDoll);
+  if (game.items.has('flashlight')) btn('flashlight', flash.visible ? '켜짐' : '손전등', flash.visible, toggleFlash, 'F');
+  if (game.items.has('doll')) btn('doll', '인형', false, placeDoll, 'G');
   drawParts();
 }
 // 지금 있는 컨셉 방의 재료 칸 (방 밖에서는 숨김)
@@ -848,6 +848,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE' && controls.isLocked && target) investigate(target);
   if (e.code === 'KeyF' && controls.isLocked) toggleFlash();
   if (e.code === 'KeyG' && controls.isLocked) placeDoll();
+  if (e.code === 'KeyT' && controls.isLocked && game.items.has('mousetrap')) placeTrap();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 const pad = setupTouch(renderer.domElement, document.getElementById('stick'), document.getElementById('knob'));

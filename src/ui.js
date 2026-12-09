@@ -272,7 +272,8 @@ export function askAction(title, prompt, mode, data, check, onClose) {
       cable.setAttribute('d', `M${s.x},${s.y} C${s.x + 90},${s.y + 70} ${p.x - 90},${p.y + 70} ${p.x - 30},${p.y}`);
     };
     requestAnimationFrame(draw);
-    const local = e => { const r = box.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const k = () => box.getBoundingClientRect().width / box.offsetWidth || 1; // 화면 배율
+    const local = e => { const r = box.getBoundingClientRect(); return { x: (e.clientX - r.left) / k(), y: (e.clientY - r.top) / k() }; };
     const hit = e => terms.find(b => { const r = b.getBoundingClientRect(); return e.clientX >= r.left - 20 && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
     let drag = false;
     box.onpointerdown = e => { if (done) return; drag = true; try { box.setPointerCapture(e.pointerId); } catch {} at = local(e); draw(); terms.forEach(b => b.classList.remove('spark')); };
@@ -283,7 +284,7 @@ export function askAction(title, prompt, mode, data, check, onClose) {
       const h = hit(e);
       if (!h) { at = null; draw(); return; }
       const i = +h.dataset.i, hr = h.querySelector('.hole').getBoundingClientRect(), br = box.getBoundingClientRect();
-      at = { x: hr.left - br.left + hr.width / 2, y: hr.top - br.top + hr.height / 2 }; draw();
+      at = { x: (hr.left - br.left + hr.width / 2) / k(), y: (hr.top - br.top + hr.height / 2) / k() }; draw();
       if (i === q.answer) { done = true; h.classList.add('on'); lamp.classList.add('on'); sfx.clack(); submit(i); return; }
       h.classList.add('spark'); sfx.wrong();
       setTimeout(() => { if (!done) { at = null; draw(); } }, 450);
@@ -293,7 +294,7 @@ export function askAction(title, prompt, mode, data, check, onClose) {
     };
     box.__connect = i => { // 검증용: i번 단자에 꽂기
       const r = terms[i].getBoundingClientRect(), c = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1 };
-      box.onpointerdown({ ...c, clientX: box.getBoundingClientRect().left + 74 }); box.onpointerup(c);
+      box.onpointerdown({ ...c, clientX: box.getBoundingClientRect().left + 74 * k() }); box.onpointerup(c);
     };
   } else if (mode === 'pictures' || mode === 'order') { // 카드를 빈 액자에 걸기 / 책을 책꽂이에 꽂기 (틀려도 배치 유지)
     const books = mode === 'order', slots = q.items.map(() => null);

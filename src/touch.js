@@ -4,13 +4,14 @@ const R = 70; // 조이스틱 반경(px)
 
 export function setupTouch(surface, stick, knob) {
   const s = { x: 0, y: 0, run: false, lookX: 0, lookY: 0 };
-  let moveId = null, lookId = null, ox = 0, oy = 0, lx = 0, ly = 0;
+  let moveId = null, lookId = null, ox = 0, oy = 0, lx = 0, ly = 0, z = 1;
 
   surface.addEventListener('pointerdown', e => {
     surface.setPointerCapture?.(e.pointerId); // 손가락이 창이나 버튼 위로 가도 손을 뗀 순간을 놓치지 않음
     if (e.clientX < innerWidth / 2 && moveId === null) {
       moveId = e.pointerId; ox = e.clientX; oy = e.clientY;
-      stick.style.left = ox + 'px'; stick.style.top = oy + 'px';
+      z = parseFloat(getComputedStyle(stick).zoom) || 1; // 화면 배율: 조이스틱 그림은 줄어든 좌표로 그림
+      stick.style.left = ox / z + 'px'; stick.style.top = oy / z + 'px';
       stick.style.display = 'block'; knob.style.transform = '';
     } else if (lookId === null) {
       lookId = e.pointerId; lx = e.clientX; ly = e.clientY;
@@ -20,9 +21,10 @@ export function setupTouch(surface, stick, knob) {
     if (e.pointerId === moveId) {
       let dx = e.clientX - ox, dy = e.clientY - oy;
       const d = Math.hypot(dx, dy);
-      if (d > R) { dx *= R / d; dy *= R / d; }
-      s.x = dx / R; s.y = dy / R; s.run = d > R * 0.95;
-      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      const r = R * z; // 화면에 보이는 반경
+      if (d > r) { dx *= r / d; dy *= r / d; }
+      s.x = dx / r; s.y = dy / r; s.run = d > r * 0.95;
+      knob.style.transform = `translate(${dx / z}px,${dy / z}px)`;
       knob.classList.toggle('run', s.run);
     } else if (e.pointerId === lookId) {
       s.lookX += e.clientX - lx; s.lookY += e.clientY - ly;

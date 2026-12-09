@@ -73,6 +73,8 @@
   #items .broom { right: 504px } #items .mousetrap { right: 416px }
   #items .key { right: 328px } #items .flashlight { right: 240px } #items .doll { right: 152px }
   #items img { width: 42px; height: 42px }
+  #items .hotkey { font-size: 14px; color: var(--muted) } /* 단축키: 키보드가 있는 컴퓨터에서만 */
+  @media not (pointer: fine) { #items .hotkey { display: none } }
   #items button.on { border-color: var(--uv); box-shadow: 0 0 16px var(--uv) }
   #prompt { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px;
     background: #000a; font-size: 20px; display: none; pointer-events: none }
@@ -220,6 +222,10 @@
 
   #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000; font-size: 22px; z-index: 9; text-align: center }
   @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex } }
+  /* 기기별 화면 배율 (사용자 요청 12-09): 1280×800 기준으로 만든 UI를 화면에 맞춰 줄임. 3D 화면·전체 덮개는 제외 */
+  body > :not(#view, #near, #hurt, #rotate) { zoom: var(--s, 1) }
+  .box { max-height: 98% }
+  @media (max-height: 500px) { #map { width: 170px; height: 170px } } /* 폰: 지도를 더 작게 */
   #hud { position: fixed; left: 12px; bottom: 6px; font-size: 11px; opacity: .4; pointer-events: none }
 </style>
 <script type="importmap">
@@ -259,6 +265,11 @@
 <div id="board"></div>
 <div id="rotate">태블릿을 가로로 돌려 주세요 ↻</div>
 <div id="hud"></div>
+<script>
+// 화면 배율: 탭(1280×800)은 1, 폰은 줄이되 0.6 아래로는 줄이지 않음(글씨·버튼이 너무 작아지지 않게)
+const fit = () => document.documentElement.style.setProperty('--s', Math.max(0.6, Math.min(1, innerWidth / 1280, innerHeight / 800)));
+fit(); addEventListener('resize', fit);
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
