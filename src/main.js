@@ -6,6 +6,7 @@ import { setupTouch } from './touch.js';
 import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick } from './game.js';
 import { THEMES } from './rooms.js';
 import * as sound from './sound.js';
+import { buildModel, poseModel } from './models.js';
 const { sfx } = sound;
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
@@ -262,69 +263,24 @@ function placeDoll() {
 const monsterOk = walkable(lv);
 const NO_PATH = new Float32Array(lv.size * lv.size).fill(Infinity);
 let toPlayer = NO_PATH, lurkFlow = null, flowT = 0, invuln = 0;
-const rigBox = (parent, w, h, d, color, x, y, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color)); m.position.set(x, y, z); parent.add(m); return m; };
-// 선생님 괴물 (사용자 요청 12-09: 안경 쓰고 양복 입은 선생님 느낌): 키 2.05m, 남색 양복·흰 셔츠·빨간 넥타이, 둥근 안경이 하얗게 번뜩임, 손에 지시봉
-function teacherRig() {
-  const g = new THREE.Group(), body = new THREE.Group(), box = rigBox, SUIT = 0x2f3a4f, PANTS = 0x262c38, SKIN = 0xd9a882, HAIR = 0x2a211c;
-  body.position.y = 0.9;
-  g.add(body);
-  const legs = [-0.12, 0.12].map(x => { const p = new THREE.Group(); p.position.set(x, 0.9, 0); g.add(p); box(p, 0.17, 0.86, 0.2, PANTS, 0, -0.43); box(p, 0.19, 0.08, 0.32, 0x141414, 0, -0.86, 0.05); return p; }); // 바지·구두
-  box(body, 0.56, 0.78, 0.3, SUIT, 0, 0.39);                         // 양복 상의
-  box(body, 0.18, 0.5, 0.02, 0xf2efe6, 0, 0.5, 0.155);               // 셔츠
-  box(body, 0.07, 0.4, 0.02, 0xa83a3a, 0, 0.47, 0.168);              // 넥타이
-  for (const x of [-0.12, 0.12]) { const l = box(body, 0.09, 0.42, 0.02, 0x3a4760, x, 0.55, 0.162); l.rotation.z = x > 0 ? -0.25 : 0.25; } // 옷깃
-  box(body, 0.12, 0.1, 0.12, SKIN, 0, 0.83);                         // 목
-  box(body, 0.34, 0.38, 0.32, SKIN, 0, 1.06);                        // 머리
-  box(body, 0.36, 0.1, 0.34, HAIR, 0, 1.25); box(body, 0.36, 0.2, 0.06, HAIR, 0, 1.12, -0.15); // 가르마 머리
-  const glass = new THREE.MeshBasicMaterial({ color: 0xf4f1e6, fog: false }); // 렌즈가 하얗게 번뜩여 눈이 안 보임
-  for (const x of [-0.08, 0.08]) {
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.058, 20), glass); lens.position.set(x, 1.08, 0.165); body.add(lens);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.009, 6, 20), lam(0x1c1c1c)); rim.position.set(x, 1.08, 0.168); body.add(rim);
-  }
-  box(body, 0.05, 0.012, 0.012, 0x1c1c1c, 0, 1.085, 0.17);           // 안경 다리 사이
-  box(body, 0.12, 0.02, 0.012, 0x7a4a3a, 0, 0.96, 0.165);            // 꾹 다문 입
-  const arms = [-0.34, 0.34].map(x => { const p = new THREE.Group(); p.position.set(x, 0.72, 0); body.add(p); box(p, 0.13, 0.66, 0.16, SUIT, 0, -0.33); box(p, 0.11, 0.12, 0.12, SKIN, 0, -0.72); return p; });
-  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), lam(0x8a5a3a)); // 지시봉
-  stick.position.set(0, -0.74, 0.3); stick.rotation.x = Math.PI / 2.3;
-  arms[1].add(stick);
-  scene.add(g);
-  return { g, body, legs, arms, phase: 0, lean: 0, rest: 0 };
-}
-// 털북숭이 거인 (사용자 요청 12-09: 빅풋·거대 유인원 느낌, 독자 디자인): 키 약 2.3m, 넓은 어깨, 무릎까지 닿는 긴 팔, 늘 구부정
-function hairyRig() {
-  const g = new THREE.Group(), body = new THREE.Group(), box = rigBox, FUR = 0x4a3428, DARK = 0x35251c, SKIN = 0x8a6a52;
-  body.position.y = 0.6;
-  g.add(body);
-  const legs = [-0.17, 0.17].map(x => { const p = new THREE.Group(); p.position.set(x, 0.6, 0); g.add(p); box(p, 0.24, 0.6, 0.26, FUR, 0, -0.3); box(p, 0.28, 0.08, 0.36, DARK, 0, -0.56, 0.05); return p; });
-  box(body, 0.82, 1.0, 0.5, FUR, 0, 0.5);                           // 몸통 (털)
-  box(body, 0.5, 0.55, 0.06, SKIN, 0, 0.45, 0.25);                  // 가슴 (맨살)
-  for (const [x, y] of [[-0.36, 0.98], [0.36, 0.98], [0, 1.02], [-0.2, 0.1], [0.2, 0.1]]) box(body, 0.2, 0.14, 0.54, DARK, x, y); // 어깨·허리 털 뭉치
-  box(body, 0.46, 0.44, 0.42, FUR, 0, 1.24, 0.06);                  // 머리
-  box(body, 0.34, 0.26, 0.06, SKIN, 0, 1.2, 0.28);                  // 얼굴
-  box(body, 0.4, 0.07, 0.1, DARK, 0, 1.33, 0.29);                   // 튀어나온 눈썹 뼈
-  box(body, 0.14, 0.08, 0.06, DARK, 0, 1.13, 0.32);                 // 코
-  for (const x of [-0.08, 0.08]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false })); e.position.set(x, 1.26, 0.315); body.add(e); } // 어둠에서 빛나는 눈
-  const arms = [-0.5, 0.5].map(x => { const p = new THREE.Group(); p.position.set(x, 0.95, 0); body.add(p); box(p, 0.2, 1.0, 0.24, FUR, 0, -0.5); box(p, 0.24, 0.16, 0.26, SKIN, 0, -1.04); return p; }); // 손이 무릎 아래까지
-  scene.add(g);
-  return { g, body, legs, arms, phase: 0, lean: 0, rest: THREE.MathUtils.degToRad(12) };
+// 큰 괴물 둘 (11-3d-quality.md 1차): 선생님 괴물(안경·양복·지시봉, 2.05m) · 털북숭이 거인(빅풋 느낌 독자 디자인, 2.3m). 관절 13개
+function monsterRig(key) {
+  const model = buildModel(key);
+  scene.add(model.root);
+  return { g: model.root, model, phase: 0 };
 }
 const first = createMonster(lv, monsterOk, makeRng(seed + 1));
 const monsters = [ // 큰 괴물 둘 (사용자 요청 12-09). 오답이면 그 방 문에 더 가까운 하나만 찾아옴, 인형에는 둘 다 끌림
-  { m: first, rig: teacherRig(), last: 'wander', name: '선생님 괴물' },
-  { m: createMonster(lv, monsterOk, makeRng(seed + 2), first), rig: hairyRig(), last: 'wander', name: '털북숭이 거인' },
+  { m: first, rig: monsterRig('teacher'), last: 'wander', name: '선생님 괴물' },
+  { m: createMonster(lv, monsterOk, makeRng(seed + 2), first), rig: monsterRig('giant'), last: 'wander', name: '털북숭이 거인' },
 ];
 const monster = first; // 검증 스크립트 호환
-// 걷기(팔 16°, 주기 1.1초) · 추격(앞으로 14°, 주기 0.65초) · 인형 관찰(아래로 28°, 멈춤)
+// 11 자세표: 걷기(주기 1.1초) · 달리기(추격, 0.65초) · 인형 보기(멈춤, 0.35초에 걸쳐)
 function poseMonster({ m, rig }, dt) {
-  const st = m.state, moving = !(st === 'decoy' && m.t <= 8) && !(st === 'lurk' && lurkFlow?.[m.cy * lv.size + m.cx] === 0);
-  const period = st === 'chase' ? 0.65 : 1.1, swing = THREE.MathUtils.degToRad(st === 'chase' ? 24 : 16);
-  if (moving) rig.phase += dt * Math.PI * 2 / period;
-  const target = rig.rest + THREE.MathUtils.degToRad(st === 'chase' ? 14 : st === 'decoy' && !moving ? 28 : 0);
-  rig.lean += (target - rig.lean) * Math.min(1, dt / 0.18);
-  rig.body.rotation.x = rig.lean;
-  const a = moving ? Math.sin(rig.phase) * swing : 0;
-  rig.arms[0].rotation.x = a; rig.arms[1].rotation.x = -a;
-  rig.legs[0].rotation.x = -a * 0.8; rig.legs[1].rotation.x = a * 0.8;
+  const st = m.state, watching = st === 'decoy' && m.t <= 8, standing = st === 'lurk' && lurkFlow?.[m.cy * lv.size + m.cx] === 0;
+  const state = watching ? 'doll' : st === 'chase' ? 'run' : 'walk', period = state === 'run' ? 0.65 : 1.1;
+  if (!watching && !standing) rig.phase += dt * Math.PI * 2 / period;
+  poseModel(rig.model, state, watching || standing ? 0 : Math.sin(rig.phase), Math.min(1, dt / (watching ? 0.35 : 0.12)));
 }
 function lurkAt(o) { // 오답 → 그 방 문에 더 가까운 괴물 하나가 찾아옴
   const d = doorOutside(lv.rooms[o.room]);
