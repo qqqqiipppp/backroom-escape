@@ -50,6 +50,7 @@ export function stepMonster(m, dt, ctx) {
     if (ctx.lurkFlow && ctx.lurkFlow[here] === 0) m.t -= dt; else m.travel -= dt;
     if (m.t <= 0 || m.travel <= 0) m.state = 'wander';
   }
+  if (m.state === 'decoy' && !ctx.decoyFlow) { m.state = 'wander'; m.next = null; } // 가는 중에 학생이 인형을 다시 주움
   if (m.state === 'decoy') {
     m.t -= dt;
     if (m.t <= 0) { if (m.state === 'decoy') m.decoyDone = true; m.state = 'wander'; } // 인형 하나는 한 번만 속임

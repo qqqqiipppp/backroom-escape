@@ -73,3 +73,12 @@ test('인형: 가까우면 인형에게 가서 머물고, 한 번 속은 뒤에�
   stepMonster(m, 0.05, ctx);
   assert.equal(m.state, 'wander', '같은 인형에 다시 속음');
 });
+
+test('인형에게 가는 중에 학생이 인형을 주워도 멈추지 않고 배회로 돌아감', () => {
+  const lv = generateLevel(3), ok = walkable(lv), m = createMonster(lv, ok, makeRng(4));
+  const flow = flowField(lv, ok, m.cx, m.cy);
+  stepMonster(m, 0.05, { lv, ok, toPlayer: new Float32Array(lv.size * lv.size).fill(Infinity), lurkFlow: null, decoyFlow: flow });
+  assert.equal(m.state, 'decoy');
+  assert.doesNotThrow(() => stepMonster(m, 0.05, { lv, ok, toPlayer: new Float32Array(lv.size * lv.size).fill(Infinity), lurkFlow: null, decoyFlow: null }));
+  assert.equal(m.state, 'wander');
+});
