@@ -139,6 +139,25 @@
   .dnum { width: 82px; height: 60px; border-radius: 8px; background: var(--paper); color: var(--ink); font: bold 40px sans-serif;
     display: flex; align-items: center; justify-content: center; touch-action: none }
   /* 열쇠 따기: 바늘이 막대를 왕복하고 열쇠가 함께 돎. 금색 칸에서 '딸깍!' 할 때 누름 */
+  /* 전선 잇기: 왼쪽 전원 → 플러그를 끌어 오른쪽 글자 단자에 꽂음 */
+  .wires { position: relative; width: 560px; height: 260px; margin: 0 auto; border-radius: 14px; background: #3a3f3a; border: 6px solid #22261f;
+    box-shadow: inset 0 0 0 2px #5a6157, inset 0 10px 24px #00000055; touch-action: none; cursor: grab }
+  .wires svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1 }
+  .wires path { fill: none; stroke: #d8483f; stroke-width: 9; stroke-linecap: round }
+  .wires .src { position: absolute; left: 14px; top: 50%; width: 30px; height: 56px; margin-top: -28px; border-radius: 6px; background: #1d201b; border: 2px solid #6b7267 }
+  .wires .lamp { position: absolute; left: 14px; top: 26px; width: 30px; height: 30px; border-radius: 50%; background: #5a5040; border: 3px solid #23251f }
+  .wires .lamp.on { background: #ffe27a; box-shadow: 0 0 22px 8px #ffd85a99 }
+  .wires .plug { position: absolute; z-index: 2; width: 34px; height: 24px; margin: -12px 0 0 -30px; border-radius: 5px; background: #e8e2d2; border: 2px solid #23251f; pointer-events: none;
+    box-shadow: inset -6px 0 0 #b9b2a0 }
+  .wires .terms { position: absolute; right: 14px; top: 12px; bottom: 12px; width: 250px; display: flex; flex-direction: column; justify-content: space-between }
+  .wires .term { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 10px; border-radius: 10px; background: #2b2f29; border: 2px solid #565d53; color: #f1e6cf; font-size: 19px }
+  .wires .term b { width: 32px; height: 32px; border-radius: 50%; background: #f2c230; color: #2b211b; display: grid; place-items: center; font-size: 18px; flex: none }
+  .wires .term span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .wires .term .hole { order: -1; width: 18px; height: 18px; border-radius: 50%; background: #0f110e; border: 3px solid #8c9488; flex: none }
+  .wires .term.near { border-color: #f2c230 }
+  .wires .term.on { border-color: #7ddc6e; background: #2f4a2c }
+  .wires .term.spark { border-color: #ff7a4a; animation: spark .4s }
+  @keyframes spark { 0%, 100% { box-shadow: none } 30% { box-shadow: 0 0 18px 6px #ffb34a } 60% { box-shadow: 0 0 8px 2px #ff7a4a } }
   .pick { position: relative; width: 210px; height: 210px; border-radius: 24px; touch-action: none; cursor: pointer;
     background: url(assets/decals/key-ring-lock-plate.png) center / 92% no-repeat, #403a35; border: 4px solid var(--brass) }
   .pick .pkey { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px }

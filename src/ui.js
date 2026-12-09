@@ -251,6 +251,50 @@ export function askAction(title, prompt, mode, data, check, onClose) {
     bar.onpointerdown = tap;
     w.primary('돌리기', tap);
     onKey = e => { if (e.key === 'Enter' || e.key === ' ') tap(); };
+  } else if (mode === 'wires') { // 전선 잇기: 플러그를 끌어 정답 글자 단자에 꽂기. 틀린 단자는 불꽃, 3번 틀리면 괴물
+    const box = el('div', 'wires'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const cable = document.createElementNS('http://www.w3.org/2000/svg', 'path'), plug = el('div', 'plug'), lamp = el('div', 'lamp');
+    const col = el('div', 'terms');
+    svg.append(cable);
+    const terms = q.options.map((t, i) => {
+      const b = el('div', 'term'); b.dataset.i = i;
+      b.append(el('b', '', LETTERS[i]), el('span', '', t), el('i', 'hole'));
+      col.append(b);
+      return b;
+    });
+    box.append(svg, el('div', 'src'), lamp, plug, col);
+    area.append(box);
+    let misses = 0, done = false, at = null; // at: 플러그 위치(상자 기준 px), null이면 제자리
+    const home = () => ({ x: 74, y: box.clientHeight / 2 });
+    const draw = () => {
+      const p = at || home(), s = { x: 34, y: box.clientHeight / 2 };
+      plug.style.left = `${p.x}px`; plug.style.top = `${p.y}px`;
+      cable.setAttribute('d', `M${s.x},${s.y} C${s.x + 90},${s.y + 70} ${p.x - 90},${p.y + 70} ${p.x - 30},${p.y}`);
+    };
+    requestAnimationFrame(draw);
+    const local = e => { const r = box.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const hit = e => terms.find(b => { const r = b.getBoundingClientRect(); return e.clientX >= r.left - 20 && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+    let drag = false;
+    box.onpointerdown = e => { if (done) return; drag = true; try { box.setPointerCapture(e.pointerId); } catch {} at = local(e); draw(); terms.forEach(b => b.classList.remove('spark')); };
+    box.onpointermove = e => { if (!drag || done) return; at = local(e); draw(); const h = hit(e); terms.forEach(b => b.classList.toggle('near', b === h)); };
+    box.onpointerup = box.onpointercancel = e => {
+      if (!drag || done) return;
+      drag = false; terms.forEach(b => b.classList.remove('near'));
+      const h = hit(e);
+      if (!h) { at = null; draw(); return; }
+      const i = +h.dataset.i, hr = h.querySelector('.hole').getBoundingClientRect(), br = box.getBoundingClientRect();
+      at = { x: hr.left - br.left + hr.width / 2, y: hr.top - br.top + hr.height / 2 }; draw();
+      if (i === q.answer) { done = true; h.classList.add('on'); lamp.classList.add('on'); sfx.clack(); submit(i); return; }
+      h.classList.add('spark'); sfx.wrong();
+      setTimeout(() => { if (!done) { at = null; draw(); } }, 450);
+      misses++;
+      if (misses >= 3) { misses = 0; sfx.rattle(); data.onMiss?.(); feedback(w.fb, false, '불꽃이 크게 튀었어요! 괴물이 소리를 들었을지도 몰라요.'); }
+      else feedback(w.fb, false, `찌직! 다른 단자예요. 정답판을 다시 봐요. (${misses}/3)`);
+    };
+    box.__connect = i => { // 검증용: i번 단자에 꽂기
+      const r = terms[i].getBoundingClientRect(), c = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1 };
+      box.onpointerdown({ ...c, clientX: box.getBoundingClientRect().left + 74 }); box.onpointerup(c);
+    };
   } else if (mode === 'pictures' || mode === 'order') { // 카드를 빈 액자에 걸기 / 책을 책꽂이에 꽂기 (틀려도 배치 유지)
     const books = mode === 'order', slots = q.items.map(() => null);
     const frames = el('div', books ? 'frames bookshelf' : 'frames'), shelf = el('div', books ? 'shelf pile' : 'shelf');

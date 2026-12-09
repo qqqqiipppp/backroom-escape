@@ -777,11 +777,11 @@ function investigate(o) {
   // 2단계: 정답판에 적힌 답을 오브젝트 방식으로 넣기
   const action = () => {
     openUI();
-    const mode = o.look === 'pictures' ? 'pictures' : o.mode;
+    const mode = o.look === 'pictures' || o.look === 'wires' ? o.look : o.mode;
     const PROMPT = { // 검수 01: 마지막 문장에 손으로 할 행동
       dial: '다이얼을 돌려 숫자를 맞춰요.', word: '글자 바퀴를 돌려 단어를 맞춰요.',
       keys: '정답 열쇠가 꽂혔어요.\n바늘이 금색 칸에 들어가 "딸깍!" 할 때 눌러서 돌려요.', order: '책 표지에 적힌 내용을 보고 정답 순서대로 책을 꽂아요.',
-      pictures: '그림 카드를 순서대로 빈 액자에 걸어요.',
+      pictures: '그림 카드를 순서대로 빈 액자에 걸어요.', wires: '플러그를 끌어서 정답 글자 단자에 꽂아요.',
     };
     ui.askAction(title, mode === 'keys' ? PROMPT.keys : `정답판을 보고 답을 장치에 옮겨 넣어요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels, onMiss: () => lurkAt(o) }, input => {
       const r = answer(game, o, input);
@@ -975,7 +975,7 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, get trap() { return trap; } }; // 검증용
+if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);

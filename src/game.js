@@ -36,6 +36,7 @@ export function setupGame(lv, pack, seed) {
     if (r.type !== 'final') {
       ask(o, nextMain());
       o.theme = r.type === 'key' ? 'bathroom' : themes[no % themes.length];
+      if (r.type === 'key' && o.mode === 'keys' && rnd() < 0.5) o.look = 'wires';
     }
     if (r.type === 'clue') {
       o.no = ++no;
@@ -48,6 +49,7 @@ export function setupGame(lv, pack, seed) {
     if (o.theme) THEMES[o.theme].furniture.forEach((f, slot) => { // 가구: 2단계로 풀면 재료가 나옴
       const fo = { id: objects.length, room, kind: 'furniture', theme: o.theme, slot, name: f.name, item: f.item[0], solved: false };
       ask(fo, nextSub());
+      if (fo.mode === 'keys' && rnd() < 0.5) fo.look = 'wires'; // 고르기 문제: 열쇠 따기와 전선 잇기를 섞음
       objects.push(fo);
     });
   });
