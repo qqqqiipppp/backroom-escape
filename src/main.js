@@ -5,6 +5,8 @@ import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
 import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick } from './game.js';
 import { THEMES } from './rooms.js';
+import * as sound from './sound.js';
+const { sfx } = sound;
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
 import { makeObject, makeTable, makeNote, makeSeal, makeDecor, makeSetRoom } from './objects.js';
@@ -226,6 +228,7 @@ function pickUp(p) {
   scene.remove(p.mesh);
   pickups.splice(pickups.indexOf(p), 1);
   game.items.add(p.item);
+  sfx.pick();
   if (p.item === 'doll') decoyFlow = null;
   updateStatus();
   ui.message('주웠어요', `${ITEM_NAME[p.item]}${josa(ITEM_NAME[p.item])} 얻었어요.\n${ITEM_HELP[p.item]}`, '확인', closeUI);
@@ -358,10 +361,31 @@ function updateMonster(dt) {
     }
   }
   if (monsters.every(e => e.m.decoyDone)) decoyFlow = null;
+  nearSignal(dt);
 }
+// 괴물 접근 신호 (사용자 요청 12-09): 복도로 6칸 안이면 화면 가장자리가 어두워지고 발소리가 커지고 빨라짐. 괴물 쪽 귀에서 더 크게
+const nearEl = document.getElementById('near'), NEAR = 6;
+let nearLevel = 0, stepT = 0;
+function nearSignal(dt) {
+  let best = null, bd = Infinity;
+  for (const { m } of monsters) { const d = toPlayer[m.cy * lv.size + m.cx]; if (d < bd) { bd = d; best = m; } } // 학생이 방 안이면 모두 Infinity → 신호 없음
+  const level = bd <= NEAR ? 1 - Math.max(0, bd - 1) / NEAR : 0;
+  nearLevel += (level - nearLevel) * Math.min(1, dt * 3);
+  nearEl.style.opacity = (nearLevel * 0.9).toFixed(3);
+  if (level <= 0 || (stepT -= dt) > 0) return;
+  stepT = 0.75 - 0.4 * level;
+  camera.getWorldDirection(fwd);
+  const dx = best.x - camera.position.x, dz = best.z - camera.position.z, len = Math.hypot(dx, dz) || 1;
+  sfx.step(level, Math.max(-1, Math.min(1, (dx * -fwd.z + dz * fwd.x) / len))); // 오른쪽 = (-앞.z, 앞.x)
+}
+const soundBtn = document.getElementById('soundBtn');
+const soundLabel = () => (soundBtn.textContent = sound.isMuted() ? '🔇 소리 꺼짐' : '🔊 소리 켜짐');
+soundLabel();
+soundBtn.addEventListener('click', e => { e.stopPropagation(); sound.toggleMute(); soundLabel(); });
 // 피격 공통: 하트 감소, 빨간 테두리, 0이면 다시 도전
 function takeHit(amount, text) {
   invuln = 2;
+  sfx.hit();
   const left = hurt(game, amount);
   document.getElementById('hurt').animate([{ opacity: 1 }, { opacity: 0 }], 600); // 04-ui.md: #D38455 테두리 18px, 0.6초
   updateStatus();
@@ -440,6 +464,7 @@ function sweepWeb(w) {
   fade.push({ mat: w.mat, t: 0.3, from: 1 }, { mat: w.fmat, t: 0.3, from: 0.75 });
   animate([{ pivot: w.spider, pos: 'z', to: -0.12 }, { pivot: w.spider, pos: 'x', to: 0.55 }]); // 벽 틈으로 (07)
   setTimeout(() => (w.spider.visible = false), 300);
+  sfx.sweep();
   warn('거미줄을 걷어냈어요!', 1.5);
 }
 function puffs(x, z) { // 닿은 자리에 작은 먼지 3개가 낮게 가라앉음 (07)
@@ -511,7 +536,7 @@ function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐구멍
   if (t.kind === 'web' || t.kind === 'dust') {
     if (!game.items.has('broom')) return ui.message(t.kind === 'web' ? '거미줄' : '먼지 괴물', '손으로는 치울 수 없어요.\n빗자루가 있으면 쓸어낼 수 있어요.', '확인', closeUI);
     closeUI();
-    if (t.kind === 'web') sweepWeb(t); else { sweepDust(t); warn('먼지를 쓸어냈어요!', 1.5); }
+    if (t.kind === 'web') sweepWeb(t); else { sweepDust(t); sfx.sweep(); warn('먼지를 쓸어냈어요!', 1.5); }
     return;
   }
   const mo = cr.mouse; // 쥐구멍
@@ -630,6 +655,7 @@ const startEl = document.getElementById('start');
 let playing = false, inUI = false, startTime = 0; // playing: 터치 기기에서 시작했는지
 if (!TOUCH) document.getElementById('startHelp').innerHTML = 'WASD로 걷고 마우스로 둘러봐요. Shift를 누르면 달려요.<br>조사하기 E · 손전등 F · 인형 G';
 startEl.addEventListener('click', () => {
+  sound.start();
   startTime ||= performance.now();
   document.body.classList.add('started');
   if (!TOUCH) return controls.lock();
@@ -652,11 +678,12 @@ const mainName = o => (o.kind === 'key' ? '잠긴 상자' : NAMES[o.look || o.mo
 function pickPart(f) { // 열린 가구에서 재료 줍기 → HUD 슬롯과 메인 받침에 바로 표시
   if (!pick(game, f)) return;
   models[f.id].item.visible = false;
+  sfx.pick();
   const main = game.objects.find(o => o.room === f.room && o.kind !== 'furniture'), fs = furnitureOf(game, main);
   animate(seals[main.id].fill(fs.indexOf(f), f.theme, f.slot));
   updateStatus();
   if (sealed(game, main)) return warn(`재료를 주웠어요: ${f.item}`, 2);
-  setTimeout(() => animate(seals[main.id].unlock()), 800); // 마지막 칸은 0.80초에 봉인 해제
+  setTimeout(() => { animate(seals[main.id].unlock()); sfx.unseal(); }, 800); // 마지막 칸은 0.80초에 봉인 해제
   const nm = mainName(main);
   warn(`봉인이 풀렸어요! 이제 ${nm}${josa(nm)} 살펴봐요.`, 2.4);
 }
@@ -701,6 +728,7 @@ function investigate(o) {
   }
   const solved = () => {
     openModel(o);
+    sfx.open();
     if (o.kind === 'furniture') setTimeout(() => warn(`${o.item}${josa(o.item)} 주워요!`, 2), 600);
     if (look === 'poster') models[o.id].reveal(String(o.digit));
     updateStatus();

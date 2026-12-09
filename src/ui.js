@@ -1,6 +1,7 @@
 // 창 UI (docs/design/04-ui.md): 1280×800 기준 800×624 창
 // 공통 틀: 제목 + 닫기 / 구분선 / 문제 글 / 조작 영역 / 피드백 줄 / 아래 줄(정답판 · 주 버튼)
 import { LETTERS } from './game.js';
+import { sfx } from './sound.js';
 
 const panel = document.getElementById('panel'), boardEl = document.getElementById('board');
 let onKey = null;          // PC 키보드 입력
@@ -55,6 +56,7 @@ function frame(title, onClose, { board = true, step = null } = {}) {
 const feedback = (fb, ok, text) => {
   fb.className = `fb ${ok ? 'yes' : 'no'}`;
   fb.textContent = `${ok ? '✓' : '×'} ${text}`;
+  ok ? sfx.right() : sfx.wrong();
   if (!ok) { fb.classList.remove('shake'); void fb.offsetWidth; fb.classList.add('shake'); }
 };
 
@@ -224,7 +226,7 @@ export function askAction(title, prompt, mode, data, check, onClose) {
       key.style.transform = `rotate(${angle(now)}deg)`;
       ptr.style.left = `${(angle(now) / ZONE[1]) * 100}%`;
       wrap.classList.toggle('hot', hot);
-      if (hot && !wasHot) click(1800, 0.03); // 딸깍
+      if (hot && !wasHot) sfx.click(); // 딸깍
       wasHot = hot;
       requestAnimationFrame(loop);
     };
@@ -234,7 +236,7 @@ export function askAction(title, prompt, mode, data, check, onClose) {
       if (inZone(performance.now())) {
         done = true;
         key.style.transform = 'rotate(90deg)';
-        click(900, 0.08);
+        sfx.clack();
         pop.textContent = '철컥!';
         wrap.classList.add('hot');
         submit(q.answer);
@@ -242,7 +244,7 @@ export function askAction(title, prompt, mode, data, check, onClose) {
       }
       misses++;
       wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake');
-      if (misses >= 3) { misses = 0; data.onMiss?.(); feedback(w.fb, false, '자물쇠가 크게 덜컹했어요! 괴물이 소리를 들었을지도 몰라요.'); }
+      if (misses >= 3) { misses = 0; sfx.rattle(); data.onMiss?.(); feedback(w.fb, false, '자물쇠가 크게 덜컹했어요! 괴물이 소리를 들었을지도 몰라요.'); }
       else feedback(w.fb, false, `놓쳤어요. 바늘이 금색 칸에 있을 때 눌러요. (${misses}/3)`);
     };
     wrap.onpointerdown = tap;
@@ -306,18 +308,6 @@ export function cheerNote(text, gainText, onClose) {
   w.primary('확인', () => { close(); onClose?.(); });
 }
 
-// 짧은 효과음 (딸깍·철컥). 소리를 못 내는 기기에서는 조용히 넘어감
-let audio;
-function click(freq, len) {
-  try {
-    audio ??= new AudioContext();
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
-    o.type = 'square'; o.frequency.value = freq;
-    g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
-  } catch { /* 소리 없음 */ }
-}
-
 // 짧은 안내 창. second: [글자, 할 일]
 export function message(title, text, button = '확인', onClick, second) {
   const w = frame(title, second ? second[1] : onClick, { board: false });
@@ -331,6 +321,7 @@ export function result(kind, title, text, stats, button, onClick) {
   panel.innerHTML = '';
   panel.style.display = 'flex';
   onKey = null;
+  kind === 'win' ? sfx.win() : sfx.lose();
   const box = el('div', `box result ${kind}`);
   box.append(el('div', 'mark', kind === 'win' ? '✓' : '!'), el('div', 'rtitle', title));
   if (text) box.append(el('div', 'rtext', text));

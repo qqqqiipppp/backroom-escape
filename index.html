@@ -69,6 +69,10 @@
   /* 경고 · 피격 */
   #warn { position: fixed; left: 394px; top: 166px; width: 492px; min-height: 64px; padding: 14px; text-align: center; font-size: 25px; font-weight: bold;
     opacity: 0; transition: opacity .4s; pointer-events: none }
+  /* 괴물 접근: 가장자리가 어두워짐 (투명도는 거리로 조절) */
+  #near { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 28%, #0a0503 92%) }
+  #soundBtn { position: fixed; left: 364px; top: 24px; height: 48px; padding: 0 16px; font-size: 18px; color: var(--paper, #fff3dc); border-radius: 12px }
+  body:not(.started) #soundBtn { display: none }
   #hurt { position: fixed; inset: 0; border: 18px solid var(--bad); opacity: 0; pointer-events: none }
 
   /* 조이스틱 */
@@ -192,6 +196,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="near"></div> <!-- 3D 화면 바로 위, HUD 아래 -->
 <div id="hudp" class="wood">
   <div class="n" id="clueCount">단서 0/4</div>
   <div id="clues"></div>
@@ -202,6 +207,7 @@
 <div id="parts" class="wood"></div>
 <div id="warn" class="wood"></div>
 <div id="hurt"></div>
+<button id="soundBtn" class="wood"></button>
 <div id="stick"><div id="knob"></div></div>
 <div id="items"></div>
 <button id="boardBtn">정답판</button>
