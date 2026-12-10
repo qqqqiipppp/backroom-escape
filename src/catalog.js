@@ -42,7 +42,7 @@ export function chooser(root, units, selectedId, onPick) {
   const start = units.find(u => u.id === selectedId) || units.find(u => u.ready) || units[0];
   const grade = sel('학년', [4, 5, 6].map(g => [g, `${g}학년`]));
   const sem = sel('학기', [[1, '1학기'], [2, '2학기'], [0, '1·2학기 통합']]);
-  const subj = sel('과목', ['수학', '과학'].map(s => [s, s]));
+  const subj = sel('과목', ['수학', '과학', '사회'].map(s => [s, s]));
   const unit = sel('단원');
   const fill = () => {
     const list = units.filter(u => u.grade === +grade.value && u.sem === +sem.value && u.subject === subj.value);

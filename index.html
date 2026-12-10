@@ -194,6 +194,7 @@
   /* 순서 버튼 */
   .order { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 18px; background: #403a35; border-radius: 10px }
   .obtn { position: relative; min-width: 150px; min-height: 88px; font-size: 24px; background: var(--paper); color: var(--ink); border: 4px solid var(--brass) }
+  .box:has(.qimg) .order { gap: 10px; padding: 12px } .box:has(.qimg) .obtn { min-height: 60px } /* 그림 순서 문제: 버튼을 낮춰 창 안에 */
   .obtn.on { border-color: var(--teal); box-shadow: 0 0 12px var(--teal); background: #dcefe9 }
   .obtn .badge { position: absolute; right: 8px; top: 4px; min-width: 26px; font: bold 18px sans-serif; color: #fff; background: var(--teal); border-radius: 13px }
   .obtn .badge:empty { display: none }

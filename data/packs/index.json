@@ -299,7 +299,7 @@
    "sem": 1,
    "subject": "과학",
    "title": "자석의 이용",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s4-1-2",
@@ -307,7 +307,7 @@
    "sem": 1,
    "subject": "과학",
    "title": "물의 상태 변화",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s4-1-3",
@@ -315,7 +315,7 @@
    "sem": 1,
    "subject": "과학",
    "title": "땅의 변화",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s4-1-4",
@@ -323,7 +323,7 @@
    "sem": 1,
    "subject": "과학",
    "title": "다양한 생물과 우리 생활",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s4-2-1",
@@ -331,7 +331,7 @@
    "sem": 2,
    "subject": "과학",
    "title": "밤하늘 관찰",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s4-2-2",
@@ -339,7 +339,7 @@
    "sem": 2,
    "subject": "과학",
    "title": "생물과 환경",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s4-2-3",
@@ -347,15 +347,15 @@
    "sem": 2,
    "subject": "과학",
    "title": "여러 가지 기체",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s4-2-4",
    "grade": 4,
    "sem": 2,
    "subject": "과학",
-   "title": "기후 변화와 우리 생활",
-   "ready": false
+   "title": "기후변화와 우리 생활",
+   "ready": true
   },
   {
    "id": "s5-1-1",
@@ -484,6 +484,54 @@
    "subject": "과학",
    "title": "과학과 나의 진로",
    "ready": false
+  },
+  {
+   "id": "c4-1-1",
+   "grade": 4,
+   "sem": 1,
+   "subject": "사회",
+   "title": "지도로 만나는 우리 지역",
+   "ready": true
+  },
+  {
+   "id": "c4-1-2",
+   "grade": 4,
+   "sem": 1,
+   "subject": "사회",
+   "title": "우리 지역의 국가유산",
+   "ready": true
+  },
+  {
+   "id": "c4-1-3",
+   "grade": 4,
+   "sem": 1,
+   "subject": "사회",
+   "title": "경제활동과 지역 간 교류",
+   "ready": true
+  },
+  {
+   "id": "c4-2-1",
+   "grade": 4,
+   "sem": 2,
+   "subject": "사회",
+   "title": "민주주의와 자치",
+   "ready": true
+  },
+  {
+   "id": "c4-2-2",
+   "grade": 4,
+   "sem": 2,
+   "subject": "사회",
+   "title": "지역문제를 해결하고 지역을 알리는 노력",
+   "ready": true
+  },
+  {
+   "id": "c4-2-3",
+   "grade": 4,
+   "sem": 2,
+   "subject": "사회",
+   "title": "다양한 환경과 삶의 모습",
+   "ready": true
   }
  ]
 }
