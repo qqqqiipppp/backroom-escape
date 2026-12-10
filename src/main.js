@@ -6,6 +6,7 @@ import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
 import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick, reward, DIFF } from './game.js';
 import { THEMES } from './rooms.js';
+import { makeRoomProp } from './room-props.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
@@ -184,6 +185,12 @@ for (const [type, kind] of [['start', 'start'], ['final', 'exit']]) { // 09: 시
   const set = makeSetRoom(kind, lv.rooms.find(r => r.type === type), CELL);
   scene.add(set.group);
   lv.solids.push(...set.solids);
+}
+for (const [index, room] of lv.rooms.entries()) {
+  const theme = game.objects.find(o => o.room === index && o.kind !== 'furniture')?.theme ?? room.type;
+  const prop = makeRoomProp(theme, room, CELL);
+  scene.add(prop.group);
+  lv.solids.push(...prop.solids);
 }
 // 정답을 맞히면 문·뚜껑·걸쇠가 돌아감 (frame에서 조금씩)
 const opening = [];
