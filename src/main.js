@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makePainting, makePlanter } from './gallery.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
@@ -14,6 +15,11 @@ import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doo
 import * as ui from './ui.js';
 import { makeObject, makeTable, makeNote, makeSeal, makeDecor, makeSetRoom, makeRockingHorse, roomPoint } from './objects.js';
 import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMice, makeTrap, WEB_SLOW, DUST_HURT } from './creatures.js';
+import { dollForDifficulty } from './doll-variants.js';
+import { plushMaterial } from './doll-plush.js';
+import { makeSquirrelDoll } from './doll-squirrel.js';
+import { makeRabbitDoll } from './doll-rabbit.js';
+import { makeFairyDoll } from './doll-fairy.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
 // 경사 지붕: z 방향으로 ROOF_P(m)마다 처마(ROOF_LOW)→용마루(ROOF_HIGH)→처마 반복
@@ -39,6 +45,9 @@ const diff = DIFF[params.get('diff')] ? params.get('diff') : null; // 학생이 
 const game = setupGame(lv, pack, seed, diff);
 // 다시 하기: 단원·난이도는 그대로 두고 맵(seed)만 정함 (없으면 새 맵)
 const again = s => { const q = new URLSearchParams(location.search); s ? q.set('seed', s) : q.delete('seed'); return `${location.pathname}?${q}`; };
+const doll = dollForDifficulty(diff);
+const makeDoll = { squirrel: makeSquirrelDoll, rabbit: makeRabbitDoll, fairy: makeFairyDoll }[doll.id];
+const dollIcon = doll.id ? `doll-${doll.id}` : 'doll';
 
 // ---------- 렌더러 · 씬 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
@@ -188,6 +197,7 @@ let doorUnlocked = false; // 탈출 문에 열쇠를 썼는지
 const lam = color => new THREE.MeshLambertMaterial({ color });
 const decalTex = name => { const t = new THREE.TextureLoader().load(`assets/decals/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; return t; };
 function itemMesh(item) {
+  if (item === 'doll' && makeDoll) return makeDoll(plushMaterial);
   const g = new THREE.Group();
   const add = (geo, color, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, lam(color)); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); g.add(m); return m; };
   if (item === 'flashlight') { // 0.10 × 0.10 × 0.27, 바닥에 눕힘
@@ -231,13 +241,13 @@ function dropItem(item, x, z, y = 0, yaw = 0) {
   pickups.push({ kind: 'pickup', item, x, z, mesh });
 }
 { // 05-C: 시작 방 탁자 위에 손전등(왼쪽)과 인형(오른쪽)
-  const t = makeTable(lv.rooms[0], CELL);
+  const t = makeTable(lv.rooms[0], CELL, dollIcon);
   scene.add(t.group);
   lv.solids.push(t.solid);
   for (const item of ['flashlight', 'doll']) dropItem(item, t.spots[item].x, t.spots[item].z, t.spots[item].y, t.group.rotation.y);
   for (const item of ['broom', 'mousetrap']) dropItem(item, t.spots[item].x, t.spots[item].z, 0, t.group.rotation.y); // 탁자 양옆 바닥
 }
-const ITEM_NAME = { flashlight: '손전등', doll: '버려진 인형', broom: '빗자루', mousetrap: '쥐덫' };
+const ITEM_NAME = { flashlight: '손전등', doll: doll.name, broom: '빗자루', mousetrap: '쥐덫' };
 const ITEM_HELP = {
   flashlight: '손전등 버튼(F)으로 켜고 꺼요. 보라색 빛으로 숨은 글씨를 비춰 봐요.',
   doll: '인형 버튼(G)으로 복도에 내려놓으면 괴물이 인형에게 다가가요. 그동안 다른 길로 피해요.',
@@ -525,59 +535,20 @@ function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐덫
   }
 }
 // ---------- 복도 상식 퀴즈 (사용자 요청 12-09): 명화 액자·화분. 맞히면 보상 1번, 틀리면 30초 뒤 다른 문제 ----------
-function canvasArt(k) { // 명화 느낌의 독자 그림 (밤하늘 소용돌이 · 해바라기 꽃병 · 언덕 풍경)
-  const c = document.createElement('canvas'); c.width = 256; c.height = 200;
-  const g = c.getContext('2d');
-  if (k === 0) {
-    g.fillStyle = '#1d3a6b'; g.fillRect(0, 0, 256, 200);
-    g.lineWidth = 6; g.lineCap = 'round';
-    for (let i = 0; i < 9; i++) { g.strokeStyle = i % 2 ? '#3f6fb0' : '#7aa7d8'; g.beginPath(); g.arc(70 + i * 22, 70 + (i % 3) * 12, 18 + (i % 4) * 6, i, i + 4); g.stroke(); }
-    g.fillStyle = '#f2d35c'; g.beginPath(); g.arc(210, 40, 20, 0, 7); g.fill();
-    for (const [x, y] of [[40, 30], [120, 25], [160, 60], [30, 90]]) { g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
-    g.fillStyle = '#1a2416'; g.beginPath(); g.moveTo(20, 200); g.lineTo(45, 60); g.lineTo(70, 200); g.fill();
-    g.fillStyle = '#24324a'; g.fillRect(0, 160, 256, 40);
-  } else if (k === 1) {
-    g.fillStyle = '#d9b45a'; g.fillRect(0, 0, 256, 200);
-    g.fillStyle = '#b98a3a'; g.fillRect(0, 140, 256, 60);
-    g.fillStyle = '#e7c66a'; g.beginPath(); g.moveTo(100, 190); g.lineTo(90, 130); g.lineTo(166, 130); g.lineTo(156, 190); g.fill();
-    for (const [x, y, r] of [[95, 70, 26], [150, 60, 30], [125, 105, 24], [180, 100, 22], [70, 110, 20]]) {
-      g.fillStyle = '#f0b428'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-      g.fillStyle = '#7a4a1c'; g.beginPath(); g.arc(x, y, r * 0.42, 0, 7); g.fill();
-    }
-  } else {
-    const sky = g.createLinearGradient(0, 0, 0, 120); sky.addColorStop(0, '#8fc0dc'); sky.addColorStop(1, '#e8e1c4');
-    g.fillStyle = sky; g.fillRect(0, 0, 256, 200);
-    for (const [y, col] of [[120, '#7ea05a'], [145, '#5e8746'], [170, '#3f6a35']]) { g.fillStyle = col; g.beginPath(); g.moveTo(0, 200); g.quadraticCurveTo(80, y - 40, 256, y); g.lineTo(256, 200); g.fill(); }
-    g.fillStyle = '#c4483a'; g.fillRect(170, 128, 26, 20); g.fillStyle = '#7b3a2a'; g.beginPath(); g.moveTo(166, 128); g.lineTo(183, 114); g.lineTo(200, 128); g.fill();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-cr.quiz.forEach((q, k) => {
-  const [dx, dy] = q.dir, g = new THREE.Group(), face = Math.atan2(-dx, -dy); // 벽에서 복도 쪽을 봄
-  if (q.look === 'painting') {
-    g.position.set(q.x + dx * 1.47, 1.55, q.z + dy * 1.47);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.68, 0.05), lam(0x8a6a3a)); g.add(frame);
-    const art = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.56), new THREE.MeshLambertMaterial({ map: canvasArt(k % 3) }));
-    art.position.z = 0.027; g.add(art);
-  } else { // 화분: 토분 + 흙 + 잎 덩이
-    g.position.set(q.x + dx * 1.2, 0, q.z + dy * 1.2);
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.34, 16), lam(0xb0613f)); pot.position.y = 0.17;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 16), lam(0xc0714d)); rim.position.y = 0.33;
-    const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.02, 16), lam(0x4a3426)); soil.position.y = 0.34;
-    g.add(pot, rim, soil);
-    for (const [x, y, z, r, c] of [[0, 0.62, 0, 0.2, 0x4f7f3a], [-0.12, 0.52, 0.05, 0.14, 0x5f9446], [0.13, 0.55, -0.04, 0.15, 0x3f6a30], [0.02, 0.8, 0.02, 0.12, 0x6aa04e]]) {
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), lam(c)); leaf.position.set(x, y, z); g.add(leaf);
-    }
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.3, 6), lam(0x4a5a2a)); stem.position.y = 0.48; g.add(stem);
-  }
-  g.rotation.y = face;
+let paintingIndex = 0, planterIndex = 0;
+cr.quiz.forEach(q => {
+  const [dx, dy] = q.dir;
+  const painting = q.look === 'painting';
+  const g = painting ? makePainting(paintingIndex++) : makePlanter(planterIndex++);
+  const offset = painting ? 1.47 : 1.16;
+  g.position.set(q.x + dx * offset, painting ? 1.55 : 0, q.z + dy * offset);
+  g.rotation.y = Math.atan2(-dx, -dy);
   scene.add(g);
   Object.assign(q, { kind: 'quiz', mesh: g, done: false, cool: 0, front: { x: q.x + dx * 0.9, z: q.z + dy * 0.9 } });
 });
 const triviaLeft = [...trivia].sort(() => Math.random() - 0.5);
 function corridorQuiz(o) {
-  const title = o.look === 'painting' ? '명화 액자 · 상식 퀴즈' : '화분 · 상식 퀴즈';
+  const title = o.look === 'painting' ? `${o.mesh.name} · 상식 퀴즈` : '화분 · 상식 퀴즈';
   if (o.done) return ui.message(title, '이미 보상을 받은 곳이에요.\n다른 명화 액자나 화분을 찾아봐요.', '확인', closeUI);
   const wait = Math.ceil((o.cool - performance.now()) / 1000);
   if (wait > 0) return ui.message(title, `${wait}초 뒤에 다른 문제로 다시 도전할 수 있어요.`, '확인', closeUI);
@@ -599,7 +570,7 @@ const NOTE_TEXT = [
   '다락방에 사는 친구가 청록색 목도리를 맨 인형을 잃어버렸어요.',
   '복도에서 인형을 발견하면 그 친구는 걸음을 멈추고 한참 들여다봐요.',
   '그 친구의 발소리가 들리면 가까운 방 안에서 잠시 기다려요.',
-];
+].map((text, n) => doll.notes[n]?.join(' ') ?? text);
 const notes = [];
 {
   const N = lv.size, near = [lv.rooms[0], lv.rooms[clues(game)[1].room], lv.rooms.find(r => r.type === 'final')];
@@ -611,7 +582,7 @@ const notes = [];
         if (!isWall(lv, cx + dx, cy + dy)) continue;
         const x = (cx + 0.5 + dx * 0.5) * CELL, z = (cy + 0.5 + dy * 0.5) * CELL;
         if (notes.some(o => Math.hypot(o.front.x - x, o.front.z - z) < 3)) continue; // 서로 3m 이상
-        const m = makeNote(n, x, z, -dx, -dy);
+        const m = makeNote(n, x, z, -dx, -dy, doll.notes[n]);
         scene.add(m.group);
         notes.push({ kind: 'note', n, ...m });
         return;
@@ -635,7 +606,9 @@ function updateStatus() {
   itemsEl.innerHTML = '';
   const btn = (icon, label, on, fn, key) => {
     const b = document.createElement('button');
-    b.innerHTML = `<img src="assets/icons/${icon}.png" alt=""><span>${label}${key ? `<small class="hotkey"> (${key})</small>` : ''}</span>`;
+    const asset = icon === 'doll' ? dollIcon : icon;
+    if (icon === 'doll') b.setAttribute('aria-label', `${doll.name} 내려놓기`);
+    b.innerHTML = `<img src="assets/icons/${asset}.png" alt=""><span>${label}${key ? `<small class="hotkey"> (${key})</small>` : ''}</span>`;
     b.className = `${icon}${on ? ' on' : ''}`;
     b.onclick = fn;
     itemsEl.append(b);
