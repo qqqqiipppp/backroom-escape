@@ -37,6 +37,8 @@ const trivia = (await fetch('data/trivia.json').then(r => r.json()).catch(() => 
 
 const diff = DIFF[params.get('diff')] ? params.get('diff') : null; // 학생이 고른 난이도 (hard·mid·easy)
 const game = setupGame(lv, pack, seed, diff);
+// 다시 하기: 단원·난이도는 그대로 두고 맵(seed)만 정함 (없으면 새 맵)
+const again = s => { const q = new URLSearchParams(location.search); s ? q.set('seed', s) : q.delete('seed'); return `${location.pathname}?${q}`; };
 
 // ---------- 렌더러 · 씬 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
@@ -366,7 +368,7 @@ function takeHit(amount, text) {
   if (left <= 0) {
     openUI();
     ui.result('lose', '하트를 모두 잃었어요', '괴물에게 너무 많이 붙잡혔어요.\n같은 다락방에서 다시 도전해요!', null, '다시 하기',
-      () => (location.href = `${location.pathname}?seed=${seed}`));
+      () => (location.href = again(seed)));
   } else warn(`${text} 하트 ${amount === 1 ? '1개' : '반 개'}를 잃었어요.`);
 }
 
@@ -674,7 +676,8 @@ document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard
 const controls = new PointerLockControls(camera, document.body);
 controls.minPolarAngle = Math.PI / 2 - MAX_PITCH; controls.maxPolarAngle = Math.PI / 2 + MAX_PITCH;
 const startEl = document.getElementById('start');
-let needDiff = false; // 단원 팩인데 난이도를 아직 안 고름
+let needDiff = !!(packId && pack.title && !diff); // 단원 팩인데 난이도를 아직 안 고름 (단원 목록을 불러오기 전에 눌러도 시작되지 않게 바로 정함)
+if (needDiff) document.getElementById('startBtn').style.visibility = 'hidden';
 // 시작 화면 단원 칸: QR로 들어오면(?pack) 단원 이름만, 아니면 학년·학기·과목·단원 고르기 (고르면 그 단원으로 다시 열림)
 {
   const box = document.getElementById('unitBox');
@@ -688,12 +691,12 @@ let needDiff = false; // 단원 팩인데 난이도를 아직 안 고름
         return;
       }
       // 난이도를 아직 안 골랐으면 고르기 전까지 게임을 시작하지 않음 (사용자 요청 12-10)
-      needDiff = true; document.getElementById('startBtn').style.visibility = 'hidden';
       box.innerHTML = `<div class="now">${unitLabel(unit)}</div><div class="hd">난이도를 골라요</div>` +
         [['hard', '어려운 문제가 많아요'], ['mid', '보통 문제가 많아요'], ['easy', '쉬운 문제가 많아요']]
           .map(([k, t]) => `<a class="diffBtn" href="${withDiff(k)}"><b>${DIFF[k].label}</b><span>${t}</span></a>`).join('') + '<a href="?">다른 단원 고르기</a>';
       return;
     }
+    needDiff = false; document.getElementById('startBtn').style.visibility = ''; // 목록에 없는 단원이면 샘플처럼 바로 시작
     box.innerHTML = `<div class="hd">단원 고르기</div>${packId ? '<div class="warn">이 단원 문제를 찾지 못해 샘플 문제로 열었어요.</div>' : '<div class="now">지금은 샘플 문제예요.</div>'}`;
     const go = u => { if (u?.ready) location.search = `?pack=${u.id}`; };
     const c = chooser(box, cat.units, packId, (u, picked) => picked && go(u)); // 학년·학기·과목만 바꿀 때는 그대로
@@ -702,7 +705,7 @@ let needDiff = false; // 단원 팩인데 난이도를 아직 안 고름
     open.onclick = () => go(c.current());
     box.append(open);
     box.insertAdjacentHTML('beforeend', '<a href="teacher.html">선생님: 단원 QR 만들기</a>');
-  }).catch(() => (box.style.display = 'none'));
+  }).catch(() => { needDiff = false; document.getElementById('startBtn').style.visibility = ''; box.style.display = 'none'; });
 }
 let playing = false, inUI = false, startTime = 0; // playing: 터치 기기에서 시작했는지
 if (!TOUCH) document.getElementById('startHelp').innerHTML = 'WASD로 걷고 마우스로 둘러봐요. Shift를 누르면 달려요.<br>조사하기 E · 손전등 F · 인형 G';
@@ -758,7 +761,7 @@ function investigate(o) {
       ui.close();
       animate(models[o.id].solve()); // 05-A: 문이 열리고 뒤에서 빛이 남 → 0.95초 뒤 성공 창
       setTimeout(() => ui.result('win', '다락방을 탈출했어요!', null, [['걸린 시간', `${Math.floor(t / 60)}분 ${t % 60}초`], ['틀린 횟수', `${game.wrong}회`]],
-        '다시 하기', () => (location.href = location.pathname)), 950);
+        '다시 하기', () => (location.href = again())), 950);
       return null;
     }, closeUI);
   }
