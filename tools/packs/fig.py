@@ -201,7 +201,8 @@ def custom(name, P, polys=(), segs=(), dashed=(), arcs=(), rights=(), ticks=(), 
         pa, pb = fitted[a], fitted[b]; m = ((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2)
         r = fitted[ref] if isinstance(ref, str) else (W_ / 2, H_ / 2)
         dx, dy = m[0] - r[0], m[1] - r[1]; L = math.hypot(dx, dy) or 1
-        body.append(_text((m[0] + dx / L * 22, m[1] + dy / L * 22), t, 22, UNK if t[0] in '㉠㉡?□' else INK))
+        k = 14 + abs(dx / L) * len(t) * 6.5 + abs(dy / L) * 11  # 긴 글자는 변에서 더 떨어지게
+        body.append(_text((m[0] + dx / L * k, m[1] + dy / L * k), t, 22, UNK if t[0] in '㉠㉡?□' else INK))
     cx = sum(p[0] for p in fitted.values()) / len(fitted); cy = sum(p[1] for p in fitted.values()) / len(fitted)
     for k in names:
         v = fitted[k]; dx, dy = v[0] - cx, v[1] - cy; L = math.hypot(dx, dy) or 1

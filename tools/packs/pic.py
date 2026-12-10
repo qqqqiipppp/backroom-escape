@@ -326,7 +326,9 @@ def sealevel(name, levels=(('처음', .35), ('물을 더 부은 뒤', .6))):
 def table(name, header, rows, hl=None):
     """표. header: 첫 줄 글자들, rows: 줄마다 글자들. hl: 강조할 (줄, 칸)"""
     nc = len(header); nr = len(rows) + 1; x0, y0, W, H = 16, 20, 428, 260
-    cw = [W * (1.4 if i == 0 else 1) / (nc + .4) for i in range(nc)]; rh = min(52, H / nr); body = []
+    need = max(len(str(t)) for t in [header[0]] + [r[0] for r in rows]) * 15 + 16  # 첫 칸 글자가 잘리지 않게
+    c0 = max(W * 1.4 / (nc + .4), need)
+    cw = [c0 if i == 0 else (W - c0) / (nc - 1) for i in range(nc)]; rh = min(52, H / nr); body = []
     for r in range(nr):
         x = x0
         for c in range(nc):

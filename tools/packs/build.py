@@ -31,7 +31,7 @@ def check(uid, title, main, sub):
     if errs: ok = False; print(uid, '\n  ' + '\n  '.join(errs))
     return errs
 idx = json.loads((ROOT / 'data/packs/index.json').read_text())
-for f in sorted(pathlib.Path(__file__).parent.glob('[msc]4_*.py')):
+for f in sorted(pathlib.Path(__file__).parent.glob('[msc][456]_*.py')):
     m = importlib.import_module(f.stem)
     uid = f.stem.replace('_', '-')
     unit = next(u for u in idx['units'] if u['id'] == uid)
