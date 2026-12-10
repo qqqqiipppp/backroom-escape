@@ -7,8 +7,12 @@ def check(uid, title, main, sub):
     global ok
     errs = []
     lv = lambda L, k: sum(1 for q in L if q['lv'] == k)
-    if (len(main), lv(main, 1), lv(main, 2)) != (10, 6, 4): errs.append(f'main 구성 {len(main)}개 lv1={lv(main,1)} lv2={lv(main,2)}')
-    if (len(sub), lv(sub, 0), lv(sub, 1)) != (30, 12, 18): errs.append(f'sub 구성 {len(sub)}개 lv0={lv(sub,0)} lv1={lv(sub,1)}')
+    if uid.startswith('m'):  # 수학: 단원당 60 (쉬움 20 · 레벨1 25 · 레벨2 15), 메인 20 = 레벨2 15 + 레벨1 5
+        if (len(main), lv(main, 1), lv(main, 2)) != (20, 5, 15): errs.append(f'main 구성 {len(main)}개 lv1={lv(main,1)} lv2={lv(main,2)}')
+        if (len(sub), lv(sub, 0), lv(sub, 1)) != (40, 20, 20): errs.append(f'sub 구성 {len(sub)}개 lv0={lv(sub,0)} lv1={lv(sub,1)}')
+    else:
+        if (len(main), lv(main, 1), lv(main, 2)) != (10, 6, 4): errs.append(f'main 구성 {len(main)}개 lv1={lv(main,1)} lv2={lv(main,2)}')
+        if (len(sub), lv(sub, 0), lv(sub, 1)) != (30, 12, 18): errs.append(f'sub 구성 {len(sub)}개 lv0={lv(sub,0)} lv1={lv(sub,1)}')
     seen = set(); warn = []
     for i, q in enumerate(main + sub):
         key = (q['q'], q.get('img'))  # 같은 글이어도 그림이 다르면 다른 문제
