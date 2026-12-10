@@ -69,6 +69,17 @@ test('생쥐: 쥐덫이 없으면 계속 돌아다니고, 쥐덫 근처(미끼 4
   assert.equal(got.state, 'caught'); assert.equal(trap.mouse, got);
 });
 
+test('생쥐: 쥐덫이 칸 가운데에서 어긋나 있어도(학생 앞 0.7m에 놓음) 잡힘', () => {
+  const lv = generateLevel(6), ok = walkable(lv), N = lv.size, cr = placeCreatures(lv, ok, 6);
+  const far = new Float32Array(N * N).fill(Infinity);
+  const trap = makeTrap(lv, ok, cr.mice[0].cell);
+  trap.x += 1.0; trap.z -= 0.6; // 같은 칸 안, 가운데에서 1m 넘게 떨어짐
+  let got = null;
+  for (let i = 0; i < 1200 && !got; i++) got = stepMice(cr, 0.05, { lv, ok, toPlayer: far, trap });
+  assert.ok(got, '잡혀야 함');
+  assert.ok(Math.hypot(got.x - trap.x, got.z - trap.z) < 0.01, '잡힌 생쥐는 쥐덫 위에');
+});
+
 test('생쥐: 잡혀서 줄면 45초 뒤 학생에게서 먼 곳에 새로 나타남', () => {
   const lv = generateLevel(6), ok = walkable(lv), N = lv.size, cr = placeCreatures(lv, ok, 6);
   const far = new Float32Array(N * N).fill(Infinity);

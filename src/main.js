@@ -973,11 +973,12 @@ function frame(now) {
     const t = Math.floor((now - startTime) / 1000);
     timeEl.textContent = `탐색 시간 ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   }
-  renderer.render(scene, camera);
+  if (!NORENDER) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
 
+const NORENDER = params.has('debug') && params.has('norender'); // 자동 플레이 검증용: 그리기 생략
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;

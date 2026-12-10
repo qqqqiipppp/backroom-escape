@@ -96,7 +96,11 @@ export function stepMice(cr, dt, { lv, ok, toPlayer, trap }) {
       if (d <= step) { m.x = t.x; m.z = t.z; m.prev = m.cell; m.cell = m.next; m.next = null; if (cr.rnd() < 0.15) m.t = 0.5 + cr.rnd(); }
       else { m.x += dx / d * step; m.z += dz / d * step; }
     }
-    if (trap && !trap.mouse && Math.hypot(m.x - trap.x, m.z - trap.z) < MOUSE_CATCH) { m.state = 'caught'; trap.mouse = m; caught = m; }
+    if (trap && !trap.mouse && m.cell === trap.cell && m.next == null) { // 쥐덫 칸에 오면 쥐덫까지 마저 걸어감 (쥐덫은 칸 가운데에서 어긋나 있을 수 있음)
+      const dx = trap.x - m.x, dz = trap.z - m.z, d = Math.hypot(dx, dz), step = MOUSE_SPEED * dt;
+      if (d > step) { m.yaw = Math.atan2(dx, dz); m.x += dx / d * step; m.z += dz / d * step; } else { m.x = trap.x; m.z = trap.z; }
+    }
+    if (trap && !trap.mouse && Math.hypot(m.x - trap.x, m.z - trap.z) < MOUSE_CATCH) { m.state = 'caught'; m.x = trap.x; m.z = trap.z; trap.mouse = m; caught = m; }
   }
   const roaming = cr.mice.filter(m => m.state === 'roam').length;
   if (roaming < MICE && (cr.respawn += dt) >= MOUSE_RESPAWN) { // 새 생쥐: 학생에게서 8칸 넘게 떨어진 복도
