@@ -163,6 +163,8 @@ export function askQuiz(title, q, view, check, onClose, next) {
     area.append(again);
   } else {
     const k = keypad(area, q.type === 'multi' ? q.labels : [q.unit || ''], 10);
+    const qimg = area.querySelector('.qimg'), left = area.querySelector('.kpleft');
+    if (qimg && left) left.prepend(qimg); // 그림은 입력 칸 위(왼쪽 칸)에: 키패드가 창 밖으로 밀리지 않게
     w.primary('정답 확인', () => submit(q.type === 'multi' ? [...k.vals] : k.vals[0], k.reset));
     const prev = onKey;
     onKey = e => (e.key === 'Enter' ? w.box.querySelector('.main').click() : prev(e));

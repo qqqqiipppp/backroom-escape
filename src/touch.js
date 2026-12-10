@@ -26,6 +26,7 @@ export function setupTouch(surface, stick, knob) {
       s.x = dx / r; s.y = dy / r; s.run = d > r * 0.95;
       knob.style.transform = `translate(${dx / z}px,${dy / z}px)`;
       knob.classList.toggle('run', s.run);
+      stick.classList.toggle('run', s.run);
     } else if (e.pointerId === lookId) {
       s.lookX += e.clientX - lx; s.lookY += e.clientY - ly;
       lx = e.clientX; ly = e.clientY;

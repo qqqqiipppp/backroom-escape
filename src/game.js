@@ -7,12 +7,49 @@ export const MAX_HEARTS = 5; // 하트 5개, 반 개(0.5) 단위로 줄고 늚
 // 단어 자물쇠 오답 음절 후보 (정답 글자와 겹치지 않는 것을 고름)
 const SYLLABLES = [...'가각사형둔삼정원변직수점선면도분초예평행비율약배합차곱몫길넓이높'];
 
+// 학생이 고르는 난이도 (사용자 요청 12-10): [쉬움(lv0), 레벨1, 레벨2] 비율
+export const DIFF = {
+  hard: { label: '어려워요', ratio: [0.2, 0.5, 0.3] },
+  mid: { label: '할만해요', ratio: [0.35, 0.5, 0.15] },
+  easy: { label: '쉬워요', ratio: [0.7, 0.3, 0] },
+};
+// list에서 n개를 비율대로 고름. 어떤 수준이 모자라면 가까운 수준에서 채움. 어려운 문제부터 앞에 오게 돌려줌
+export function pickByLevel(list, n, ratio, shuffle) {
+  const by = [0, 1, 2].map(l => shuffle(list.filter(q => (q.lv ?? 1) === l)));
+  const want = ratio.map(r => Math.round(r * n));
+  want[1] += n - want.reduce((a, b) => a + b, 0);
+  const take = want.map((w, l) => Math.min(w, by[l].length));
+  let short = n - take.reduce((a, b) => a + b, 0);
+  const near = { 0: [1, 2], 1: [0, 2], 2: [1, 0] };
+  for (const l of [2, 0, 1]) for (const k of near[l]) { // 모자란 수준의 이웃에서 빌려 옴
+    const miss = Math.min(want[l] - Math.min(want[l], by[l].length), short);
+    if (miss <= 0) break;
+    const add = Math.min(miss, by[k].length - take[k]);
+    take[k] += add; short -= add; want[l] -= add;
+  }
+  return [2, 1, 0].flatMap(l => by[l].slice(0, take[l]));
+}
+
 // 문제 팩: { main: [...], sub: [...] } — main은 방의 메인 오브젝트, sub는 가구. (예전 { questions }는 둘 다에 씀)
-export function setupGame(lv, pack, seed) {
+// diff(hard·mid·easy)가 있고 문제에 lv가 있으면, 한 판 문제를 비율대로 뽑아 어려운 것부터 메인 오브젝트에 줌
+export function setupGame(lv, pack, seed, diff) {
   const rnd = makeRng((seed ^ 0x9e3779b9) >>> 0);
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pool = list => { const qs = shuffle([...list]); let i = 0; return () => qs[i++ % qs.length]; }; // 모자라면 다시 사용
-  const nextMain = pool(pack.main || pack.questions), nextSub = pool(pack.sub || pack.questions);
+  let nextMain, nextSub;
+  const all = [...(pack.main || pack.questions || []), ...(pack.sub || [])];
+  if (DIFF[diff] && all.length && all.every(q => q.lv !== undefined)) {
+    const rooms = lv.rooms.filter(r => r.type !== 'start' && r.type !== 'final');
+    let ci = 0;
+    const nSub = rooms.reduce((n, r) => n + THEMES[r.type === 'key' ? 'bathroom' : CLUE_THEMES[ci++ % CLUE_THEMES.length]].furniture.length, 0);
+    const picked = pickByLevel(all, rooms.length + nSub, DIFF[diff].ratio, shuffle);
+    const mainQs = picked.slice(0, rooms.length), subQs = picked.slice(rooms.length);
+    let mi = 0, si = 0;
+    shuffle(mainQs); shuffle(subQs);
+    nextMain = () => mainQs[mi++ % mainQs.length]; nextSub = () => subQs[si++ % subQs.length];
+  } else {
+    nextMain = pool(pack.main || pack.questions); nextSub = pool(pack.sub || pack.questions);
+  }
   const ask = (o, q) => {
     o.question = q;
     o.mode = modeFor(q);

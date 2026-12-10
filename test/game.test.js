@@ -132,3 +132,19 @@ test('보상: 하트가 모자라면 하트, 가득이면 쉴드(최대 1). 쉴�
   assert.equal(hurt(g, 0.5), MAX_HEARTS - 0.5);
   assert.equal(reward(g), 'heart'); assert.equal(g.hearts, MAX_HEARTS, '반 개가 비어도 하트 1개로 가득까지만');
 });
+
+test('난이도: 비율대로 뽑고, 모자란 수준은 가까운 수준에서 채움', async () => {
+  const { pickByLevel, DIFF } = await import('../src/game.js');
+  const mk = (l, n) => Array.from({ length: n }, (_, i) => ({ id: `${l}-${i}`, lv: l }));
+  const id = a => a;
+  const count = qs => [0, 1, 2].map(l => qs.filter(q => q.lv === l).length);
+  const big = [...mk(0, 72), ...mk(1, 144), ...mk(2, 24)]; // 학년 전체(6단원)만큼
+  assert.deepEqual(count(pickByLevel(big, 23, DIFF.hard.ratio, id)), [5, 11, 7]);
+  assert.deepEqual(count(pickByLevel(big, 23, DIFF.mid.ratio, id)), [8, 12, 3]);
+  assert.deepEqual(count(pickByLevel(big, 23, DIFF.easy.ratio, id)), [16, 7, 0]);
+  const unit = [...mk(0, 12), ...mk(1, 24), ...mk(2, 4)]; // 한 단원
+  const hard = pickByLevel(unit, 23, DIFF.hard.ratio, id), easy = pickByLevel(unit, 23, DIFF.easy.ratio, id);
+  assert.equal(hard.length, 23); assert.deepEqual(count(hard), [5, 14, 4]); // 레벨2 4개뿐 → 레벨1로 채움
+  assert.equal(easy.length, 23); assert.deepEqual(count(easy), [12, 11, 0]); // 쉬움 12개뿐 → 레벨1로 채움
+  assert.equal(hard[0].lv, 2); // 어려운 문제가 앞(메인 오브젝트)으로
+});

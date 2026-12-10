@@ -11,8 +11,9 @@ def check(uid, title, main, sub):
     if (len(sub), lv(sub, 0), lv(sub, 1)) != (30, 12, 18): errs.append(f'sub 구성 {len(sub)}개 lv0={lv(sub,0)} lv1={lv(sub,1)}')
     seen = set(); warn = []
     for i, q in enumerate(main + sub):
-        if q['q'] in seen: errs.append('중복: ' + q['q'][:30])
-        seen.add(q['q'])
+        key = (q['q'], q.get('img'))  # 같은 글이어도 그림이 다르면 다른 문제
+        if key in seen: errs.append('중복: ' + q['q'][:30])
+        seen.add(key)
         if len(q['q']) > 150: errs.append(f'문제가 김({len(q["q"])}자): ' + q['q'][:30])
         t = q['type']
         if t == 'number' and f"{q['answer']:,}".replace(',', '') not in q['explain'].replace(',', ''): warn.append(f"해설에 답 {q['answer']} 없음: " + q['q'][:40])
@@ -26,7 +27,7 @@ def check(uid, title, main, sub):
     if errs: ok = False; print(uid, '\n  ' + '\n  '.join(errs))
     return errs
 idx = json.loads((ROOT / 'data/packs/index.json').read_text())
-for f in sorted(pathlib.Path(__file__).parent.glob('m4_*.py')):
+for f in sorted(pathlib.Path(__file__).parent.glob('[msc]4_*.py')):
     m = importlib.import_module(f.stem)
     uid = f.stem.replace('_', '-')
     unit = next(u for u in idx['units'] if u['id'] == uid)

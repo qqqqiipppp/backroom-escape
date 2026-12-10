@@ -3,7 +3,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick, reward } from './game.js';
+import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick, reward, DIFF } from './game.js';
 import { THEMES } from './rooms.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
@@ -34,7 +34,8 @@ const packId = validId(params.get('pack')) ? params.get('pack') : null;
 const pack = (packId && await loadPack(packId)) || await (await fetch('data/questions.json')).json();
 const trivia = (await fetch('data/trivia.json').then(r => r.json()).catch(() => ({ questions: [] }))).questions; // 복도 상식 퀴즈
 
-const game = setupGame(lv, pack, seed);
+const diff = DIFF[params.get('diff')] ? params.get('diff') : null; // 학생이 고른 난이도 (hard·mid·easy)
+const game = setupGame(lv, pack, seed, diff);
 
 // ---------- 렌더러 · 씬 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
@@ -671,6 +672,7 @@ document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard
 // ---------- 조작 ----------
 const controls = new PointerLockControls(camera, document.body);
 const startEl = document.getElementById('start');
+let needDiff = false; // 단원 팩인데 난이도를 아직 안 고름
 // 시작 화면 단원 칸: QR로 들어오면(?pack) 단원 이름만, 아니면 학년·학기·과목·단원 고르기 (고르면 그 단원으로 다시 열림)
 {
   const box = document.getElementById('unitBox');
@@ -678,7 +680,16 @@ const startEl = document.getElementById('start');
   loadCatalog().then(cat => {
     const unit = cat.units.find(u => u.id === packId);
     if (unit && pack.title) {
-      box.innerHTML = `<div class="now">${unitLabel(unit)}</div><a href="?">다른 단원 고르기</a>`;
+      const withDiff = d => { const q = new URLSearchParams(location.search); d ? q.set('diff', d) : q.delete('diff'); return `?${q}`; };
+      if (diff) {
+        box.innerHTML = `<div class="now">${unitLabel(unit)}</div><div class="now">난이도: <b>${DIFF[diff].label}</b></div><a href="${withDiff(null)}">난이도 다시 고르기</a><a href="?">다른 단원 고르기</a>`;
+        return;
+      }
+      // 난이도를 아직 안 골랐으면 고르기 전까지 게임을 시작하지 않음 (사용자 요청 12-10)
+      needDiff = true; document.getElementById('startBtn').style.visibility = 'hidden';
+      box.innerHTML = `<div class="now">${unitLabel(unit)}</div><div class="hd">난이도를 골라요</div>` +
+        [['hard', '어려운 문제가 많아요'], ['mid', '보통 문제가 많아요'], ['easy', '쉬운 문제가 많아요']]
+          .map(([k, t]) => `<a class="diffBtn" href="${withDiff(k)}"><b>${DIFF[k].label}</b><span>${t}</span></a>`).join('') + '<a href="?">다른 단원 고르기</a>';
       return;
     }
     box.innerHTML = `<div class="hd">단원 고르기</div>${packId ? '<div class="warn">이 단원 문제를 찾지 못해 샘플 문제로 열었어요.</div>' : '<div class="now">지금은 샘플 문제예요.</div>'}`;
@@ -694,6 +705,7 @@ const startEl = document.getElementById('start');
 let playing = false, inUI = false, startTime = 0; // playing: 터치 기기에서 시작했는지
 if (!TOUCH) document.getElementById('startHelp').innerHTML = 'WASD로 걷고 마우스로 둘러봐요. Shift를 누르면 달려요.<br>조사하기 E · 손전등 F · 인형 G';
 startEl.addEventListener('click', () => {
+  if (needDiff) { const b = document.getElementById('unitBox'); b.animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], 300); return; }
   sound.start();
   startTime ||= performance.now();
   document.body.classList.add('started');
