@@ -2,6 +2,9 @@
 // 좌표: u = x(오른쪽), y = 위, d = z(정면 쪽). 원점 = 밑면 가운데(벽걸이는 등판 뒤 가운데)
 import * as THREE from 'three';
 import DATA from './models-data.js';
+import { makeTeacherHead } from './teacher-head.js';
+import { makeJacket } from './teacher-jacket.js';
+import { groomGiant } from './giant-fur.js';
 
 const D2R = Math.PI / 180, mats = new Map();
 const mat = (color, opacity = 1) => {
@@ -39,18 +42,33 @@ export function buildModel(key) {
     return (groups[name] = g);
   };
   for (const name of Object.keys(spec.joints)) make(name);
-  for (const p of spec.parts) {
+  for (const [index, p] of spec.parts.entries()) {
+    if (key === 'teacher' && (p.g === '목·머리' || p.g === '허리')) continue;
     const m = new THREE.Mesh(geometry(p), mat(p.color, p.opacity));
     const parent = p.g && groups[p.g] ? groups[p.g] : root, pp = p.g && pivot[p.g] ? pivot[p.g] : [0, 0, 0];
     m.position.set(p.pos[0] - pp[0], p.pos[1] - pp[1], p.pos[2] - pp[2]);
     m.rotation.set(p.rot[0] * D2R, p.rot[1] * D2R, p.rot[2] * D2R);
+    if (key === 'teacher' && p.cone && p.g === '오른 팔꿈치') {
+      const grip=new THREE.Vector3(.319,.960,.051), tip=new THREE.Vector3(.422,.844,.552);
+      const direction=tip.clone().sub(grip);
+      m.position.copy(grip).lerp(tip,.5).sub(new THREE.Vector3(...pp));
+      m.scale.y=direction.length()/p.cone[2];
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());
+    }
+    if (key === 'teacher' && p.cap && p.g.endsWith('무릎')) m.scale.y=1.05;
+    if (key === 'giant') groomGiant(m, p, index);
     parent.add(m);
   }
-  return { root, groups, spec };
+  if (key === 'teacher') makeJacket(groups['허리']);
+  if (key === 'giant') groups['목·머리'].scale.set(1.20,1.03,1.10);
+  const head = pivot['목·머리'];
+  const setExpression = key === 'teacher' ? makeTeacherHead(groups['목·머리'], head[1], head[2]) : null;
+  return { root, groups, spec, setExpression };
 }
 
 // 괴물 자세 (11 자세표): state = walk | run | doll, a = sin(위상). 각 관절을 목표 각도로 부드럽게(k: 0~1)
 export function poseModel(model, state, a, k) {
+  model.setExpression?.(state);
   const b = Math.max(0, a), c = Math.max(0, -a);
   for (const [name, P] of Object.entries(model.spec.poses)) {
     const g = model.groups[name], t = P[state];
