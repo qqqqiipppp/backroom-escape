@@ -22,6 +22,7 @@ const WALL_H = ROOF_HIGH + 0.3; // 벽은 지붕까지 닿도록 (지붕 위로 
 const BULB_Y = 2.55;
 const TOUCH = matchMedia('(pointer: coarse)').matches; // 태블릿·휴대폰
 const LOOK_SPEED = 0.005; // 터치 드래그 1px당 회전(rad)
+const MAX_PITCH = Math.PI / 4; // 위아래 시점은 ±45°까지 (방향 감각을 잃지 않게)
 if (TOUCH) document.body.classList.add('touch');
 
 // ?seed=123 으로 같은 맵 재현
@@ -671,6 +672,7 @@ document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard
 
 // ---------- 조작 ----------
 const controls = new PointerLockControls(camera, document.body);
+controls.minPolarAngle = Math.PI / 2 - MAX_PITCH; controls.maxPolarAngle = Math.PI / 2 + MAX_PITCH;
 const startEl = document.getElementById('start');
 let needDiff = false; // 단원 팩인데 난이도를 아직 안 고름
 // 시작 화면 단원 칸: QR로 들어오면(?pack) 단원 이름만, 아니면 학년·학기·과목·단원 고르기 (고르면 그 단원으로 다시 열림)
@@ -733,7 +735,7 @@ function pickPart(f) { // 열린 가구에서 재료 줍기 → HUD 슬롯과 �
   const main = game.objects.find(o => o.room === f.room && o.kind !== 'furniture'), fs = furnitureOf(game, main);
   animate(seals[main.id].fill(fs.indexOf(f), f.theme, f.slot));
   updateStatus();
-  if (sealed(game, main)) return warn(`재료를 주웠어요: ${f.item}`, 2);
+  if (sealed(game, main)) return warn(`재료를 주웠어요: ${f.item} → 왼쪽 재료 칸`, 3);
   setTimeout(() => { animate(seals[main.id].unlock()); sfx.unseal(); }, 800); // 마지막 칸은 0.80초에 봉인 해제
   const nm = mainName(main);
   warn(`봉인이 풀렸어요! 이제 ${nm}${josa(nm)} 살펴봐요.`, 2.4);
@@ -762,7 +764,7 @@ function investigate(o) {
   }
   const look = o.look || o.mode, room = THEMES[o.theme].name;
   const title = o.kind === 'furniture' ? `${room} · ${o.name}` : o.kind === 'clue' || o.kind === 'key' ? `${room} · ${mainName(o)}` : '';
-  const rewardText = () => o.kind === 'furniture' ? `안에 ${o.item}${josa(o.item, '이', '가')} 있어요. 재료 줍기를 눌러 주워요.` : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}${'2459'.includes(o.digit) ? '예요' : '이에요'}.` : '열쇠를 얻었어요!';
+  const rewardText = () => o.kind === 'furniture' ? (o.picked ? `${o.item}${josa(o.item)} 주웠어요. 화면 왼쪽 재료 칸에 담겨 있어요.` : `안에 ${o.item}${josa(o.item, '이', '가')} 있어요. 재료 줍기를 눌러 주워요.`) : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}${'2459'.includes(o.digit) ? '예요' : '이에요'}.` : '열쇠를 얻었어요!';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   if (sealed(game, o)) { // 봉인: 이 방 가구를 열고 재료를 주워 받침에 모아야 함
     const left = furnitureOf(game, o).filter(f => !f.picked).length;
@@ -925,7 +927,7 @@ function frame(now) {
   if (active && (pad.lookX || pad.lookY)) { // 터치 시점 회전
     look.setFromQuaternion(camera.quaternion);
     look.y -= pad.lookX * LOOK_SPEED;
-    look.x = Math.max(-1.4, Math.min(1.4, look.x - pad.lookY * LOOK_SPEED));
+    look.x = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, look.x - pad.lookY * LOOK_SPEED));
     camera.quaternion.setFromEuler(look);
     pad.lookX = pad.lookY = 0;
   }
