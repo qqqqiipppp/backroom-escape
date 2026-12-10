@@ -77,6 +77,7 @@
    "lv": 2,
    "unit": "cm",
    "hint": "겹쳐서 두 번 센 부분을 찾아요.",
+   "img": "assets/q/m424-M7.svg",
    "id": "M7"
   },
   {
@@ -375,6 +376,7 @@
    "explain": "90° × 4 = 360°예요.",
    "lv": 1,
    "unit": "°",
+   "img": "assets/q/m424-S23.svg",
    "id": "S23"
   },
   {

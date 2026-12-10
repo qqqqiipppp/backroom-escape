@@ -1,12 +1,12 @@
 # 문제 그림(SVG) 만들기: 도형·측정 문제에 쓰는 간단한 그림. 문제 창에서 약 230×150px로 보임.
-# 모든 그림은 assets/q/<이름>.svg 로 저장하고 경로를 돌려줌.
+# 표시 크기는 그린 크기의 0.65배. 모든 그림은 assets/q/<이름>.svg 로 저장하고 경로를 돌려줌.
 import math, pathlib
 _ROOT = pathlib.Path(__file__).parents[2]
 W_, H_ = 460, 300          # 그리는 좌표 크기 (표시는 절반 크기)
 INK, ARC, UNK, FILL = '#3a2a1c', '#c0392b', '#1f5fa8', '#fff6e0'
 
 def _save(name, body, w=W_, h=H_):
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w // 2}" height="{h // 2}" viewBox="0 0 {w} {h}" '
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{round(w * 0.65)}" height="{round(h * 0.65)}" viewBox="0 0 {w} {h}" '
            f'font-family="sans-serif">' f'<rect width="{w}" height="{h}" rx="14" fill="{FILL}"/>' + ''.join(body) + '</svg>')
     out = _ROOT / 'assets/q' / f'{name}.svg'
     out.parent.mkdir(parents=True, exist_ok=True); out.write_text(svg)
@@ -212,3 +212,39 @@ def custom(name, P, polys=(), segs=(), dashed=(), arcs=(), rights=(), ticks=(), 
 
 def deg(a): return (math.cos(math.radians(a)), math.sin(math.radians(a)))
 def at(p, ang, d): return (p[0] + d * math.cos(math.radians(ang)), p[1] + d * math.sin(math.radians(ang)))
+
+def linegraph(name, xlabels, series, lo, hi, step, every=1, unit='', names=None, wave=None):
+    """꺾은선그래프. series: 값 목록들(최대 2개), 세로 눈금 lo~hi를 step 간격으로, 글자는 every칸마다.
+    wave: 물결선(기본: lo가 0이 아니면 그림). names: 두 그래프의 이름(범례)."""
+    from decimal import Decimal as Dm
+    wave = (lo != 0) if wave is None else wave
+    n = int((Dm(str(hi)) - Dm(str(lo))) / Dm(str(step)))
+    x0, x1, yb = 92, 440, 248
+    y0 = yb - (20 if wave else 0); y1 = 62 if names else 50
+    ys = lambda v: y0 - (float(Dm(str(v)) - Dm(str(lo))) / (hi - lo)) * (y0 - y1)
+    xs = [x0 + 30 + i * (x1 - x0 - 50) / max(1, len(xlabels) - 1) for i in range(len(xlabels))]
+    body = []
+    for i in range(n + 1):
+        v = Dm(str(lo)) + Dm(str(step)) * i; y = ys(v)
+        body.append(_line((x0, y), (x1, y), 1.5 if i % every else 2, '#c9b48f'))
+        if i % every == 0: body.append(f'<text x="{x0 - 8}" y="{y:.1f}" font-size="20" fill="{INK}" text-anchor="end" dominant-baseline="central">{v.normalize():f}</text>')
+    for x in xs: body.append(_line((x, y1), (x, y0), 1.2, '#e3d3b4'))
+    body.append(_line((x0, yb), (x0, y1 - 8), 3)); body.append(_line((x0, yb), (x1, yb), 3))
+    if wave:
+        zz = ' '.join(f'{x0 - 9 + (18 if k % 2 else 0)},{yb - 3 - k * 3.5:.1f}' for k in range(5))
+        body.append(f'<rect x="{x0 - 12}" y="{yb - 19}" width="24" height="17" fill="{FILL}"/>')
+        body.append(f'<polyline points="{zz}" fill="none" stroke="{INK}" stroke-width="2.5"/>')
+    for x, t in zip(xs, xlabels): body.append(f'<text x="{x:.1f}" y="{yb + 24}" font-size="20" fill="{INK}" text-anchor="middle" dominant-baseline="central">{t}</text>')
+    if unit: body.append(f'<text x="{x0 - 8}" y="{y1 - 14}" font-size="18" fill="{INK}" text-anchor="end">({unit})</text>')
+    styles = [(ARC, None, 'c'), (UNK, '9 6', 's')]
+    for k, vals in enumerate(series):
+        col, dash, mk = styles[k]; pts = [(x, ys(v)) for x, v in zip(xs, vals) if v is not None]
+        d = f' stroke-dasharray="{dash}"' if dash else ''
+        body.append(f'<polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" fill="none" stroke="{col}" stroke-width="3.5"{d}/>')
+        for x, y in pts:
+            body.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="6" fill="{col}"/>' if mk == 'c' else f'<rect x="{x - 6:.1f}" y="{y - 6:.1f}" width="12" height="12" fill="{col}"/>')
+    for k, nm in enumerate(names or []):
+        col, dash, mk = styles[k]; lx = 196 + k * 124; d = f' stroke-dasharray="{dash}"' if dash else ''
+        body.append(f'<line x1="{lx}" y1="22" x2="{lx + 34}" y2="22" stroke="{col}" stroke-width="3.5"{d}/>')
+        body.append(f'<text x="{lx + 40}" y="22" font-size="20" fill="{INK}" dominant-baseline="central">{nm}</text>')
+    return _save(name, body)
