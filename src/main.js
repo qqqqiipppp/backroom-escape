@@ -697,7 +697,7 @@ if (needDiff) document.getElementById('startBtn').style.visibility = 'hidden';
       return;
     }
     needDiff = false; document.getElementById('startBtn').style.visibility = ''; // 목록에 없는 단원이면 샘플처럼 바로 시작
-    box.innerHTML = `<div class="hd">단원 고르기</div>${packId ? '<div class="warn">이 단원 문제를 찾지 못해 샘플 문제로 열었어요.</div>' : '<div class="now">지금은 샘플 문제예요.</div>'}`;
+    box.innerHTML = `<div class="hd">단원 고르기</div>${packId ? '<div class="warn">이 단원 문제를 찾지 못했어요. 단원을 다시 골라 주세요.</div>' : ''}`;
     const go = u => { if (u?.ready) location.search = `?pack=${u.id}`; };
     const c = chooser(box, cat.units, packId, (u, picked) => picked && go(u)); // 학년·학기·과목만 바꿀 때는 그대로
     const open = document.createElement('button');
