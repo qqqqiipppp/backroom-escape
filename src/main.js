@@ -649,7 +649,7 @@ document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard
 const controls = new PointerLockControls(camera, document.body);
 controls.minPolarAngle = Math.PI / 2 - MAX_PITCH; controls.maxPolarAngle = Math.PI / 2 + MAX_PITCH;
 const startEl = document.getElementById('start');
-let needDiff = !!(packId && pack.title && !diff); // 단원 팩인데 난이도를 아직 안 고름 (단원 목록을 불러오기 전에 눌러도 시작되지 않게 바로 정함)
+let needDiff = !(packId && pack.title && diff); // 단원·난이도를 아직 안 고름 → 고를 때까지 시작하지 않음 (단원 목록을 불러오기 전에 눌러도 시작되지 않게 바로 정함)
 if (needDiff) document.getElementById('startBtn').style.visibility = 'hidden';
 // 시작 화면 단원 칸: QR로 들어오면(?pack) 단원 이름만, 아니면 학년·학기·과목·단원 고르기 (고르면 그 단원으로 다시 열림)
 {
@@ -669,7 +669,6 @@ if (needDiff) document.getElementById('startBtn').style.visibility = 'hidden';
           .map(([k, t]) => `<a class="diffBtn" href="${withDiff(k)}"><b>${DIFF[k].label}</b><span>${t}</span></a>`).join('') + '<a href="?">다른 단원 고르기</a>';
       return;
     }
-    needDiff = false; document.getElementById('startBtn').style.visibility = ''; // 목록에 없는 단원이면 샘플처럼 바로 시작
     box.innerHTML = `<div class="hd">단원 고르기</div>${packId ? '<div class="warn">이 단원 문제를 찾지 못했어요. 단원을 다시 골라 주세요.</div>' : ''}`;
     const go = u => { if (u?.ready) location.search = `?pack=${u.id}`; };
     const c = chooser(box, cat.units, packId, (u, picked) => picked && go(u)); // 학년·학기·과목만 바꿀 때는 그대로
