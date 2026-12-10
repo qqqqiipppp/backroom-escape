@@ -128,7 +128,7 @@ function orderPad(area, labels, cls = 'obtn') {
 // check(input) → { ok, next, reward } ; next() → 2단계 창 열기
 export function askQuiz(title, q, view, check, onClose, next) {
   const w = frame(title, onClose, { step: view.twoStep ? '1/2 문제 풀기' : '문제 풀기' });
-  w.body.append(el('div', 'q', q.q));
+  w.body.append(el('div', q.q.length > 70 ? 'q long' : 'q', q.q));
   const area = el('div', 'area');
   if (q.img) { const im = el('img', 'qimg'); im.src = q.img; area.append(im); }
   w.body.append(area);

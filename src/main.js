@@ -8,7 +8,7 @@ import { THEMES } from './rooms.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
-import { loadCatalog, chooser, unitLabel, validId } from './catalog.js';
+import { loadCatalog, chooser, unitLabel, validId, loadPack } from './catalog.js';
 const { sfx } = sound;
 import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
 import * as ui from './ui.js';
@@ -31,8 +31,7 @@ const lv = generateLevel(seed);
 document.getElementById('hud').textContent = `seed ${seed}`;
 // 문제 팩: ?pack=단원 id (data/packs/<id>.json, 목록은 data/packs/index.json). 없거나 못 읽으면 샘플(data/questions.json)
 const packId = validId(params.get('pack')) ? params.get('pack') : null;
-const pack = await fetch(packId ? `data/packs/${packId}.json` : 'data/questions.json').then(r => (r.ok ? r.json() : null)).catch(() => null)
-  ?? await (await fetch('data/questions.json')).json();
+const pack = (packId && await loadPack(packId)) || await (await fetch('data/questions.json')).json();
 const trivia = (await fetch('data/trivia.json').then(r => r.json()).catch(() => ({ questions: [] }))).questions; // 복도 상식 퀴즈
 
 const game = setupGame(lv, pack, seed);

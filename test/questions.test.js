@@ -76,3 +76,18 @@ test('단원 목록: id가 겹치지 않고, 준비된 단원은 문제 파일(�
     for (const q of [...p.main, ...p.sub]) assert.ok(isCorrect(q, q.answer), `${u.id} ${q.id} 정답이 스스로 맞지 않음`);
   }
 });
+
+test('단원 문제 팩: 모든 문제가 자기 정답으로 맞음 처리되고, 조작 방식이 정해짐', () => {
+  const idx = JSON.parse(readFileSync('data/packs/index.json', 'utf8'));
+  const ready = idx.units.filter(u => u.ready);
+  assert.ok(ready.length >= 12);
+  for (const u of ready) {
+    const p = JSON.parse(readFileSync(`data/packs/${u.id}.json`, 'utf8'));
+    assert.ok(p.main.length >= 5 && p.sub.length >= 18, u.id);
+    for (const q of [...p.main, ...p.sub]) {
+      const input = q.type === 'multi' ? q.answer.map(String) : q.type === 'number' ? String(q.answer) : q.answer;
+      assert.ok(isCorrect(q, input), `${u.id} ${q.id}`);
+      assert.ok(['dial', 'keys', 'order', 'word', 'board'].includes(modeFor(q)), `${u.id} ${q.id}`);
+    }
+  }
+});

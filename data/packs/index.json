@@ -11,7 +11,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "큰 수",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-1-2",
@@ -19,7 +19,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "각도",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-1-3",
@@ -27,7 +27,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "곱셈과 나눗셈",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-1-4",
@@ -35,7 +35,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "평면도형의 이동",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-1-5",
@@ -43,7 +43,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "막대그래프",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-1-6",
@@ -51,7 +51,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "규칙 찾기",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-2-1",
@@ -59,7 +59,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "분수의 덧셈과 뺄셈",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-2-2",
@@ -67,7 +67,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "삼각형",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-2-3",
@@ -83,7 +83,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "사각형",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-2-5",
@@ -91,7 +91,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "꺾은선그래프",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m4-2-6",
@@ -99,7 +99,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "다각형",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m5-1-1",
