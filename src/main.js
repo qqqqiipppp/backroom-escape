@@ -14,6 +14,11 @@ import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doo
 import * as ui from './ui.js';
 import { makeObject, makeTable, makeNote, makeSeal, makeDecor, makeSetRoom, makeRockingHorse, roomPoint } from './objects.js';
 import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMice, makeTrap, WEB_SLOW, DUST_HURT } from './creatures.js';
+import { dollForDifficulty } from './doll-variants.js';
+import { plushMaterial } from './doll-plush.js';
+import { makeSquirrelDoll } from './doll-squirrel.js';
+import { makeRabbitDoll } from './doll-rabbit.js';
+import { makeFairyDoll } from './doll-fairy.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
 // 경사 지붕: z 방향으로 ROOF_P(m)마다 처마(ROOF_LOW)→용마루(ROOF_HIGH)→처마 반복
@@ -36,6 +41,9 @@ const trivia = (await fetch('data/trivia.json').then(r => r.json()).catch(() => 
 
 const diff = DIFF[params.get('diff')] ? params.get('diff') : null; // 학생이 고른 난이도 (hard·mid·easy)
 const game = setupGame(lv, pack, seed, diff);
+const doll = dollForDifficulty(diff);
+const makeDoll = { squirrel: makeSquirrelDoll, rabbit: makeRabbitDoll, fairy: makeFairyDoll }[doll.id];
+const dollIcon = doll.id ? `doll-${doll.id}` : 'doll';
 
 // ---------- 렌더러 · 씬 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
@@ -185,6 +193,7 @@ let doorUnlocked = false; // 탈출 문에 열쇠를 썼는지
 const lam = color => new THREE.MeshLambertMaterial({ color });
 const decalTex = name => { const t = new THREE.TextureLoader().load(`assets/decals/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; return t; };
 function itemMesh(item) {
+  if (item === 'doll' && makeDoll) return makeDoll(plushMaterial);
   const g = new THREE.Group();
   const add = (geo, color, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, lam(color)); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); g.add(m); return m; };
   if (item === 'flashlight') { // 0.10 × 0.10 × 0.27, 바닥에 눕힘
@@ -228,13 +237,13 @@ function dropItem(item, x, z, y = 0, yaw = 0) {
   pickups.push({ kind: 'pickup', item, x, z, mesh });
 }
 { // 05-C: 시작 방 탁자 위에 손전등(왼쪽)과 인형(오른쪽)
-  const t = makeTable(lv.rooms[0], CELL);
+  const t = makeTable(lv.rooms[0], CELL, dollIcon);
   scene.add(t.group);
   lv.solids.push(t.solid);
   for (const item of ['flashlight', 'doll']) dropItem(item, t.spots[item].x, t.spots[item].z, t.spots[item].y, t.group.rotation.y);
   for (const item of ['broom', 'mousetrap']) dropItem(item, t.spots[item].x, t.spots[item].z, 0, t.group.rotation.y); // 탁자 양옆 바닥
 }
-const ITEM_NAME = { flashlight: '손전등', doll: '버려진 인형', broom: '빗자루', mousetrap: '쥐덫' };
+const ITEM_NAME = { flashlight: '손전등', doll: doll.name, broom: '빗자루', mousetrap: '쥐덫' };
 const ITEM_HELP = {
   flashlight: '손전등 버튼(F)으로 켜고 꺼요. 보라색 빛으로 숨은 글씨를 비춰 봐요.',
   doll: '인형 버튼(G)으로 복도에 내려놓으면 괴물이 인형에게 다가가요. 그동안 다른 길로 피해요.',
@@ -596,7 +605,7 @@ const NOTE_TEXT = [
   '다락방에 사는 친구가 청록색 목도리를 맨 인형을 잃어버렸어요.',
   '복도에서 인형을 발견하면 그 친구는 걸음을 멈추고 한참 들여다봐요.',
   '그 친구의 발소리가 들리면 가까운 방 안에서 잠시 기다려요.',
-];
+].map((text, n) => doll.notes[n]?.join(' ') ?? text);
 const notes = [];
 {
   const N = lv.size, near = [lv.rooms[0], lv.rooms[clues(game)[1].room], lv.rooms.find(r => r.type === 'final')];
@@ -608,7 +617,7 @@ const notes = [];
         if (!isWall(lv, cx + dx, cy + dy)) continue;
         const x = (cx + 0.5 + dx * 0.5) * CELL, z = (cy + 0.5 + dy * 0.5) * CELL;
         if (notes.some(o => Math.hypot(o.front.x - x, o.front.z - z) < 3)) continue; // 서로 3m 이상
-        const m = makeNote(n, x, z, -dx, -dy);
+        const m = makeNote(n, x, z, -dx, -dy, doll.notes[n]);
         scene.add(m.group);
         notes.push({ kind: 'note', n, ...m });
         return;
@@ -632,7 +641,9 @@ function updateStatus() {
   itemsEl.innerHTML = '';
   const btn = (icon, label, on, fn, key) => {
     const b = document.createElement('button');
-    b.innerHTML = `<img src="assets/icons/${icon}.png" alt=""><span>${label}${key ? `<small class="hotkey"> (${key})</small>` : ''}</span>`;
+    const asset = icon === 'doll' ? dollIcon : icon;
+    if (icon === 'doll') b.setAttribute('aria-label', `${doll.name} 내려놓기`);
+    b.innerHTML = `<img src="assets/icons/${asset}.png" alt=""><span>${label}${key ? `<small class="hotkey"> (${key})</small>` : ''}</span>`;
     b.className = `${icon}${on ? ' on' : ''}`;
     b.onclick = fn;
     itemsEl.append(b);

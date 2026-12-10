@@ -26,7 +26,7 @@ function digitTex(d) {
 }
 
 // 그림 위에 글자를 얹은 텍스처 (base: 데칼 이름 또는 바탕색, region: 글자 칸 [x, y, w, h] / 512px 기준)
-function textTex(text, { base, bg = '#e9d6b0', color = '#211a17', region, size = 0.6, fill } = {}) {
+function textTex(text, { base, bg = '#e9d6b0', color = '#211a17', region, size = 0.6, fill, align = 'center' } = {}) {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const g = c.getContext('2d'), t = new THREE.CanvasTexture(c);
@@ -37,9 +37,12 @@ function textTex(text, { base, bg = '#e9d6b0', color = '#211a17', region, size =
     const [x, y, w, h] = region || [0, 0, 512, 512];
     if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); }
     g.fillStyle = color;
-    g.font = `bold ${Math.round(h * size)}px 'Noto Sans KR', 'Malgun Gothic', sans-serif`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(text, x + w / 2, y + h / 2, w * 0.9);
+    const lines = Array.isArray(text) ? text : [text];
+    const row = h / lines.length;
+    g.font = `bold ${Math.round(row * size)}px 'Noto Sans KR', 'Malgun Gothic', sans-serif`;
+    g.textAlign = align;
+    g.textBaseline = 'middle';
+    lines.forEach((line, i) => g.fillText(line, align === 'left' ? x + 3 : x + w / 2, y + row * (i + 0.5), w * 0.9));
     t.needsUpdate = true;
   };
   if (base) { const img = new Image(); img.onload = () => draw(img); img.src = `assets/decals/${base}.png`; } else draw();
@@ -341,14 +344,14 @@ function placeInRoom(m, room, cell, p) {
 }
 
 // 05-C. 시작 방 아이템 탁자 1.65 × 0.86 × 0.70 (방 안에서 문을 볼 때 왼쪽 벽, 벽에서 0.45m). 반환: 모형 + 손전등·인형 놓을 자리
-export function makeTable(room, cell) {
+export function makeTable(room, cell, dollIcon = 'doll') {
   const g = new THREE.Group();
   box(g, 1.65, 0.08, 0.7, C.wood, 0, 0.82, 0.35);
   for (const x of [-0.67, 0.67]) for (const z of [0.155, 0.545]) box(g, 0.11, 0.78, 0.11, 0x5d3927, x, 0.39, z);
   box(g, 1.35, 0.1, 0.06, 0x70482f, 0, 0.65, 0.1);
   const spots = { flashlight: -0.395, doll: 0.395 };
   for (const [item, x] of Object.entries(spots)) {
-    const c = plate(g, 0.46, 0.46, decal(`starter-table-${item}`), x, 0.861, 0.35);
+    const c = plate(g, 0.46, 0.46, decal(`starter-table-${item === 'doll' ? dollIcon : item}`), x, 0.861, 0.35);
     c.rotation.x = -Math.PI / 2;
   }
   const m = { group: g, size: [1.65, 0.86, 0.7], centerY: 0 };
@@ -359,10 +362,14 @@ export function makeTable(room, cell) {
 }
 
 // 05-D. 복도 스토리 쪽지 (벽에 붙임, 중심 1.52m). x, z: 벽면 위치, fx, fz: 복도 쪽 방향
-export function makeNote(n, x, z, fx, fz) {
+export function makeNote(n, x, z, fx, fz, lines) {
   const g = new THREE.Group();
+  const base = ['story-note-first', 'story-note-second', 'story-note-third'][n];
+  const paper = lines ? textTex(lines, {
+    base, region: [100, 198, 312, 190], size: 0.45, fill: '#e9d6b0', color: '#2c2017', align: 'left',
+  }) : decal(base);
   box(g, 0.35, 0.43, 0.025, 0x70482f, 0, 0, 0.0125);
-  plate(g, 0.38, 0.38, decal(['story-note-first', 'story-note-second', 'story-note-third'][n]), 0, 0, 0.026);
+  plate(g, 0.38, 0.38, paper, 0, 0, 0.026);
   disc(g, 0.026, 0.008, C.brass, 0, 0.165, 0.03);
   g.position.set(x, 1.52, z);
   g.rotation.y = Math.atan2(fx, fz);
