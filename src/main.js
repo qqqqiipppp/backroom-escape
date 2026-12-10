@@ -694,6 +694,16 @@ startEl.addEventListener('click', () => {
 controls.addEventListener('lock', () => (startEl.style.display = 'none'));
 controls.addEventListener('unlock', () => { if (!inUI) startEl.style.display = 'flex'; });
 document.addEventListener('pointerlockerror', () => (startEl.style.display = 'flex'));
+// 처음부터 다시: 확인 후 같은 단원으로 돌아가 난이도부터 다시 고름 (사용자 요청 12-11)
+document.getElementById('restartBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  if (ui.isOpen()) return; // 문제 창이 열려 있을 때는 무시
+  openUI(); startEl.style.display = 'none';
+  ui.message('처음부터 다시', '다시 시작하시겠습니까?\n난이도부터 다시 골라요.', '예', () => {
+    const q = new URLSearchParams(location.search); q.delete('diff'); q.delete('seed');
+    location.href = `${location.pathname}${q.size ? `?${q}` : ''}`;
+  }, ['아니오', closeUI]);
+});
 
 // 창을 열 때 PC는 마우스 잠금을 풀고, 닫을 때 다시 잠금
 function openUI() { inUI = true; if (!TOUCH) controls.unlock(); }
