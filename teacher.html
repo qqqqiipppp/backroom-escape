@@ -22,8 +22,14 @@
   button.ghost { background: transparent; color: #fff3dc }
   .note { margin-top: 28px; font-size: 15px; color: #c8b496; line-height: 1.6 }
   .empty { color: #e9a07a }
+  #ans { margin-top: 32px; background: #3a2b22; border: 2px solid #bd9859; border-radius: 16px; padding: 20px 24px }
+  #ans h2 { font-size: 22px; margin: 0 0 12px }
+  #ans input { height: 44px; width: 160px; font-size: 20px; border-radius: 10px; border: 2px solid #bd9859; background: #2b211b; color: #fff3dc; padding: 0 10px; letter-spacing: 4px }
+  #ansMsg { margin-left: 8px; color: #e9a07a }
+  #ansList ol { padding-left: 28px; margin: 12px 0 0 } #ansList li { margin: 0 0 16px; line-height: 1.5 }
+  #ansList .q { white-space: pre-line } #ansList .a { color: #f0c77f; font-weight: bold } #ansList .e { color: #c8b496; font-size: 15px }
   @media print { /* 인쇄: QR과 단원 이름만 크게 */
-    body { background: #fff; color: #000 } h1, p.lead, #pick, button, .note { display: none }
+    body { background: #fff; color: #000 } h1, p.lead, #pick, button, .note, #ans { display: none }
     main, .wrap { display: block; padding: 0 } #out { width: 100%; margin-top: 40px } #unit { font-size: 34px } #qr img { width: 420px; height: 420px } #link { color: #000; font-size: 16px }
   }
 </style>
@@ -42,6 +48,11 @@
       <button id="copy">링크 복사</button><button id="print" class="ghost">인쇄</button><button id="open" class="ghost">열어 보기</button>
     </div>
   </div>
+  <div id="ans">
+    <h2>정답 보기 (선생님용)</h2>
+    <div id="ansLock"><input id="code" type="password" inputmode="numeric" placeholder="코드" autocomplete="off"><button id="unlock">확인</button><span id="ansMsg"></span></div>
+    <div id="ansList"></div>
+  </div>
   <div class="note">
     · 단원 이름은 2022 개정 교육과정 기준이에요. 검정 교과서라 출판사마다 이름·순서가 조금 다를 수 있어요.<br>
     · "준비 중" 단원은 아직 문제가 없어요.<br>
@@ -49,10 +60,11 @@
   </div>
 </main>
 <script type="module">
-import { loadCatalog, chooser, unitLabel } from './src/catalog.js';
+import { loadCatalog, chooser, unitLabel, loadPack } from './src/catalog.js';
 const cat = await loadCatalog(), $ = id => document.getElementById(id);
 let url = '';
 function show(u) {
+  showAnswers(u);
   if (!u?.ready) { $('unit').innerHTML = '<span class="empty">이 단원은 아직 준비 중이에요.</span>'; $('qr').innerHTML = ''; $('link').textContent = ''; url = ''; return; }
   url = new URL(`index.html?pack=${u.id}`, location.href).href;
   $('unit').textContent = unitLabel(u);
@@ -61,6 +73,38 @@ function show(u) {
   $('qr').innerHTML = qr.createImgTag(8, 0, `${unitLabel(u)} QR`);
   $('link').textContent = url;
 }
+// 정답 보기: 선생님 코드(사용자 요청 12-11)를 넣으면 고른 단원의 문제·정답·해설 목록을 보여 줌.
+// 코드는 해시로만 비교함. 문제 파일은 공개된 정적 파일이라, 코드는 학생이 무심코 보는 것을 막는 정도의 잠금이에요.
+const CODE_HASH = '4ed8be64ca1b76549cf21f2c93cc7ceae6e0909de8e405850e8aaad1acd0fb6b';
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+let unlocked = false; try { unlocked = sessionStorage.getItem('teacherOk') === '1'; } catch {}
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+function answerOf(q) {
+  if (q.type === 'number') return `${q.answer}${q.unit ? ' ' + q.unit : ''}`;
+  if (q.type === 'choice') return q.options[q.answer];
+  if (q.type === 'order') return q.answer.map(i => q.items[i]).join(' → ');
+  if (q.type === 'multi') return q.labels.map((l, i) => `${l} ${q.answer[i]}`).join(', ');
+  return Array.isArray(q.answer) ? q.answer.join(', ') : q.answer;
+}
+let shown = null;
+async function showAnswers(u) {
+  shown = u;
+  $('ansLock').style.display = unlocked ? 'none' : '';
+  if (!unlocked || !u?.ready) { $('ansList').innerHTML = ''; return; }
+  $('ansList').textContent = '불러오는 중…';
+  const pack = await loadPack(u.id);
+  if (shown !== u) return; // 그새 다른 단원을 고름
+  if (!pack) { $('ansList').innerHTML = '<span class="empty">문제를 불러오지 못했어요.</span>'; return; }
+  const qs = [...pack.main, ...pack.sub];
+  $('ansList').innerHTML = `<div>${esc(unitLabel(u))} · ${qs.length}문항</div><ol>` + qs.map(q =>
+    `<li><div class="q">${esc(q.q)}</div><div class="a">정답: ${esc(answerOf(q))}</div>${q.explain ? `<div class="e">${esc(q.explain)}</div>` : ''}</li>`).join('') + '</ol>';
+}
+$('unlock').onclick = async () => {
+  if (await sha($('code').value.trim()) !== CODE_HASH) { $('ansMsg').textContent = '코드가 맞지 않아요.'; return; }
+  unlocked = true; try { sessionStorage.setItem('teacherOk', '1'); } catch {}
+  $('ansMsg').textContent = ''; showAnswers(c.current());
+};
+$('code').onkeydown = e => e.key === 'Enter' && $('unlock').click();
 const c = chooser($('pick'), cat.units, new URLSearchParams(location.search).get('pack'), show);
 show(c.current());
 $('copy').onclick = async () => { if (!url) return; try { await navigator.clipboard.writeText(url); $('copy').textContent = '복사했어요'; } catch { prompt('링크를 복사하세요', url); } setTimeout(() => ($('copy').textContent = '링크 복사'), 1500); };
