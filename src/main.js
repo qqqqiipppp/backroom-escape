@@ -265,13 +265,14 @@ const ITEM_HELP = {
   broom: '거미줄이나 먼지 괴물 앞에서 조사하기를 누르면 쓸어낼 수 있어요.',
   mousetrap: '쥐덫 버튼으로 복도에 놓아요. 근처 생쥐가 미끼에 끌려와 잡히면 가서 꺼내 줘요. 생쥐를 다치게 하지 않는 덫이에요.',
 };
-function pickUp(p) {
+function pickUp(p, quick = false) { // quick: 복도에 내려놓았던 인형 — 창 없이 바로 주움 (사용자 요청 12-11: 창을 띄우면 괴물에게 잡힘)
   scene.remove(p.mesh);
   pickups.splice(pickups.indexOf(p), 1);
   game.items.add(p.item);
   sfx.pick();
   if (p.item === 'doll') { decoyFlow = null; placedDoll = null; }
   updateStatus();
+  if (quick) return warn(`${ITEM_NAME[p.item]}${josa(ITEM_NAME[p.item])} 다시 주웠어요.`, 1.6);
   ui.message('주웠어요', `${ITEM_NAME[p.item]}${josa(ITEM_NAME[p.item])} 얻었어요.\n${ITEM_HELP[p.item]}`, '확인', closeUI);
 }
 
@@ -744,6 +745,7 @@ function pickPart(f) { // 열린 가구에서 재료 줍기 → HUD 슬롯과 �
 }
 function investigate(o) {
   if (o.kind === 'furniture' && o.solved && !o.picked) return pickPart(o);
+  if (o.kind === 'pickup' && o.item === 'doll' && placedDoll) return pickUp(o, true);
   openUI();
   if (o.kind === 'pickup') return pickUp(o);
   if (o.kind === 'note') return ui.storyNote(o.n + 1, NOTE_TEXT.length, NOTE_TEXT[o.n], closeUI);
