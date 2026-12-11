@@ -339,3 +339,41 @@ def table(name, header, rows, hl=None):
             body.append(_t((x + cw[c] / 2, y0 + r * rh + rh / 2), t, 19 if len(t) < 7 else 16, INK, 'bold' if r == 0 or c == 0 else 'normal'))
             x += cw[c]
     return _save(name, body)
+
+# ---------- 6학년 여러 가지 그래프 ----------
+_GCOL = ['#9fc5e8', '#f9cb9c', '#b6d7a8', '#d5a6bd', '#ffe599', '#cfe2f3', '#d9d2e9']
+def band(name, parts, title=''):
+    """띠그래프. parts: (항목, 백분율). 칸 안에 항목과 % 를 씀, 위에 0~100 눈금"""
+    assert sum(p for _, p in parts) == 100, parts
+    x0, w, y0, h = 20, 420, 110, 70; body = []
+    for k in range(0, 101, 10):
+        x = x0 + w * k / 100
+        body.append(f'<line x1="{x:.1f}" y1="{y0 - 10}" x2="{x:.1f}" y2="{y0}" stroke="{INK}" stroke-width="1.5"/>')
+        if k % 20 == 0: body.append(_t((x, y0 - 22), str(k), 14, INK))
+    x = x0
+    for i, (lab, p) in enumerate(parts):
+        ww = w * p / 100
+        body.append(f'<rect x="{x:.1f}" y="{y0}" width="{ww:.1f}" height="{h}" fill="{_GCOL[i % 7]}" stroke="{INK}" stroke-width="2"/>')
+        fs = 16 if ww > 60 else 13
+        if ww < 40:  # 좁은 칸은 띠 아래에 씀
+            body.append(_t((x + ww / 2, y0 + h + 16), f'{lab}({p})', 13, INK, 'bold'))
+        else:
+            body.append(_t((x + ww / 2, y0 + h / 2 - 10), lab, fs, INK, 'bold')); body.append(_t((x + ww / 2, y0 + h / 2 + 12), f'({p})', fs, INK))
+        x += ww
+    if title: body.append(_t((x0 + w / 2, y0 + h + 46), title, 17, INK, 'bold'))
+    return _save(name, body)
+
+def circle(name, parts, title=''):
+    """원그래프. parts: (항목, 백분율). 조각 안에 항목과 (%)"""
+    assert sum(p for _, p in parts) == 100, parts
+    cx, cy, r = 230, 150, 120; a = -90; body = []
+    for i, (lab, p) in enumerate(parts):
+        b = a + 360 * p / 100; large = 1 if b - a > 180 else 0
+        p1 = (cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))); p2 = (cx + r * math.cos(math.radians(b)), cy + r * math.sin(math.radians(b)))
+        body.append(f'<path d="M{cx},{cy} L{p1[0]:.1f},{p1[1]:.1f} A{r},{r} 0 {large},1 {p2[0]:.1f},{p2[1]:.1f}Z" fill="{_GCOL[i % 7]}" stroke="{INK}" stroke-width="2"/>')
+        m = math.radians((a + b) / 2); rr = r * (.62 if p >= 12 else .72)
+        tx, ty = cx + rr * math.cos(m), cy + rr * math.sin(m); fs = 16 if p >= 12 else 13
+        body.append(_t((tx, ty - 9), lab, fs, INK, 'bold')); body.append(_t((tx, ty + 11), f'({p})', fs, INK))
+        a = b
+    if title: body.append(_t((cx, 290), title, 16, INK, 'bold'))
+    return _save(name, body)

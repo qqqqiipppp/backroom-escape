@@ -203,7 +203,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "분수의 나눗셈",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-1-2",
@@ -211,7 +211,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "각기둥과 각뿔",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-1-3",
@@ -219,7 +219,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "소수의 나눗셈",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-1-4",
@@ -227,7 +227,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "비와 비율",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-1-5",
@@ -235,7 +235,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "여러 가지 그래프",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-1-6",
@@ -243,7 +243,7 @@
    "sem": 1,
    "subject": "수학",
    "title": "직육면체의 부피와 겉넓이",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-2-1",
