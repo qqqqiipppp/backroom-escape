@@ -1,5 +1,6 @@
 // 효과음·배경음 (파일 없이 Web Audio로 합성). 소리를 못 내는 기기에서는 조용히 넘어감
 let ctx = null, master = null, muted = false;
+const VOLUME = 2.5; // 기본 음량 (사용자 요청 12-11: 태블릿에서 잘 안 들림). 커진 소리가 찢어지지 않게 리미터를 거침
 try { muted = localStorage.getItem('attic-muted') === '1'; } catch { /* 저장소 없음 */ }
 
 // 첫 터치(게임 시작) 때 켬 — 브라우저는 사용자 동작 전에는 소리를 막음
@@ -8,8 +9,10 @@ export function start() {
     if (!ctx) {
       ctx = new AudioContext();
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : 1;
-      master.connect(ctx.destination);
+      master.gain.value = muted ? 0 : VOLUME;
+      const limit = ctx.createDynamicsCompressor(); // 여러 소리가 겹쳐도 깨지지 않게
+      limit.threshold.value = -6; limit.knee.value = 0; limit.ratio.value = 20; limit.attack.value = 0.003; limit.release.value = 0.15;
+      master.connect(limit).connect(ctx.destination);
       wind();
     }
     ctx.resume();
@@ -20,7 +23,7 @@ export const isMuted = () => muted;
 export function toggleMute() {
   muted = !muted;
   try { localStorage.setItem('attic-muted', muted ? '1' : '0'); } catch { /* 저장소 없음 */ }
-  if (master) master.gain.value = muted ? 0 : 1;
+  if (master) master.gain.value = muted ? 0 : VOLUME;
   return muted;
 }
 
