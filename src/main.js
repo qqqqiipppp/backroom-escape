@@ -6,6 +6,9 @@ import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
 import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick, reward, DIFF } from './game.js';
 import { THEMES } from './rooms.js';
+import { makeRoomProp } from './room-props.js';
+import { makeBogus } from './bogus.js';
+import { makeCorridorOtter } from './corridor-otter.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
@@ -185,6 +188,12 @@ for (const [type, kind] of [['start', 'start'], ['final', 'exit']]) { // 09: 시
   scene.add(set.group);
   lv.solids.push(...set.solids);
 }
+for (const [index, room] of lv.rooms.entries()) {
+  const theme = game.objects.find(o => o.room === index && o.kind !== 'furniture')?.theme ?? room.type;
+  const prop = makeRoomProp(theme, room, CELL);
+  scene.add(prop.group);
+  lv.solids.push(...prop.solids);
+}
 // 정답을 맞히면 문·뚜껑·걸쇠가 돌아감 (frame에서 조금씩)
 const opening = [];
 // a: { pivot, axis, to(도) } 회전 | { pivot, pos, to(m) } 이동 | { pivot, prop, to } 값 (배열도 가능)
@@ -290,6 +299,9 @@ function placeDoll() {
 
 // ---------- 괴물 (src/monster.js: 복도만 다님, 퍼즐 방은 안전) ----------
 const monsterOk = walkable(lv);
+const bogus = makeBogus(lv, monsterOk, seed);
+const otter = makeCorridorOtter(lv, monsterOk, seed);
+scene.add(bogus.group, otter.group);
 const NO_PATH = new Float32Array(lv.size * lv.size).fill(Infinity);
 let toPlayer = NO_PATH, lurkFlow = null, flowT = 0, invuln = 0;
 // 큰 괴물 둘 (11-3d-quality.md 1차): 선생님 괴물(안경·양복·지시봉, 2.05m) · 털북숭이 거인(빅풋 느낌 독자 디자인, 2.3m). 관절 13개
@@ -932,7 +944,12 @@ function frame(now) {
   }
   camera.position.y = EYE + Math.sin(bob) * 0.04;
 
-  if (startTime && !game.escaped && game.hearts > 0) { updateMonster(dt); updateCreatures(dt, now); }
+  if (startTime && !game.escaped && game.hearts > 0) {
+    updateMonster(dt);
+    updateCreatures(dt, now);
+    bogus.update(dt);
+    otter.update(dt, camera);
+  }
   if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
 
   // 조사할 수 있는 오브젝트 표시
