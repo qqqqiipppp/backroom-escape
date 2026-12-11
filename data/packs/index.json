@@ -155,7 +155,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "수의 범위와 어림하기",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m5-2-2",
@@ -163,7 +163,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "분수의 곱셈",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m5-2-3",
@@ -171,7 +171,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "합동과 대칭",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m5-2-4",
@@ -179,7 +179,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "소수의 곱셈",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m5-2-5",
@@ -187,7 +187,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "직육면체",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m5-2-6",
@@ -195,7 +195,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "평균과 가능성",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-1-1",
