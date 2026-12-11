@@ -86,9 +86,9 @@ function makePuppet() {
   return {otter, body, head, tail, arms, feet};
 }
 
-export function makeCorridorOtter(lv, corridor, seed) {
+export function makeCorridorOtter(lv, corridor, seed, spawn) {
   const {otter, body, head, tail, arms, feet} = makePuppet();
-  const motion = createOtterWalk(lv, corridor, seed);
+  const motion = createOtterWalk(lv, corridor, seed, spawn);
   const {walk} = motion;
   const forward = new THREE.Vector3();
   otter.position.set(walk.x,0,walk.z);

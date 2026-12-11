@@ -10,6 +10,7 @@ import { makeRoomProp } from './room-props.js';
 import { makeBogus } from './bogus.js';
 import { makeBogusDialogue } from './bogus-dialogue.js';
 import { makeCorridorOtter } from './corridor-otter.js';
+import { pickCorridorSpawns } from './corridor-stroll.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
@@ -301,8 +302,9 @@ function placeDoll() {
 
 // ---------- 괴물 (src/monster.js: 복도만 다님, 퍼즐 방은 안전) ----------
 const monsterOk = walkable(lv);
-const bogus = makeBogus(lv, monsterOk, seed);
-const otter = makeCorridorOtter(lv, monsterOk, seed);
+const [bogusSpawn, otterSpawn] = pickCorridorSpawns(lv, monsterOk);
+const bogus = makeBogus(lv, monsterOk, seed, bogusSpawn);
+const otter = makeCorridorOtter(lv, monsterOk, seed, otterSpawn);
 scene.add(bogus.group, otter.group);
 const showBogusDialogue = makeBogusDialogue(document.getElementById('bogusDialogue'), bogus, monsterOk, lv.size);
 const NO_PATH = new Float32Array(lv.size * lv.size).fill(Infinity);

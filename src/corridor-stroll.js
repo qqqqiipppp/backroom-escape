@@ -4,15 +4,28 @@ import { CELL } from './physics.js';
 
 const PACE = 0.68;
 
-// Choose a starting point a few turns from the entrance so players can meet him early.
-export function createStroll(lv, ok, seed, [near, far] = [2, 4]) {
-  const door = doorOutside(lv.rooms[0]);
-  const distance = flowField(lv, ok, door.x, door.y);
-  const start = door.y * lv.size + door.x;
-  const nearby = [];
-  distance.forEach((steps, i) => { if (steps >= near && steps <= far) nearby.push(i); });
+// Spawn only in the reachable corridor network, with space from the starting door and each other.
+const START_GAP = 7, NPC_GAP = 7;
+
+export function pickCorridorSpawns(lv, corridor, random = Math.random) {
+  const { x, y } = doorOutside(lv.rooms[0]), n = lv.size;
+  const fromStart = flowField(lv, corridor, x, y);
+  const reachable = Array.from(fromStart.keys()).filter(i => Number.isFinite(fromStart[i]));
+  const awayFromStart = reachable.filter(i => fromStart[i] >= START_GAP);
+  const choose = pool => pool[Math.floor(random() * pool.length)];
+  const first = choose(awayFromStart.length ? awayFromStart : reachable);
+  const fromFirst = flowField(lv, corridor, first % n, Math.floor(first / n));
+  const otherSpawns = awayFromStart.filter(i => i !== first);
+  const rest = otherSpawns.length ? otherSpawns : reachable.filter(i => i !== first);
+  const separated = rest.filter(i => fromFirst[i] >= NPC_GAP);
+  // Small maps may have too little space for both gaps.
+  const second = separated.length ? choose(separated) : rest.reduce((far, i) =>
+    fromFirst[i] > fromFirst[far] ? i : far, first);
+  return [first, second];
+}
+
+export function createStroll(cell, seed) {
   const random = makeRng((seed ^ 0xa4f143c9) >>> 0);
-  const cell = nearby.length ? nearby[Math.floor(random() * nearby.length)] : start;
   return { cell, previous: -1, next: -1, along: 0, travelled: 0, x: 0, z: 0, yaw: 0, random };
 }
 

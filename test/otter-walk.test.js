@@ -13,7 +13,7 @@ function corridor() {
 
 function headOn() {
   const {lv, ok} = corridor();
-  const otter = createOtterWalk(lv, ok, 7);
+  const otter = createOtterWalk(lv, ok, 7, 39);
   Object.assign(otter.walk, {cell:39,next:40,along:.60,x:11.1,z:13.5,yaw:Math.PI/2});
   return {otter, ok, player:{x:13.2,z:13.5}};
 }
@@ -44,7 +44,7 @@ test('복도 모서리에 가려 정면에서 바라보더라도 도망가지 �
   const {lv, ok} = corridor();
   ok[4 * lv.size + 3] = 0;
   ok[5 * lv.size + 3] = 1;
-  const otter = createOtterWalk(lv,ok,2);
+  const otter = createOtterWalk(lv,ok,2,48);
   Object.assign(otter.walk, {cell:48,next:-1,along:0,x:11.7,z:15.1,yaw:Math.PI*.67});
   otter.update(.05, {x:12.2,z:14.7}, {x:-.5,z:.4});
   assert.equal(otter.fleeing, false);

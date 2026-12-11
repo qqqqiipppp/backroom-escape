@@ -32,8 +32,8 @@ function turnAway(walk, lv, player) {
   }
 }
 
-export function createOtterWalk(lv, corridor, seed) {
-  const walk = createStroll(lv, corridor, seed ^ 0x3bc7411a, [5, 8]);
+export function createOtterWalk(lv, corridor, seed, spawn) {
+  const walk = createStroll(spawn, seed ^ 0x3bc7411a);
   stepStroll(walk, lv, corridor, 0);
   let time = 0, cooldown = 0, escapeTrail;
   return {

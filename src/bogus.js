@@ -128,12 +128,12 @@ function makePuppet() {
   return {root, body, head, arms, legs};
 }
 
-export function makeBogus(lv, corridor, seed) {
+export function makeBogus(lv, corridor, seed, spawn) {
   const {root, body, head, arms, legs} = makePuppet();
   const speechAnchor = new THREE.Object3D();
   speechAnchor.position.set(0, .355, 0);
   head.add(speechAnchor);
-  const walk = createStroll(lv, corridor, seed);
+  const walk = createStroll(spawn, seed);
   const frame = 1 / 10;
   let elapsed = 0, yaw = 0;
   function pose() {
