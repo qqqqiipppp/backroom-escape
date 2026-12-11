@@ -47,8 +47,6 @@ function makePuppet() {
   body.add(head);
   pad(head,'round head',blue,[0,.032,0],[.226,.208,.183]);
   for (const side of [-1,1]) {
-    pad(head,'small rounded ear',darkBlue,[side*.190,.148,-.024],[.052,.053,.037],-side*.27);
-    pad(head,'inner ear',sky,[side*.195,.149,.006],[.028,.027,.015],-side*.27);
     pad(head,'cream muzzle',cream,[side*.043,-.041,.162],[.060,.041,.045],side*.22);
     pad(head,'small eye',black,[side*.109,.072,.155],[.015,.022,.013],-side*.09);
     pad(head,'eye glint',glint,[side*.109-.005,.079,.166],[.005,.006,.004]);
@@ -63,9 +61,9 @@ function makePuppet() {
   const tail = new THREE.Group();
   tail.position.set(0,.245,-.116);
   body.add(tail);
-  pad(tail,'tail root',blue,[.009,-.018,-.013],[.067,.063,.078],-.10);
-  pad(tail,'tapered tail',blue,[.048,-.052,-.072],[.052,.055,.149],-.20).rotation.y=-.46;
-  pad(tail,'tail tip',darkBlue,[.088,-.089,-.188],[.037,.031,.048],-.24).rotation.y=-.42;
+  pad(tail,'tail root',blue,[0,.002,.019],[.040,.032,.055],-.08);
+  pad(tail,'tapered tail',blue,[.018,-.013,-.037],[.037,.026,.073],-.14).rotation.y=-.27;
+  pad(tail,'tail tip',blue,[.041,-.023,-.087],[.026,.021,.037],-.11).rotation.y=-.30;
 
   const arms = [], feet = [];
   for (const side of [-1,1]) {
