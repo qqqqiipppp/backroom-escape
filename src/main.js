@@ -259,7 +259,7 @@ function pickUp(p) {
   pickups.splice(pickups.indexOf(p), 1);
   game.items.add(p.item);
   sfx.pick();
-  if (p.item === 'doll') decoyFlow = null;
+  if (p.item === 'doll') { decoyFlow = null; placedDoll = null; }
   updateStatus();
   ui.message('주웠어요', `${ITEM_NAME[p.item]}${josa(ITEM_NAME[p.item])} 얻었어요.\n${ITEM_HELP[p.item]}`, '확인', closeUI);
 }
@@ -274,7 +274,7 @@ flash.visible = false;
 function toggleFlash() { if (game.items.has('flashlight')) { flash.visible = !flash.visible; updateStatus(); } }
 
 // 인형 내려놓기 → 괴물이 끌려감 (복도에 놓아야 효과)
-let decoyFlow = null;
+let decoyFlow = null, placedDoll = null; // placedDoll: 내려놓은 인형 위치 (지도에 표시, 사용자 요청 12-11)
 function placeDoll() {
   if (!game.items.has('doll')) return;
   game.items.delete('doll');
@@ -282,6 +282,7 @@ function placeDoll() {
   let x = camera.position.x + fwd.x * 0.8, z = camera.position.z + fwd.z * 0.8;
   if (isWall(lv, Math.floor(x / CELL), Math.floor(z / CELL))) { x = camera.position.x; z = camera.position.z; }
   dropItem('doll', x, z);
+  placedDoll = { x, z };
   const cx = Math.floor(x / CELL), cy = Math.floor(z / CELL);
   decoyFlow = monsterOk[cy * lv.size + cx] ? flowField(lv, monsterOk, cx, cy) : null;
   for (const e of monsters) e.m.decoyDone = false;
@@ -863,6 +864,7 @@ const roomDone = o => o.kind === 'final' ? game.escaped : o.solved;
 const ICONS = { done: new Image(), todo: new Image() };
 ICONS.done.src = 'assets/icons/map-book.png';
 ICONS.todo.src = 'assets/icons/map-bulb.png';
+ICONS.doll = new Image(); ICONS.doll.src = `assets/icons/${dollIcon}.png`;
 function drawMap() {
   mg.fillStyle = '#211811'; mg.fillRect(0, 0, mapEl.width, mapEl.height);
   for (let y = 0; y < lv.size; y++)
@@ -889,6 +891,11 @@ function drawMap() {
     const tx = trap.x / CELL * MAP_S, tz = trap.z / CELL * MAP_S, on = trap.mouse && Math.floor(performance.now() / 400) % 2;
     mg.beginPath(); mg.arc(tx, tz, 9, 0, 7); mg.lineWidth = 4; mg.strokeStyle = '#2c2017'; mg.stroke();
     mg.fillStyle = trap.mouse ? (on ? '#e06a5a' : '#ffd27a') : '#ffd27a'; mg.fill();
+  }
+  if (placedDoll) { // 내려놓은 인형: 흰 동그라미 안에 인형 그림 (다시 주우러 갈 수 있게)
+    const dx = placedDoll.x / CELL * MAP_S, dz = placedDoll.z / CELL * MAP_S, R = MAP_S * 2.2;
+    mg.beginPath(); mg.arc(dx, dz, R, 0, 7); mg.fillStyle = '#fff3dc'; mg.fill(); mg.lineWidth = 4; mg.strokeStyle = '#2f8f8a'; mg.stroke();
+    if (ICONS.doll.complete && ICONS.doll.naturalWidth) mg.drawImage(ICONS.doll, dx - R * .8, dz - R * .8, R * 1.6, R * 1.6);
   }
   // 현재 위치와 방향 (▲)
   camera.getWorldDirection(fwd);
