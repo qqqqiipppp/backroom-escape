@@ -1,36 +1,11 @@
 import { flowField } from './monster.js';
 import { CELL } from './physics.js';
-import { createStroll, stepStroll } from './corridor-stroll.js';
+import { corridorSight, createStroll, stepStroll } from './corridor-stroll.js';
 
 const SEE_DISTANCE = 4.2;
 const FACE_COS = Math.cos(Math.PI / 5);
 const RUN_TIME = 2.7;
 const WALK = 0.50, RUN = 2.25;
-
-function corridorSight(ok, n, x, z, px, pz) {
-  let i = Math.floor(x / CELL), j = Math.floor(z / CELL);
-  const targetI = Math.floor(px / CELL), targetJ = Math.floor(pz / CELL);
-  const dx = px - x, dz = pz - z;
-  const sx = Math.sign(dx), sz = Math.sign(dz);
-  const stepX = sx ? CELL / Math.abs(dx) : Infinity;
-  const stepZ = sz ? CELL / Math.abs(dz) : Infinity;
-  let edgeX = sx ? ((i + (sx > 0 ? 1 : 0)) * CELL - x) / dx : Infinity;
-  let edgeZ = sz ? ((j + (sz > 0 ? 1 : 0)) * CELL - z) / dz : Infinity;
-  while (i !== targetI || j !== targetJ) {
-    if (i === targetI) edgeX = Infinity;
-    if (j === targetJ) edgeZ = Infinity;
-    if (edgeX === edgeZ) {
-      if (!ok[j * n + i + sx] || !ok[(j + sz) * n + i]) return false;
-      i += sx; j += sz; edgeX += stepX; edgeZ += stepZ;
-    } else if (edgeX < edgeZ) {
-      i += sx; edgeX += stepX;
-    } else {
-      j += sz; edgeZ += stepZ;
-    }
-    if (!ok[j * n + i]) return false;
-  }
-  return true;
-}
 
 function seesPlayer(walk, lv, ok, position, forward, yaw) {
   const n = lv.size, cx = Math.floor(position.x / CELL), cz = Math.floor(position.z / CELL);

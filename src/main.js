@@ -8,6 +8,7 @@ import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answe
 import { THEMES } from './rooms.js';
 import { makeRoomProp } from './room-props.js';
 import { makeBogus } from './bogus.js';
+import { makeBogusDialogue } from './bogus-dialogue.js';
 import { makeCorridorOtter } from './corridor-otter.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
@@ -302,6 +303,7 @@ const monsterOk = walkable(lv);
 const bogus = makeBogus(lv, monsterOk, seed);
 const otter = makeCorridorOtter(lv, monsterOk, seed);
 scene.add(bogus.group, otter.group);
+const showBogusDialogue = makeBogusDialogue(document.getElementById('bogusDialogue'), bogus, monsterOk, lv.size);
 const NO_PATH = new Float32Array(lv.size * lv.size).fill(Infinity);
 let toPlayer = NO_PATH, lurkFlow = null, flowT = 0, invuln = 0;
 // 큰 괴물 둘 (11-3d-quality.md 1차): 선생님 괴물(안경·양복·지시봉, 2.05m) · 털북숭이 거인(빅풋 느낌 독자 디자인, 2.3m). 관절 13개
@@ -950,6 +952,7 @@ function frame(now) {
     bogus.update(dt);
     otter.update(dt, camera);
   }
+  showBogusDialogue(now, camera, active && !!startTime && !game.escaped && game.hearts > 0);
   if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
 
   // 조사할 수 있는 오브젝트 표시
