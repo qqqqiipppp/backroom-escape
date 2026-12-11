@@ -42,3 +42,28 @@ def cuboid(name, a, b, c, la, lb, lc):  # 직육면체 겨냥도: 가로 a, 깊�
     segs = [('A', 'B'), ('B', 'C'), ('C', 'D'), ('D', 'A'), ('B', 'F'), ('F', 'G'), ('G', 'H'), ('H', 'D'), ('C', 'G')]
     return fig.custom(name, P, segs=segs, dashed=[('A', 'E'), ('E', 'F'), ('E', 'H')],
                       texts=[((a / 2, -c * .14 - .3), la), ((a + dx / 2 + 1.6, dy / 2 - .3), lb), ((-1.6, c / 2), lc)], margin=70)
+
+def stack(name, H):  # 쌓기나무 그림. H: {(x, y): 층수}, x는 오른쪽, y는 뒤쪽 (앞·위·오른쪽 면이 보임)
+    P, polys = {}, []
+    pt = lambda x, y, z: (x + .5 * y, z + .5 * y)
+    k = 0
+    for (x, y) in sorted(H, key=lambda c: (-c[1], c[0])):
+        for z in range(H[(x, y)]):
+            faces = [[(x, y, z), (x + 1, y, z), (x + 1, y, z + 1), (x, y, z + 1)],              # 앞
+                     [(x, y, z + 1), (x + 1, y, z + 1), (x + 1, y + 1, z + 1), (x, y + 1, z + 1)],  # 위
+                     [(x + 1, y, z), (x + 1, y + 1, z), (x + 1, y + 1, z + 1), (x + 1, y, z + 1)]]  # 오른쪽
+            for f in faces:
+                ks = []
+                for v in f:
+                    P[f'p{k}'] = pt(*v); ks.append(f'p{k}'); k += 1
+                polys.append(ks)
+    return fig.custom(name, P, polys=polys, margin=50)
+
+def topview(name, H, numbers=True):  # 위에서 본 모양 (칸에 쌓은 개수)
+    P, polys, texts = {}, [], []
+    for i, ((x, y), h) in enumerate(sorted(H.items())):
+        ks = [f'{i}a', f'{i}b', f'{i}c', f'{i}d']
+        P.update({ks[0]: (x, y), ks[1]: (x + 1, y), ks[2]: (x + 1, y + 1), ks[3]: (x, y + 1)}); polys.append(ks)
+        if numbers: texts.append(((x + .5, y + .5), str(h)))
+    texts.append(((min(x for x, _ in H) + (max(x for x, _ in H) + 1 - min(x for x, _ in H)) / 2, min(y for _, y in H) - .45), '앞'))
+    return fig.custom(name, P, polys=polys, texts=texts, margin=50)

@@ -251,7 +251,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "분수의 나눗셈",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-2-2",
@@ -259,7 +259,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "소수의 나눗셈",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-2-3",
@@ -267,7 +267,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "공간과 입체",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-2-4",
@@ -275,7 +275,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "비례식과 비례배분",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-2-5",
@@ -283,7 +283,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "원의 둘레와 넓이",
-   "ready": false
+   "ready": true
   },
   {
    "id": "m6-2-6",
@@ -291,7 +291,7 @@
    "sem": 2,
    "subject": "수학",
    "title": "원기둥, 원뿔, 구",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s4-1-1",

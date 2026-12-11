@@ -377,3 +377,37 @@ def circle(name, parts, title=''):
         a = b
     if title: body.append(_t((cx, 290), title, 16, INK, 'bold'))
     return _save(name, body)
+
+def geo(name, circles=(), rects=(), lines=(), dashed=(), texts=(), dots=(), semis=()):
+    """원이 들어간 도형 (캔버스 460×300 좌표). circles: (cx, cy, r, 색칠?) / rects: (x, y, w, h, 색칠?) / lines·dashed: (x1, y1, x2, y2) / texts: (x, y, 글자) / dots: (x, y)"""
+    body = []
+    for x, y, w, h, f in rects: body.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{"#f9cb9c" if f else "#fffdf6"}" stroke="{INK}" stroke-width="3"/>')
+    for cx, cy, r, f in circles: body.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{"#f9cb9c" if f == 1 else "#fffdf6" if f == 0 else "none"}" stroke="{INK}" stroke-width="3"/>')
+    for cx, cy, r in semis: body.append(f'<path d="M{cx - r},{cy} A{r},{r} 0 0,1 {cx + r},{cy} Z" fill="#fffdf6" stroke="{INK}" stroke-width="3"/>')  # 위쪽 반원
+    for x1, y1, x2, y2 in lines: body.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{INK}" stroke-width="3"/>')
+    for x1, y1, x2, y2 in dashed: body.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{INK}" stroke-width="2.5" stroke-dasharray="8 6"/>')
+    for x, y in dots: body.append(f'<circle cx="{x}" cy="{y}" r="4" fill="{INK}"/>')
+    for x, y, t in texts: body.append(_t((x, y), t, 20, INK))
+    return _save(name, body)
+
+def _ell(cx, cy, rx, ry, back_dashed=False):  # 타원: 아래 반은 실선, 위 반은 (뒤쪽이면) 점선
+    front = f'<path d="M{cx - rx},{cy} A{rx},{ry} 0 0,0 {cx + rx},{cy}" fill="none" stroke="{INK}" stroke-width="3"/>'
+    back = f'<path d="M{cx - rx},{cy} A{rx},{ry} 0 0,1 {cx + rx},{cy}" fill="none" stroke="{INK}" stroke-width="{2.5 if back_dashed else 3}"' + (' stroke-dasharray="8 6"' if back_dashed else '') + '/>'
+    return [front, back]
+
+def solid3(name, kind, labels=()):
+    """원기둥(cyl)·원뿔(cone)·구(ball) 겨냥도. labels: (x, y, 글자) — 캔버스 460×300"""
+    cx, body = 230, []
+    if kind == 'cyl':
+        body += _ell(cx, 60, 90, 26) + _ell(cx, 240, 90, 26, True)
+        body += [f'<line x1="{cx - 90}" y1="60" x2="{cx - 90}" y2="240" stroke="{INK}" stroke-width="3"/>', f'<line x1="{cx + 90}" y1="60" x2="{cx + 90}" y2="240" stroke="{INK}" stroke-width="3"/>']
+        body += [f'<line x1="{cx}" y1="240" x2="{cx + 90}" y2="240" stroke="{INK}" stroke-width="2.5" stroke-dasharray="8 6"/>', f'<circle cx="{cx}" cy="240" r="4" fill="{INK}"/>']
+    elif kind == 'cone':
+        body += _ell(cx, 240, 100, 28, True)
+        body += [f'<line x1="{cx - 100}" y1="240" x2="{cx}" y2="30" stroke="{INK}" stroke-width="3"/>', f'<line x1="{cx + 100}" y1="240" x2="{cx}" y2="30" stroke="{INK}" stroke-width="3"/>',
+                 f'<line x1="{cx}" y1="30" x2="{cx}" y2="240" stroke="{INK}" stroke-width="2.5" stroke-dasharray="8 6"/>', f'<line x1="{cx}" y1="240" x2="{cx + 100}" y2="240" stroke="{INK}" stroke-width="2.5" stroke-dasharray="8 6"/>']
+    else:
+        body += [f'<circle cx="{cx}" cy="150" r="115" fill="#fffdf6" stroke="{INK}" stroke-width="3"/>'] + _ell(cx, 150, 115, 30, True)
+        body += [f'<line x1="{cx}" y1="150" x2="{cx + 115}" y2="150" stroke="{INK}" stroke-width="2.5"/>', f'<circle cx="{cx}" cy="150" r="4" fill="{INK}"/>']
+    body += [_t((x, y), t, 20, INK) for x, y, t in labels]
+    return _save(name, body)
