@@ -121,12 +121,17 @@ export function bakeStatic(group, keep = () => false) {
       if (!g.attributes.normal) g.computeVertexNormals();
       g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld));
       if (!byMat.has(o.material)) byMat.set(o.material, []);
-      byMat.get(o.material).push(g); victims.push(o);
+      byMat.get(o.material).push(g); victims.push([o, o.material]);
     }
     for (const c of [...o.children]) visit(c);
   };
   visit(group);
-  for (const o of victims) { o.parent?.remove(o); for (const c of [...o.children]) if (!victims.includes(c)) { o.remove(c); } }
-  for (const [m, list] of byMat) { const merged = mergeGeometries(list, false); if (!merged) continue; const mesh = new T.Mesh(merged, m); mesh.renderOrder = m.transparent ? 1 : 0; group.add(mesh); list.forEach(g => g.dispose()); }
-  return byMat.size;
+  const ok = new Set();
+  for (const [m, list] of byMat) { // 합치지 못한 재질은 원래 메시를 그대로 둠
+    let merged = null; try { merged = mergeGeometries(list, false); } catch { merged = null; }
+    if (!merged) { console.warn('bakeStatic: 합치기 실패', m.name || m.type, list.map(g => Object.keys(g.attributes).join('/'))); continue; }
+    const mesh = new T.Mesh(merged, m); mesh.renderOrder = m.transparent ? 1 : 0; group.add(mesh); list.forEach(g => g.dispose()); ok.add(m);
+  }
+  for (const [o, m] of victims) if (ok.has(m)) o.parent?.remove(o);
+  return ok.size;
 }

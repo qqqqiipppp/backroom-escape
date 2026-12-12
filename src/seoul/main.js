@@ -74,7 +74,8 @@ for (const b of BUILDINGS) {
   boxAt(pivot, 0.05, 1.15, 0.05, 0.3, out * 0.045 - 0.005, out * 0.045 + 0.005, mat(0xa8acb0)); // 아래 금속판
   for (const y of [0.3, 1.8]) boxAt(pivot, -0.02, 0.04, y, y + 0.14, -0.05, 0.05, mat(0x8a8a8a)); // 경첩
   void panel;
-  doors[b.id] = { pivot, knob, open: 0 };
+  doors[b.id] = { pivot, knob, open: 0, out };
+  const dark = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.1), new THREE.MeshBasicMaterial({ color: 0x1a1410 })); dark.position.set(b.door, 1.05, fz + out * 0.004); dark.rotation.y = out < 0 ? Math.PI : 0; g.add(dark); // 문이 열리면 보이는 어두운 문간
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(4, b.x1 - b.x0 - 0.4), 0.9), new THREE.MeshLambertMaterial({ map: signTex(b.name, '#f6efdc', SIGN_BG[b.id] || '#af4939') }));
   sign.position.set(b.door, 2.7, fz + out * 0.05); sign.rotation.y = out < 0 ? Math.PI : 0; g.add(sign);
 }
@@ -108,7 +109,7 @@ function buildInterior(id) {
   const I = INTERIORS[id];
   if (!I) throw new Error(`실내 없음: ${id}`);
   const g = new THREE.Group(); g.visible = false; scene.add(g);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(I.w, I.d), floorMat(id, I)); // 6-A 바닥 재질 floor.rotation.x = -Math.PI / 2; floor.position.set(I.w / 2, 0, I.d / 2); g.add(floor);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(I.w, I.d), floorMat(id, I)); /* 6-A 바닥 재질 */ floor.rotation.x = -Math.PI / 2; floor.position.set(I.w / 2, 0, I.d / 2); g.add(floor);
   boxAt(g, -0.2, I.w + 0.2, 3.0, 3.1, -0.2, I.d + 0.2, mat(0xf0ece0));
   const boxes = [...interiorBoxes(id, chosenSubs(id).map(o => ({ x: o.x, z: o.z, size: o.size, name: o.name }))), ...mainsIn(id).map(o => ({ x0: o.x - MAIN_SIZE / 2, x1: o.x + MAIN_SIZE / 2, z0: o.z - MAIN_SIZE / 2, z1: o.z + MAIN_SIZE / 2, kind: 'main' }))];
   let exitDoor = null;
@@ -483,7 +484,7 @@ function frame(now) {
     camera.position.set(P.x, y + (riding ? BIKE.eye : WALK.eye) + (riding ? 0 : Math.sin(bob) * 0.025), P.z);
   }
   // 문 움직임 · 가벼운 연출
-  for (const d of Object.values(doors)) { d.pivot.rotation.y += ((d.open ? -1.2 : 0) - d.pivot.rotation.y) * Math.min(1, dt * 10); d.knob.rotation.z = d.open ? -0.6 : 0; }
+  for (const d of Object.values(doors)) { d.pivot.rotation.y += ((d.open ? -1.2 * d.out : 0) - d.pivot.rotation.y) * Math.min(1, dt * 10); d.knob.rotation.z = d.open ? -0.6 : 0; }
   for (const s of sway) { if (s.spin) s.m.rotation.y += s.spin * dt; else if (s.axis === 'x') s.m.rotation.x = Math.sin(now / 700 + s.k) * s.a; else s.m.rotation.z = Math.sin(now / 1100 + s.k) * s.a; }
   if (developT) { developT.t += dt; developT.m.material.opacity = Math.min(1, developT.t / 3); if (developT.t > 3) developT = null; }
   // 추격 (문제·대화 중 감지·피해 없음, 안전지대 제외, 출입 직후 보호)

@@ -209,7 +209,7 @@ function ridesDress(group) {
 // 펫도어: 바닥 가까이, 위쪽 경첩으로 열림 + 잠금 표시 (빨강 → 초록)
 export function petDoor(group, flapBox) {
   const b = flapBox, pivot = new T.Group(); pivot.position.set(b.x1 - 0.02, b.y1, (b.z0 + b.z1) / 2); group.add(pivot);
-  const flap = part(pivot, plas(0x6a4a32), 0.02, b.y1 - b.y0 - 0.02, b.z1 - b.z0 - 0.02, 0, -(b.y1 - b.y0) / 2, 0, 0.01);
+  const flap = part(pivot, plas(0x6a4a32), 0.02, b.y1 - b.y0, b.z1 - b.z0 - 0.01, 0, -(b.y1 - b.y0) / 2, 0, 0.01); // 바닥까지 덮음 (닫힌 동안 바깥이 보이지 않게)
   part(pivot, metal(0xc8b060), 0.03, 0.02, b.z1 - b.z0, 0, -0.01, 0, 0.005); // 경첩
   for (const [y0, y1, z0, z1] of [[b.y0, b.y1 + 0.04, b.z0 - 0.04, b.z0], [b.y0, b.y1 + 0.04, b.z1, b.z1 + 0.04], [b.y1, b.y1 + 0.04, b.z0, b.z1]]) part(group, plas(PAL.cream), 0.04, y1 - y0, z1 - z0, b.x1 + 0.005, (y0 + y1) / 2, (z0 + z1) / 2, 0.008);
   const lock = new T.Mesh(new T.CircleGeometry(0.025, 16), new T.MeshBasicMaterial({ color: 0xe0503a })); lock.position.set(b.x1 + 0.03, b.y1 + 0.09, (b.z0 + b.z1) / 2); lock.rotation.y = Math.PI / 2; group.add(lock);

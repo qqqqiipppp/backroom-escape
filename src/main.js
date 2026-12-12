@@ -1,6 +1,7 @@
 import {walls,polish} from './interiors.js';
 import * as THREE from 'three';
 import { makePainting, makePlanter } from './gallery.js';
+import { dressCorridor } from './attic-dress.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
@@ -675,6 +676,12 @@ const notes = [];
       if (d < 6) for (const j of [i + 1, i - 1, i + N, i - N]) if (monsterOk[j] && !seen.has(j)) { seen.set(j, d + 1); q.push(j); }
     }
   });
+}
+// 6-A: 복도 벽 아래 마모 띠 · 일부 빈 벽의 생활 흔적 (쪽지·거미줄·퀴즈·갑옷·NPC·괴물 출현 지점 둘레는 생략)
+{
+  const cellPt = i => ({ x: (i % lv.size + 0.5) * CELL, z: (Math.floor(i / lv.size) + 0.5) * CELL });
+  const avoid = [...notes.map(o => o.front), ...cr.webs, ...cr.dusts, ...cr.quiz, ...(armor ? [armor] : []), cellPt(bogusSpawn), cellPt(otterSpawn), ...monsters.map(e => e.m), { x: (lv.start.x + 0.5) * CELL, z: (lv.start.y + 0.5) * CELL }];
+  dressCorridor(scene, lv, CELL, WALL_H, roomWall, avoid, seed);
 }
 
 // ---------- 진행 상태 표시 ----------
