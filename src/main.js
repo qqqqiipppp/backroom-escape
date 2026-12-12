@@ -7,6 +7,7 @@ import { setupTouch } from './touch.js';
 import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick, reward, DIFF } from './game.js';
 import { THEMES } from './rooms.js';
 import { makeRoomProp } from './room-props.js';
+import { makeDust } from './dust.js';
 import { makeBogus } from './bogus.js';
 import { makeBogusDialogue, projectSpeech, placeSpeech } from './bogus-dialogue.js?v=armor';
 import { makeCorridorOtter } from './corridor-otter.js';
@@ -325,12 +326,17 @@ const monsters = [ // 큰 괴물 둘 (사용자 요청 12-09). 오답이면 그 
   { kind: 'repel', m: createMonster(lv, monsterOk, makeRng(seed + 2), first), rig: monsterRig('giant'), last: 'wander', name: '털북숭이 거인' },
 ];
 const monster = first; // 검증 스크립트 호환
-// 11 자세표: 걷기(주기 1.1초) · 달리기(추격, 0.65초) · 인형 보기(멈춤, 0.35초에 걸쳐)
+// 이동 거리에 맞춰 보폭을 계산하고 순간 이동은 제외한다.
 function poseMonster({ m, rig }, dt) {
   const st = m.state, watching = st === 'decoy' && m.t <= 8, standing = !!m.repel || (st === 'lurk' && lurkFlow?.[m.cy * lv.size + m.cx] === 0);
-  const state = watching ? 'doll' : st === 'chase' ? 'run' : 'walk', period = state === 'run' ? 0.65 : 1.1;
-  if (!watching && !standing) rig.phase += dt * Math.PI * 2 / period;
-  poseModel(rig.model, state, watching || standing ? 0 : Math.sin(rig.phase), Math.min(1, dt / (watching ? 0.35 : 0.12)));
+  const state = watching ? 'doll' : st === 'chase' ? 'run' : 'walk';
+  const distance = Math.hypot(m.x - (rig.x ?? m.x), m.z - (rig.z ?? m.z));
+  rig.x = m.x;
+  rig.z = m.z;
+  const moving = !watching && !standing && distance > 0 && distance < .5;
+  const stride = state === 'run' ? 2.12 : 1.26;
+  if (moving) rig.phase += distance * Math.PI * 2 / stride;
+  poseModel(rig.model, state, rig.phase, dt, moving);
 }
 function lurkAt(o) { // 오답 → 그 방 문에 더 가까운 괴물 하나가 찾아옴
   const d = doorOutside(lv.rooms[o.room]);
@@ -364,7 +370,10 @@ function updateMonster(dt, sheltered) {
       e.last = m.state;
     }
     rig.g.position.set(m.x, 0, m.z);
-    if (m.yaw !== undefined) rig.g.rotation.y = m.yaw;
+    if (m.yaw !== undefined) {
+      const delta = m.yaw - rig.g.rotation.y;
+      rig.g.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-13 * dt));
+    }
     poseMonster(e, dt);
     if (!sheltered && !repelled && invuln <= 0 && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) < MONSTER_HIT_RANGE) {
       banish(m, { lv, toPlayer });
@@ -439,26 +448,11 @@ for (const w of cr.webs) { // 벽에 걸린 줄 1.05 × 0.85 + 바닥 줄 0.85 �
   scene.add(g);
   Object.assign(w, { kind: 'web', group: g, mat, fmat, spider, phase: Math.random() * 6 });
 }
-const fuzzMat = new THREE.MeshLambertMaterial({ map: decalTex('dust-fuzz'), transparent: true, opacity: 0.85, depthWrite: false });
-const dustMeshes = cr.dusts.map(d => { // 먼지 괴물: 중심 구 0.46 + 작은 구 5개 + 눈 2개
-  const g = new THREE.Group(), roll = new THREE.Group();
-  g.add(roll);
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.23, 14, 10), lam(0x82817b));
-  roll.add(core);
-  const bits = [[0.22, 0.06, 0.1, 0.115, 0xa29d8f], [-0.2, 0.08, 0.06, 0.1, 0x68665f], [0.05, 0.2, -0.12, 0.09, 0xa29d8f], [-0.06, -0.1, 0.2, 0.08, 0x68665f], [0.12, -0.14, -0.16, 0.07, 0xa29d8f]]
-    .map(([x, y, z, r, c]) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), lam(c)); b.position.set(x, y, z); b.userData.home = b.position.clone(); roll.add(b); return b; });
-  for (const s of [core, ...bits]) { const f = new THREE.Mesh(s.geometry, fuzzMat); f.scale.setScalar(1.03); s.add(f); } // 털 결 덧씌움
-  const face = new THREE.Group(), eyeMats = [0xf2e3c4, 0x493a31, 0xfff3dc].map(color => new THREE.MeshBasicMaterial({ color, transparent: true }));
-  for (const x of [-0.069, 0.069]) { // 눈 0.044 × 0.052, 동공 0.021, 반사점 0.006 (07-creatures-polish.md)
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), eyeMats[0]); e.scale.set(0.044, 0.052, 0.016); e.position.set(x, 0.045, 0.218);
-    const p = new THREE.Mesh(new THREE.CircleGeometry(0.0105, 10), eyeMats[1]); p.position.set(x, 0.045, 0.227);
-    const h = new THREE.Mesh(new THREE.CircleGeometry(0.003, 6), eyeMats[2]); h.position.set(x - 0.005, 0.051, 0.228);
-    face.add(e, p, h);
-  }
-  g.add(face);
-  scene.add(g);
-  Object.assign(d, { kind: 'dust', mesh: g, roll, core, bits, face, eyeMats, grow: 0.57, px: d.x, pz: d.z });
-  return g;
+cr.dusts.forEach((d, index) => {
+  const puppet = makeDust(index === 1);
+  puppet.mesh.position.set(d.x, 0, d.z);
+  scene.add(puppet.mesh);
+  Object.assign(d, puppet, { kind: 'dust' });
 });
 // 생쥐 여러 마리 (11-3d-quality.md 2차 모형) · 쥐덫은 하나(놓았다 다시 가져가 또 씀)
 const mouseMeshes = new Map();
@@ -504,24 +498,12 @@ let inWeb = false;
 function updateCreatures(dt, now, sheltered) {
   const ctx = { lv, ok: monsterOk, toPlayer };
   for (const d of cr.dusts) {
+    const x = d.x, z = d.z;
     stepDust(d, dt, ctx);
-    const sc = d.state === 'scatter', target = d.state === 'pile' ? 0.57 : sc ? 0.35 : 1; // 더미 높이 0.26m ↔ 굴러다닐 때 0.46m
-    d.grow += (target - d.grow) * Math.min(1, dt / (sc ? 0.25 : d.state === 'pile' ? 0.45 : 0.65));
-    d.mesh.position.set(d.x, 0.23 * d.grow, d.z);
-    d.core.scale.setScalar(d.grow);
-    d.face.scale.set(d.grow, d.grow * (d.state === 'pile' ? 0.55 / 0.57 : 1), d.grow); // 더미일 때 눈을 반쯤 감음
-    for (const e of d.eyeMats) e.opacity += ((sc ? 0.15 : 1) - e.opacity) * Math.min(1, dt / 0.25);
-    const mx = d.x - d.px, mz = d.z - d.pz;
-    if (mx * mx + mz * mz > 1e-6) d.mesh.rotation.y = Math.atan2(mx, mz); // 눈이 굴러가는 쪽을 봄
-    d.px = d.x; d.pz = d.z;
-    if (sc) d.roll.rotation.x = 0;
-    for (const b of d.bits) { // 흩어짐: 작은 구 5개가 바닥으로 0.20~0.35m 굴러 나감
-      const h = b.userData.home, r = b.geometry.parameters.radius, k = 1 + (0.2 + r) / Math.hypot(h.x, h.z);
-      const tx = sc ? h.x * k : h.x, ty = sc ? r - 0.23 * d.grow : h.y, tz = sc ? h.z * k : h.z;
-      const f = Math.min(1, dt / (sc ? 0.25 : 0.55));
-      b.position.x += (tx - b.position.x) * f; b.position.y += (ty - b.position.y) * f; b.position.z += (tz - b.position.z) * f;
-    }
-    if (d.state === 'roll' || d.state === 'back') d.roll.rotation.x += dt * 3;
+    const dx = d.x - x, dz = d.z - z;
+    const distance = Math.hypot(dx, dz);
+    d.mesh.position.set(d.x, 0, d.z);
+    d.update(dt, d.state, distance, distance ? Math.atan2(dx, dz) : d.mesh.rotation.y);
     if (!sheltered && invuln <= 0 && d.state === 'roll' && Math.hypot(d.x - camera.position.x, d.z - camera.position.z) < 0.7) {
       puffs(d.x, d.z);
       dustHit(d, lv);

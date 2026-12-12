@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const profile = [
   // y from the waist pivot, half-width, half-depth
-  [0.025,.225,.138],[.038,.238,.149],[.095,.238,.145],[.218,.212,.135],
+  [-.028,.225,.138],[.003,.238,.149],[.095,.238,.145],[.218,.212,.135],
   [.36,.226,.148],[.467,.255,.149],[.531,.272,.131],[.565,.211,.112],[.61,.098,.077],
 ];
 function jacketGeometry() {
@@ -70,6 +70,12 @@ export function makeJacket(group) {
   for(const s of [-1,1]){
     const rows=[[.516,.033,.036],[.548,.010,.059],[.584,.032,.077],[.595,.042,.076]];
     panel(0xf0ecdf,rows.map(([y,l,r])=>[y,Math.min(l*s,r*s),Math.max(l*s,r*s)]),.014);
+  }
+  for (const side of [-1,1]) {
+    for (const height of [.13,.166]) {
+      const rows = [[height,.184,.189],[height+.024,.102,.14],[height+.043,.06,.061]];
+      panel(0x2c405c,rows.map(([y,l,r])=>[y,Math.min(side*l,side*r),Math.max(side*l,side*r)]),.003);
+    }
   }
   panel(0x263950,[[.373,.120,.180],[.382,.119,.180]],.008);
   panel(0xefdfc6,[[.381,.124,.175],[.393,.134,.170],[.402,.148,.149]],.010);

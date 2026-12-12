@@ -6,7 +6,7 @@ const coats = new Map();
 const coatColors = new Set([0x75563f, 0x624633, 0x4a352d, 0xa78563, 0x968064, 0x886248, 0x86624b, 0x825f47, 0x73523d]);
 let fibre;
 
-function furMaterial(color) {
+export function furMaterial(color) {
   if (!fibre) {
     fibre = new THREE.TextureLoader().load('assets/textures/bigfoot-fur.png');
     fibre.colorSpace = THREE.SRGBColorSpace;
@@ -16,7 +16,7 @@ function furMaterial(color) {
   return coats.get(color);
 }
 
-function growLocks(mesh, length, seed, keepFaceClear) {
+export function growLocks(mesh, length, seed, keepFaceClear) {
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -33,7 +33,7 @@ function growLocks(mesh, length, seed, keepFaceClear) {
   for (let i = 0; i < verts.count; i += 3) {
     a.fromBufferAttribute(verts,i); b.fromBufferAttribute(verts,i+1); c.fromBufferAttribute(verts,i+2);
     const area = b.clone().sub(a).cross(c.clone().sub(a)).length() * 0.5;
-    const count = Math.floor(area * 630 + random());
+    const count = Math.floor(area * 905 + random());
     na.fromBufferAttribute(normals,i); nb.fromBufferAttribute(normals,i+1); nc.fromBufferAttribute(normals,i+2);
     for (let j = 0; j < count; j++) {
       const u = Math.sqrt(random()), v = random(), wa = 1-u, wb = u*(1-v), wc = u*v;
@@ -51,7 +51,7 @@ function growLocks(mesh, length, seed, keepFaceClear) {
       const ends = [root.clone().addScaledVector(across,-width*.62),root.clone().addScaledVector(across,width*.62),
         mid.clone().addScaledVector(across,-width),mid.clone().addScaledVector(n,width*.42),mid.clone().addScaledVector(across,width),
         root.clone().addScaledVector(along,l).addScaledVector(n,l*.29).addScaledVector(across,curl)];
-      const tint = .83+random()*.47;
+      const tint = .65+random()*.74;
       // The two sides face out on sloped surfaces as well as at the silhouette.
       for (const [i0,i1,i2] of [[0,1,3],[0,3,2],[1,4,3],[2,3,5],[3,4,5]]) {
         const faceNormal=ends[i1].clone().sub(ends[i0]).cross(ends[i2].clone().sub(ends[i0]));
@@ -125,7 +125,7 @@ export function groomGiant(mesh, part, index) {
   // Keep the muzzle, brow ridge and finger pads smooth and readable.
   if ((y>1.86 && z>.17) || (y<.5 && z>.14)) return;
   const long = part.g.includes('어깨') || part.g.includes('팔꿈치') || part.g === '허리';
-  growLocks(mesh,long ? .086 : .049,index+1907,part.g === '목·머리');
+  growLocks(mesh,long ? .113 : .058,index+1907,part.g === '목·머리');
   const mantle = long && y > 1.48 && z < .10;
   mesh.material = furMaterial(mantle ? 0x88715f : part.color);
 }

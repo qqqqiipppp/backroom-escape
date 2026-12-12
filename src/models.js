@@ -1,6 +1,9 @@
+import {dress} from './anatomy.js';
 // 11-3d-quality.md 부품 제작표(models-data.js)로 모형 만들기 · 괴물 자세
 // 좌표: u = x(오른쪽), y = 위, d = z(정면 쪽). 원점 = 밑면 가운데(벽걸이는 등판 뒤 가운데)
 import * as THREE from 'three';
+import { carryTextbook } from './textbook.js';
+import { contactShadow, oval } from './character-detail.js';
 import DATA from './models-data.js';
 import { makeTeacherHead } from './teacher-head.js';
 import { makeJacket } from './teacher-jacket.js';
@@ -43,37 +46,72 @@ export function buildModel(key) {
   };
   for (const name of Object.keys(spec.joints)) make(name);
   for (const [index, p] of spec.parts.entries()) {
-    if (key === 'teacher' && (p.g === '목·머리' || p.g === '허리')) continue;
+    if (key === 'teacher' && ['목·머리','허리','오른 어깨','오른 팔꿈치'].includes(p.g)) continue;
+    if (key==='teacher'||key==='giant') {
+      if (/고관절|무릎|어깨/.test(p.g) || p.g==='골반') continue;
+      if (p.g.endsWith('팔꿈치') && p.pos[1] > (key==='teacher'?1.01:.56)) continue;
+      if (key==='giant' && p.g==='허리') continue;
+    }
     const m = new THREE.Mesh(geometry(p), mat(p.color, p.opacity));
     const parent = p.g && groups[p.g] ? groups[p.g] : root, pp = p.g && pivot[p.g] ? pivot[p.g] : [0, 0, 0];
     m.position.set(p.pos[0] - pp[0], p.pos[1] - pp[1], p.pos[2] - pp[2]);
     m.rotation.set(p.rot[0] * D2R, p.rot[1] * D2R, p.rot[2] * D2R);
-    if (key === 'teacher' && p.cone && p.g === '오른 팔꿈치') {
-      const grip=new THREE.Vector3(.319,.960,.051), tip=new THREE.Vector3(.422,.844,.552);
-      const direction=tip.clone().sub(grip);
-      m.position.copy(grip).lerp(tip,.5).sub(new THREE.Vector3(...pp));
-      m.scale.y=direction.length()/p.cone[2];
-      m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());
-    }
-    if (key === 'teacher' && p.cap && p.g.endsWith('무릎')) m.scale.y=1.05;
     if (key === 'giant') groomGiant(m, p, index);
     parent.add(m);
   }
   if (key === 'teacher') makeJacket(groups['허리']);
-  if (key === 'giant') groups['목·머리'].scale.set(1.20,1.03,1.10);
+  const carry = key === 'teacher' ? carryTextbook(groups['허리']) : null;
+  if (carry) {
+    contactShadow(root,1.11,.72);
+    carry(0,0);
+  }
+  if (key === 'giant') {
+    contactShadow(root,1.85,1.14);
+    const skull = groups['목·머리'];
+    for (const side of ["왼 발목","오른 발목"]) groups[side].scale.set(1.25,1.05,1.25);
+    skull.scale.set(1.25,1.08,1.17);
+    for (const side of [-1,1]) {
+      oval(skull,mat(0xfff0c2),[side*.075,.222,.269],[.005,.005,.004]);
+    }
+  }
+  if (key==='teacher'||key==='giant') dress(root,groups,key==='giant');
   const head = pivot['목·머리'];
   const setExpression = key === 'teacher' ? makeTeacherHead(groups['목·머리'], head[1], head[2]) : null;
-  return { root, groups, spec, setExpression };
+  return { root, groups, spec, setExpression, carry, time: 0, effort: 0, weight: 0 };
 }
 
-// 괴물 자세 (11 자세표): state = walk | run | doll, a = sin(위상). 각 관절을 목표 각도로 부드럽게(k: 0~1)
-export function poseModel(model, state, a, k) {
-  model.setExpression?.(state);
+// Plant one foot while bending the opposite knee on the return swing.
+export function poseModel(model, state, phase, dt, moving) {
+  model.time += dt;
+  model.weight = THREE.MathUtils.damp(model.weight, moving ? 1 : 0, 14, dt);
+  model.effort = THREE.MathUtils.damp(model.effort, state === 'run' ? 1 : 0, 9, dt);
+  const {weight, effort, groups, time} = model;
+  const a = Math.sin(phase) * weight, k = 1 - Math.exp(-15 * dt);
+  model.setExpression?.(state,time,effort);
+  model.carry?.(effort,a);
   const b = Math.max(0, a), c = Math.max(0, -a);
   for (const [name, P] of Object.entries(model.spec.poses)) {
     const g = model.groups[name], t = P[state];
     if (!g || !t) continue;
     const [x, y, z] = t.map(([c0, ka, kb, kc]) => (c0 + ka * a + kb * b + kc * c) * D2R);
     g.rotation.x += (x - g.rotation.x) * k; g.rotation.y += (y - g.rotation.y) * k; g.rotation.z += (z - g.rotation.z) * k;
+  }
+
+  const pelvis = groups['골반'], giant = !model.carry;
+  const sway = Math.cos(phase) * weight;
+  pelvis.position.x = -sway * (giant ? .048 : .026);
+  pelvis.position.y = model.spec.joints['골반'].pivot[1] + sway*sway*(.027+.025*effort) - .02*weight;
+  groups['허리'].rotation.z = sway*(giant ? .061 : .035);
+  groups['허리'].position.y = .005*Math.sin(time*3);
+  groups['목·머리'].rotation.z = -sway*.029;
+  for (const side of [-1,1]) {
+    const prefix = side === 1 ? '오른 ' : '왼 ';
+    const lift = Math.max(0,-side*sway);
+    const hip = groups[prefix+'고관절'], knee = groups[prefix+'무릎'];
+    hip.rotation.x = side*a*(.38+.27*effort) - lift*(.25+.25*effort) - .065;
+    knee.rotation.x = .13 + lift*(.54+.61*effort);
+    groups[prefix+'발목'].rotation.x = -hip.rotation.x-knee.rotation.x+.32*lift;
+    groups[prefix+'어깨'].rotation.x = -side*a*(giant ? .34 : .45) - .08;
+    groups[prefix+'팔꿈치'].rotation.x = -.23-effort*.55+.11*side*sway;
   }
 }

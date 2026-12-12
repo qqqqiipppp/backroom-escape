@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { blink, contactShadow, fluff } from './character-detail.js';
 import { pad } from './doll-shapes.js';
 import { plushMaterial } from './doll-plush.js';
 import { createOtterWalk } from './otter-walk.js';
@@ -35,11 +36,15 @@ function makePuppet() {
   const otter = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
   otter.name = '복도 조개 해달';
   otter.add(body);
-  const blue = plushMaterial('#63B5DC'), sky = plushMaterial('#93D9EA'), darkBlue = plushMaterial('#4E8EB0');
+  contactShadow(otter,.59,.4);
+  const eyes = [];
+  const blue = plushMaterial('#6599af'), sky = plushMaterial('#c7d9d2'), darkBlue = plushMaterial('#44667a');
   const cream = plushMaterial('#F7E8CE'), blush = plushMaterial('#E8879F'), peach = plushMaterial('#FFC5BD');
   const thread = new THREE.MeshLambertMaterial({color:0x344255});
-  const black = new THREE.MeshStandardMaterial({color:0x202833, roughness:.62});
+  const black = new THREE.MeshStandardMaterial({color:0x202833, roughness:.22});
   const glint = new THREE.MeshLambertMaterial({color:0xFFF3D2});
+  fluff(head,0x88bacb,new THREE.Vector3(0,.032,0),new THREE.Vector3(.226,.208,.183),.01,5500,123);
+  fluff(body,0x79adbe,new THREE.Vector3(0,.417,-.009),new THREE.Vector3(.166,.243,.137),.012,4200,18);
   const belly = [0,.417,-.009];
   pad(body,'pear-shaped body',blue,belly,[.166,.243,.137]);
   pad(body,'light belly',sky,[0,.404,.093],[.121,.160,.059]);
@@ -48,11 +53,16 @@ function makePuppet() {
   pad(head,'round head',blue,[0,.032,0],[.226,.208,.183]);
   for (const side of [-1,1]) {
     pad(head,'cream muzzle',cream,[side*.043,-.041,.162],[.060,.041,.045],side*.22);
-    pad(head,'small eye',black,[side*.109,.072,.155],[.015,.022,.013],-side*.09);
-    pad(head,'eye glint',glint,[side*.109-.005,.079,.166],[.005,.006,.004]);
+    const eye = new THREE.Group();
+    eye.position.set(side*.105,.059,.16);
+    head.add(eye);
+    eyes.push(eye);
+    pad(eye,'eye',black,[0,0,0],[.022,.027,.017]);
+    pad(eye,'glint',glint,[-.006,.009,.016],[.006,.007,.003]);
+    for (let j=0;j<3;j++) pad(head,'freckle',thread,[side*(.04+j*.011),-.046+(j%2)*.01,.206],[.003,.003,.003]);
     for (const [dy,slope] of [[.012,.024],[-.003,.002],[-.017,-.021]]) {
       tube(head,thread,[[side*.078,-.035+dy,.199],[side*.111,-.040+dy+slope*.40,.175],
-        [side*.151,-.041+dy+slope,.142]],.0019);
+        [side*.199,-.041+dy+slope,.148]],.0019);
     }
   }
   pad(head,'dark blunt nose',black,[0,-.014,.201],[.039,.026,.018],-.09);
@@ -73,6 +83,7 @@ function makePuppet() {
     body.add(arm);
     pad(arm,'short arm',blue,[side*.022,-.080,0],[.050,.103,.048],side*.19);
     pad(arm,'rounded paw',blue,[side*.012,-.151,.036],[.046,.050,.046]);
+    for (let j=-1;j<=1;j++) pad(arm,'fingers',darkBlue,[side*.012+j*.02,-.18,.058],[.012,.023,.015]);
     if (side === 1) makeShell(arm,blush,peach);
     arms.push(arm);
 
@@ -81,13 +92,15 @@ function makePuppet() {
     body.add(foot);
     pad(foot,'short leg',blue,[0,.015,-.009],[.061,.103,.057]);
     pad(foot,'broad foot',darkBlue,[side*.013,-.085,.050],[.067,.039,.084],side*.06);
+    for (let j=-1;j<=1;j++) pad(foot,'toe',darkBlue,[side*.013+j*.032,-.092,.114],[.02,.022,.027]);
     feet.push(foot);
   }
-  return {otter, body, head, tail, arms, feet};
+  return {otter, body, head, tail, arms, feet, eyes};
 }
 
 export function makeCorridorOtter(lv, corridor, seed, spawn) {
-  const {otter, body, head, tail, arms, feet} = makePuppet();
+  const {otter, body, head, tail, arms, feet, eyes} = makePuppet();
+  let elapsed = 0, phase = 0, effort = 0;
   const motion = createOtterWalk(lv, corridor, seed, spawn);
   const {walk} = motion;
   const forward = new THREE.Vector3();
@@ -100,24 +113,28 @@ export function makeCorridorOtter(lv, corridor, seed, spawn) {
       const before = walk.travelled;
       motion.update(dt,camera.position,forward,otter.rotation.y);
       const running = motion.fleeing, moved = walk.travelled > before;
-      const phase = walk.travelled * Math.PI * 2 / .57;
+      elapsed += dt;
+      blink(eyes, elapsed);
+      effort = THREE.MathUtils.damp(effort, running && moved ? 1 : 0, 11, dt);
+      phase += (walk.travelled-before) * Math.PI * 2 / (.37+.38*effort);
       const swing = moved ? Math.sin(phase) : 0;
       otter.position.set(walk.x,0,walk.z);
       const delta = walk.yaw - otter.rotation.y;
       const speed = running ? 15 : 6;
       otter.rotation.y += THREE.MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta)), -speed*dt, speed*dt);
-      body.position.y = Math.abs(swing) * (running ? .022 : .009);
-      body.rotation.set(running && moved ? .19 : 0,0,swing * .037);
-      head.rotation.set(running ? -.093 : 0,0,-swing * .039);
-      tail.rotation.y = swing * (running ? .33 : .18);
+      body.position.y = swing**2 * (.009+.018*effort);
+      body.rotation.set(effort*.17,swing*.05,swing * .037);
+      head.rotation.set(-.09*effort+.024*Math.sin(elapsed*4),.12*Math.sin(elapsed*2),-swing * .039);
+      tail.rotation.y = Math.sin(phase-.62)*(.26+.25*effort);
       for (let i=0;i<2;i++) {
         const side = i ? 1 : -1;
-        const angle = side * swing * (running ? .48 : .23);
+        const angle = side * swing * (.36+.27*effort);
         arms[i].rotation.x = -angle * (i ? .45 : 1.08) - (i ? .63 : .13);
+        feet[i].position.z = .02 - side*swing*(.022+.052*effort);
         feet[i].rotation.x = angle;
         const c = Math.cos(angle), s = Math.sin(angle);
         const sole = -.085 * c - .050 * s - Math.hypot(.039 * c,.084 * s);
-        const lift = moved ? Math.max(0,side * Math.cos(phase)) * (running ? .055 : .027) : 0;
+        const lift = moved ? Math.max(0,-side * Math.cos(phase)) * (running ? .055 : .027) : 0;
         feet[i].position.y = -body.position.y - sole + lift;
       }
     },
