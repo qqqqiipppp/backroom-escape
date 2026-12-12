@@ -127,7 +127,7 @@ export function makeArmor() {
     oval(body, leather, [side * 0.411, 1.365, -0.013], [0.125, 0.223, 0.127]).rotation.z = side * 0.18;
     for (const [i, y] of [1.43, 1.50, 1.57].entries()) {
       const pauldron = oval(body, i === 2 ? steel : blued, [side * (0.45 - i * 0.017), y, 0.002],
-        [0.164 + i * 0.02, 0.087 + i * 0.011, 0.171 + i * 0.007]);
+        [0.151 + i * 0.017, 0.08 + i * 0.01, 0.171 + i * 0.007]);
       pauldron.rotation.z = -side * 0.35;
     }
     oval(body, brass, [side * 0.388, 1.56, 0.164], [0.031, 0.03, 0.011]);
@@ -145,14 +145,21 @@ export function makeArmor() {
     [0.244, 0.025], [0.237, 0.1], [0.207, 0.167], [0.157, 0.216],
     [0.086, 0.242], [0, 0.247],
   ], 0.94);
-  const eyeLine = [[-0.179, 0.026, 0.153], [-0.112, 0.039, 0.202],
-    [0, 0.025, 0.235], [0.112, 0.039, 0.202], [0.179, 0.026, 0.153]];
-  tubing(head, visor, eyeLine, 0.022);
-  tubing(head, edge, eyeLine.map(([x, y, z]) => [x, y + 0.032, z - 0.003]), 0.014);
+  head.scale.set(0.92, 1, 0.96);
+  body.scale.set(0.8, 1, 0.84);
+  const eyeLine = [[-0.202, 0.041, 0.132], [-0.125, 0.009, 0.196],
+    [0, 0.026, 0.225], [0.125, 0.009, 0.196], [0.202, 0.041, 0.132]];
+  tubing(head, visor, eyeLine, 0.036);
+  tubing(head, edge, eyeLine.map(([x, y, z]) => [x, y + 0.04, z - 0.003]), 0.01);
   tubing(head, edge, [[0, 0.074, 0.224], [0, 0.159, 0.177], [0, 0.217, 0.109], [0, 0.243, -0.015], [0, 0.217, -0.113]], 0.012);
-  oval(head, blued, [0, -0.112, 0.147], [0.164, 0.077, 0.093]);
-  for (const x of [-0.067, -0.033, 0, 0.033, 0.067]) {
-    box(head, visor, [x, -0.114, 0.24 - Math.abs(x) * 0.24], [0.013, 0.047 - Math.abs(x) * 0.19, 0.012], 0.005);
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xfffdf4, emissive: 0x514e48, roughness: 0.4 });
+  box(head, visor, [0, -0.102, 0.199], [0.196, 0.102, 0.056], 0.025);
+  for (const column of [-1.5, -0.5, 0.5, 1.5]) {
+    for (const row of [-1, 1]) {
+      const tooth = box(head, ivory, [column * 0.044, -0.102 + row * 0.021, 0.229 - column ** 2 * 0.003],
+        [0.039, 0.036, 0.014], 0.005);
+      tooth.rotation.y = column * 0.13;
+    }
   }
   for (const s of [-1, 1]) {
     oval(head, brass, [s * 0.228, -0.03, 0.034], [0.021, 0.043, 0.042]);
@@ -171,25 +178,44 @@ export function makeBaton(color) {
   const group = new THREE.Group();
   const lacquer = metal(BATON_COLORS[color], 0.29, 0.36);
   const brass = metal(0xe1c28e, 0.28, 0.61);
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x253243, roughness: 0.9 });
-  const pads = new THREE.MeshStandardMaterial({ color: 0xdce6ed, roughness: 0.52 });
-  const grip = [[0, 0], [0.048, 0.008], [0.054, 0.032], [0.048, 0.083], [0.048, 0.33], [0.042, 0.36], [0, 0.36]];
-  profile(group, rubber, [0, 0, 0], grip);
-  for (const y of [0.1, 0.145, 0.19, 0.235, 0.28]) {
-    profile(group, brass, [0, y, 0], [[0.047, -0.004], [0.05, -0.003], [0.05, 0.005], [0.047, 0.006]]);
-  }
-  profile(group, lacquer, [0, 0, 0], [
-    [0, 0.321], [0.061, 0.322], [0.066, 0.357], [0.049, 0.383],
-    [0.038, 0.666], [0.064, 0.701], [0.077, 0.75], [0.068, 0.782], [0, 0.788],
+  const white = new THREE.MeshStandardMaterial({ color: 0xfafaff, roughness: 0.52, emissive: 0x292933 });
+  profile(group, white, [0, 0, 0], [
+    [0, 0], [0.028, 0], [0.039, 0.006], [0.041, 0.016], [0.041, 0.326], [0, 0.326],
   ]);
-  profile(group, brass, [0, 0.68, 0], [[0.051, 0], [0.057, 0.005], [0.057, 0.021], [0.054, 0.027]]);
+  profile(group, lacquer, [0, 0, 0], [
+    [0, 0.32], [0.041, 0.32], [0.041, 0.7], [0.048, 0.75], [0, 0.77],
+  ]);
+  profile(group, brass, [0, 0.32, 0], [[0.041, 0], [0.042, 0.002], [0.042, 0.012], [0.041, 0.014]]);
   for (const side of [-1, 1]) {
-    tubing(group, lacquer, [[0, 0.75, 0], [side * 0.105, 0.802, 0], [side * 0.155, 0.902, 0],
-      [side * 0.165, 1.005, 0], [side * 0.193, 1.065, 0]], 0.047);
-    oval(group, pads, [side * 0.193, 1.058, 0], [0.057, 0.088, 0.059]).rotation.z = -side * 0.36;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.75, 0), new THREE.Vector3(side * 0.11, 0.79, 0),
+      new THREE.Vector3(side * 0.155, 0.894, 0), new THREE.Vector3(side * 0.162, 1.014, 0),
+      new THREE.Vector3(side * 0.188, 1.079, 0), new THREE.Vector3(side * 0.236, 1.105, 0),
+    ]);
+    // 양 끝으로 갈수록 가늘어지는 곡선
+    const tube = new THREE.TubeGeometry(curve, 32, 0.042, 16);
+    const vertices = tube.attributes.position;
+    for (let i = 0; i <= 32; i++) {
+      const center = curve.getPointAt(i / 32);
+      const taper = THREE.MathUtils.smoothstep(i / 32, 0.73, 1);
+      for (let j = 0; j <= 16; j++) {
+        const index = i * 17 + j;
+        const point = new THREE.Vector3().fromBufferAttribute(vertices, index).lerp(center, taper);
+        vertices.setXYZ(index, point.x, point.y, point.z);
+      }
+    }
+    tube.computeVertexNormals();
+    mesh(group, tube, lacquer, [0, 0, 0]);
+    for (const direction of [-1, 1]) {
+      for (const u of [0.36, 0.51, 0.66, 0.81]) {
+        const tangent = curve.getTangentAt(u);
+        const normal = new THREE.Vector3(tangent.y, -tangent.x, 0).multiplyScalar(side * direction);
+        const point = curve.getPointAt(u).addScaledVector(normal, 0.058);
+        const stud = mesh(group, new THREE.ConeGeometry(0.024, 0.054, 12), white, point.toArray());
+        stud.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+      }
+    }
   }
-  oval(group, brass, [0, 0.751, 0.049], [0.046, 0.046, 0.019]);
-  oval(group, lacquer, [0, 0.751, 0.064], [0.026, 0.026, 0.013]);
   combine(group);
   return group;
 }
