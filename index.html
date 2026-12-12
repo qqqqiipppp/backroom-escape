@@ -290,6 +290,15 @@
   #tiltBox button { height: 56px; padding: 0 16px; font-size: 18px; border-radius: 12px }
   #tiltBox:not(.touchmode) #leanL, #tiltBox:not(.touchmode) #leanR, #tiltBox.pc button { display: none }
   #tiltBox.touchmode #tiltTouch { display: none }
+  /* 그 시절 우리 동네 (seoul) 전용 */
+  body.seoul.started #floorTag { display: block; position: fixed; right: 24px; top: 196px; width: 240px; text-align: center; font-size: 18px; color: #fff3dc; text-shadow: 0 1px 3px #000; pointer-events: none }
+  body.seoul #map { height: 160px }
+  body.seoul #clues { gap: 4px } body.seoul #clues .c { width: 24px; font-size: 16px } body.seoul #clues .c.got { border-color: var(--gold) }
+  body.seoul #clues .key { width: 46px } body.seoul #clues .tool { font-size: 28px; opacity: .3 } body.seoul #clues .key.has .tool { opacity: 1 }
+  body.seoul #parts .s { font-size: 13px; text-align: center; line-height: 1.1; color: #fff3dc }
+  body.seoul #items .bike { right: 152px } body.seoul #items .bike .ico { font-size: 30px }
+  #trainWindow { display: none }
+  #trainWindow.on { display: block; position: fixed; inset: 0; border: 70px solid #3a5a4a; border-radius: 40px; box-shadow: inset 0 0 0 10px #2a3a32; pointer-events: none; z-index: 3 }
 </style>
 <script type="importmap">
 { "imports": {
@@ -327,6 +336,7 @@
 <button id="jumpBtn">점프</button>
 <button id="ctxBtn"></button>
 <div id="floorTag"></div>
+<div id="trainWindow"></div>
 <div id="tiltBox"><div class="tt"></div><div class="tb"><button id="leanL">◀</button><button id="tiltTouch">터치로 조작하기</button><button id="leanR">▶</button></div></div>
 <div id="start">
   <h1>숨겨진 다락방</h1>

@@ -10,6 +10,6 @@ export const GAME_THEMES = [
     load: () => import('./attic.js'),
   },
   { id: 'house', name: '작아진 우리 집', ready: true, load: () => import('./house.js'), goal: ['키가 25cm로 작아졌어요! 집 안에서 단서 6개를 모으고 지하실에서 잠금장치를 풀 도구를 찾아 펫도어로 탈출하세요!'] },
-  { id: 'seoul', name: '그 시절 우리 동네', ready: false, goal: ['1980년대 서울의 여름방학이에요. 건물 8곳에서 기차표 조각을 하나씩 모으세요. 기차역에서 표를 받고 기차에 올라타세요!'] },
+  { id: 'seoul', name: '그 시절 우리 동네', ready: true, load: () => import('./seoul.js'), goal: ['1980년대 서울의 여름방학이에요. 건물 8곳에서 기차표 조각을 하나씩 모으세요. 기차역에서 표를 받고 기차에 올라타세요!'] },
 ];
 export const themeById = id => GAME_THEMES.find(t => t.id === id) || null;

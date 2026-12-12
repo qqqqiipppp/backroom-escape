@@ -269,3 +269,9 @@ test('추격: 가까우면 쫓아와 닿음, 안전한 방·숨은 상태면 안
   assert.ok(Math.hypot(d.x - p.x, d.z - p.z) > 0.3, '숨으면 쫓지 않음');
   void x0;
 });
+
+test('0·음수 시간 간격에도 위치가 NaN이 되지 않음', () => {
+  const Wd = world(1), b = makeBody(3, LEVELS.U, 3);
+  step(Wd, b, { mx: 0, mz: 0 }, -0.01); step(Wd, b, { mx: 0, mz: 0 }, 0);
+  assert.ok([b.x, b.y, b.z, b.vx, b.vz].every(Number.isFinite));
+});

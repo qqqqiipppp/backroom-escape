@@ -146,6 +146,7 @@ export function doContext(Wd, b, act) {
 export function step(Wd, b, inp, dt) {
   const ev = [];
   dt = Math.min(dt, PHYS.maxDt);
+  if (!(dt > 0)) return ev;
   const n = Math.max(1, Math.ceil(dt / PHYS.subStep)), h = dt / n;
   let jump = !!inp.jump;
   for (let k = 0; k < n; k++) {

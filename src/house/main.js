@@ -433,7 +433,7 @@ const actBtn = $('act'), ctxBtn = $('ctxBtn'), promptEl = $('prompt');
 const timeEl = $('timeText');
 let mapT = 0, bob = 0;
 function frame(now) {
-  const dt = Math.min(PHYS.maxDt, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(PHYS.maxDt, (now - last) / 1000)); last = now; // 계속하기 직후 rAF 시각이 더 이를 수 있음 → 음수 방지
   const active = canAct();
   // 시점: 터치는 회전 관성(PHYS.turnSmooth), PC는 포인터 잠금이 바로 돌림
   if (TOUCH) {
