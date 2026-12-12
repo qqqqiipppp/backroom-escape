@@ -41,7 +41,30 @@
   #unitBox a { display: block; margin-top: 10px; color: #e9c386; font-size: 17px }
   #unitBox a.diffBtn { display: flex; align-items: baseline; gap: 12px; margin: 10px 0 0; padding: 12px 16px; border-radius: 12px; background: #f0c77f; color: #2c2017; text-decoration: none; font-size: 17px }
   #unitBox a.diffBtn b { font-size: 24px; min-width: 96px }
-  #start button { position: absolute; left: 76px; top: 487px; width: 264px; height: 80px; font-size: 28px; font-weight: bold; background: var(--gold); color: var(--ink) }
+  #start #startBtn { position: absolute; left: 76px; top: 487px; width: 264px; height: 80px; font-size: 28px; font-weight: bold; background: var(--gold); color: var(--ink) }
+  #start #startBtn:disabled { background: #6b5a44; color: #c8b496; cursor: not-allowed }
+  #startWhy { position: absolute; left: 78px; top: 582px; width: 560px; font-size: 20px; color: #f0c77f }
+  #startWhy a { color: #fff3dc }
+  #start { cursor: default }
+  #unitBox { top: 70px !important; max-height: 680px; overflow-y: auto }
+  #unitBox .hd2 { font-size: 19px; font-weight: bold; margin: 12px 0 4px }
+  #unitBox .opts { display: flex; gap: 8px }
+  #unitBox button.opt { flex: 1; min-height: 58px; padding: 6px 4px; font-size: 15px !important; word-break: keep-all; border-radius: 12px; border: 2px solid #bd9859; background: #2b211b; color: #fff3dc; font-size: 16px; line-height: 1.25; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer }
+  #unitBox button.opt b { font-size: 19px }
+  #unitBox button.opt small { font-size: 12.5px; color: #c8b496 }
+  #unitBox button.opt.on { background: #f0c77f; color: #2c2017; border-color: #f0c77f }
+  #unitBox button.opt.on small { color: #5a4228 }
+  #unitBox button.opt:disabled { opacity: .45; cursor: not-allowed }
+  #unitBox select:disabled { opacity: .5 }
+  #unitBox .small { font-size: 15px }
+  #brief { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 640px; padding: 30px 36px; border-radius: 20px; z-index: 6; font-size: 22px }
+  #brief[hidden] { display: none }
+  #brief .bt { font-size: 32px; font-weight: 900; margin-bottom: 6px }
+  #brief .bu { color: #f0c77f; font-size: 18px; margin-bottom: 12px }
+  #brief ul { margin: 0 0 22px; padding-left: 26px; line-height: 1.6 }
+  #brief button { width: 100%; height: 68px; font-size: 26px; font-weight: bold; background: var(--gold); color: var(--ink); border-radius: 14px }
+  #goalBtn { position: fixed; left: 532px; top: 84px; height: 48px; padding: 0 16px; font-size: 18px; color: var(--paper, #fff3dc); border-radius: 12px; z-index: 5 }
+  body:not(.started) #goalBtn { display: none }
 
   /* 진행 패널 */
   #hudp { position: fixed; left: 24px; top: 24px; width: 324px; min-height: 190px; padding: 12px 20px 14px; pointer-events: none }
@@ -277,6 +300,7 @@
 <div id="hurt"></div>
 <button id="soundBtn" class="wood"></button>
 <button id="restartBtn" class="wood">처음부터 다시</button>
+<button id="goalBtn" class="wood">목표 보기</button>
 <div id="stick"><div id="knob"></div><div class="runTag">달리는 중!</div></div>
 <div id="items"></div>
 <button id="boardBtn">정답판</button>
@@ -286,8 +310,13 @@
 <div id="start">
   <h1>숨겨진 다락방</h1>
   <p id="startHelp">화면 왼쪽을 밀어 걷고, 끝까지 밀면 달려요. 오른쪽을 밀어 둘러봐요.<br>물건 앞에서는 조사하기를 눌러요.</p>
-  <button id="startBtn">게임 시작</button>
+  <button id="startBtn" disabled>게임 시작</button>
+  <div id="startWhy" role="status"></div>
   <div id="unitBox" class="wood"></div>
+</div>
+<div id="brief" class="wood" role="dialog" aria-modal="true" hidden>
+  <div class="bt"></div><div class="bu"></div><ul></ul>
+  <button id="briefGo" type="button">확인하고 시작하기</button>
 </div>
 <div id="panel"></div>
 <div id="board"></div>
@@ -298,6 +327,6 @@
 const fit = () => document.documentElement.style.setProperty('--s', Math.max(0.6, Math.min(1, innerWidth / 1280, innerHeight / 800)));
 fit(); addEventListener('resize', fit);
 </script>
-<script type="module" src="src/main.js?v=armor"></script>
+<script type="module" src="src/launcher.js"></script>
 </body>
 </html>

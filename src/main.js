@@ -18,7 +18,7 @@ import { armorPosition, armorQuestions } from './armor-challenge.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
-import { loadCatalog, chooser, unitLabel, validId, loadPack } from './catalog.js';
+import { getConfig } from './session-config.js';
 const { sfx } = sound;
 import { walkable, flowField, createMonster, stepMonster, repelMonster, alertLurk, banish, doorOutside, MONSTER_HIT_RANGE } from './monster.js?v=armor';
 import * as ui from './ui.js?v=armor';
@@ -41,17 +41,16 @@ const LOOK_SPEED = 0.005; // 터치 드래그 1px당 회전(rad)
 const MAX_PITCH = Math.PI / 4; // 위아래 시점은 ±45°까지 (방향 감각을 잃지 않게)
 if (TOUCH) document.body.classList.add('touch');
 
-// ?seed=123 으로 같은 맵 재현
-const seed = Number(new URLSearchParams(location.search).get('seed')) || (Math.random() * 1e9 | 0);
-const params = new URLSearchParams(location.search);
+// 시작 화면(launcher.js)이 검증한 설정으로만 만듦: 단원 팩·난이도·시드 (샘플 문제로 대신하지 않음)
+const cfg = getConfig();
+const seed = cfg.seed;
+const params = new URLSearchParams(location.search); // debug·norender 확인용
 const lv = generateLevel(seed);
 document.getElementById('hud').textContent = `seed ${seed}`;
-// 문제 팩: ?pack=단원 id (data/packs/<id>.json, 목록은 data/packs/index.json). 없거나 못 읽으면 샘플(data/questions.json)
-const packId = validId(params.get('pack')) ? params.get('pack') : null;
-const pack = (packId && await loadPack(packId)) || await (await fetch('data/questions.json')).json();
+const pack = cfg.pack;
 const trivia = (await fetch('data/trivia.json').then(r => r.json()).catch(() => ({ questions: [] }))).questions; // 복도 상식 퀴즈
 
-const diff = DIFF[params.get('diff')] ? params.get('diff') : null; // 학생이 고른 난이도 (hard·mid·easy)
+const diff = cfg.diff; // 학생이 고른 난이도 (hard·mid·easy)
 const game = setupGame(lv, pack, seed, diff);
 // 다시 하기: 단원·난이도는 그대로 두고 맵(seed)만 정함 (없으면 새 맵)
 const again = s => { const q = new URLSearchParams(location.search); s ? q.set('seed', s) : q.delete('seed'); return `${location.pathname}?${q}`; };
@@ -733,60 +732,43 @@ document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard
 // ---------- 조작 ----------
 const controls = new PointerLockControls(camera, document.body);
 controls.minPolarAngle = Math.PI / 2 - MAX_PITCH; controls.maxPolarAngle = Math.PI / 2 + MAX_PITCH;
-const startEl = document.getElementById('start');
-let needDiff = !(packId && pack.title && diff); // 단원·난이도를 아직 안 고름 → 고를 때까지 시작하지 않음 (단원 목록을 불러오기 전에 눌러도 시작되지 않게 바로 정함)
-if (needDiff) document.getElementById('startBtn').style.visibility = 'hidden';
-// 시작 화면 단원 칸: QR로 들어오면(?pack) 단원 이름만, 아니면 학년·학기·과목·단원 고르기 (고르면 그 단원으로 다시 열림)
-{
-  const box = document.getElementById('unitBox');
-  box.addEventListener('click', e => e.stopPropagation()); // 고르는 동안 게임이 시작되지 않게
-  loadCatalog().then(cat => {
-    const unit = cat.units.find(u => u.id === packId);
-    if (unit && pack.title) {
-      const withDiff = d => { const q = new URLSearchParams(location.search); d ? q.set('diff', d) : q.delete('diff'); return `?${q}`; };
-      if (diff) {
-        box.innerHTML = `<div class="now">${unitLabel(unit)}</div><div class="now">난이도: <b>${DIFF[diff].label}</b></div><a href="${withDiff(null)}">난이도 다시 고르기</a><a href="?">다른 단원 고르기</a>`;
-        return;
-      }
-      // 난이도를 아직 안 골랐으면 고르기 전까지 게임을 시작하지 않음 (사용자 요청 12-10)
-      box.innerHTML = `<div class="now">${unitLabel(unit)}</div><div class="hd">난이도를 골라요</div>` +
-        [['hard', '어려운 문제가 많아요'], ['mid', '보통 문제가 많아요'], ['easy', '쉬운 문제가 많아요']]
-          .map(([k, t]) => `<a class="diffBtn" href="${withDiff(k)}"><b>${DIFF[k].label}</b><span>${t}</span></a>`).join('') + '<a href="?">다른 단원 고르기</a>';
-      return;
-    }
-    box.innerHTML = `<div class="hd">단원 고르기</div>${packId ? '<div class="warn">이 단원 문제를 찾지 못했어요. 단원을 다시 골라 주세요.</div>' : ''}`;
-    const go = u => { if (u?.ready) location.search = `?pack=${u.id}`; };
-    const c = chooser(box, cat.units, packId, (u, picked) => picked && go(u)); // 학년·학기·과목만 바꿀 때는 그대로
-    const open = document.createElement('button');
-    open.className = 'openUnit'; open.textContent = '이 단원으로 열기';
-    open.onclick = () => go(c.current());
-    box.append(open);
-    box.insertAdjacentHTML('beforeend', '<a href="teacher.html">선생님: 단원 QR 만들기</a>');
-  }).catch(() => { needDiff = false; document.getElementById('startBtn').style.visibility = ''; box.style.display = 'none'; });
-}
-let playing = false, inUI = false, startTime = 0; // playing: 터치 기기에서 시작했는지
-if (!TOUCH) document.getElementById('startHelp').innerHTML = 'WASD로 걷고 마우스로 둘러봐요. Shift를 누르면 달려요.<br>조사하기 E · 손전등 F · 인형 G';
-startEl.addEventListener('click', () => {
-  if (needDiff) { const b = document.getElementById('unitBox'); b.animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], 300); return; }
-  sound.start();
-  startTime ||= performance.now();
-  document.body.classList.add('started');
-  if (!TOUCH) return controls.lock();
-  playing = true; startEl.style.display = 'none';
-  document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
-});
-controls.addEventListener('lock', () => (startEl.style.display = 'none'));
-controls.addEventListener('unlock', () => { if (!inUI) startEl.style.display = 'flex'; });
-document.addEventListener('pointerlockerror', () => (startEl.style.display = 'flex'));
+let playing = false, inUI = false, startTime = 0, pausedAt = 0; // playing: 터치 기기에서 진행 중 · pausedAt: 목표 안내로 멈춘 시각
+// 테마 세션 (launcher.js가 씀): 목표 확인 → start, 멈춤 → pause(onPause로 목표 안내) → 계속하기 → resume
+export const session = {
+  onPause: null,
+  isPlaying: () => !!startTime && !pausedAt && !game.escaped && game.hearts > 0,
+  start() { // '확인하고 시작하기' 클릭 안에서 불림: 이때부터 입력·시간·괴물이 움직임
+    if (startTime) return;
+    sound.start();
+    startTime = performance.now();
+    document.body.classList.add('started');
+    if (!TOUCH) return controls.lock();
+    playing = true;
+    document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  },
+  pause() { // 시간·괴물·입력 정지 후 목표 안내
+    if (!startTime || pausedAt || game.escaped || game.hearts <= 0) return;
+    pausedAt = performance.now(); playing = false; keys.clear();
+    if (!TOUCH && controls.isLocked) controls.unlock(); // 풀린 뒤 오는 unlock 알림은 이미 멈춰 있어 무시됨
+    session.onPause?.();
+  },
+  resume() { // '계속하기' 클릭 안에서 불림
+    if (!pausedAt) return;
+    startTime += performance.now() - pausedAt; pausedAt = 0; last = performance.now();
+    if (!TOUCH) controls.lock(); else playing = true;
+  },
+};
+// PC: Esc로 잠금이 풀리면(창을 연 때가 아니면) 멈추고 목표 안내 · 잠금 실패도 같은 길로 다시 시도
+controls.addEventListener('unlock', () => { if (!inUI) session.pause(); });
+document.addEventListener('pointerlockerror', () => { if (startTime && !pausedAt) { pausedAt = performance.now(); session.onPause?.(); } });
 // 처음부터 다시: 확인 후 같은 단원으로 돌아가 난이도부터 다시 고름 (사용자 요청 12-11)
 document.getElementById('restartBtn').addEventListener('click', e => {
   e.stopPropagation();
   if (ui.isOpen()) return; // 문제 창이 열려 있을 때는 무시
-  openUI(); startEl.style.display = 'none';
-  ui.message('처음부터 다시', '다시 시작하시겠습니까?\n난이도부터 다시 골라요.', '예', () => {
-    const q = new URLSearchParams(location.search); q.delete('diff'); q.delete('seed');
-    location.href = `${location.pathname}${q.size ? `?${q}` : ''}`;
-  }, ['아니오', closeUI]);
+  openUI();
+  ui.message('처음부터 다시', '다시 시작하시겠습니까?\n테마와 난이도부터 다시 골라요.', '예', () => {
+    location.href = `${location.pathname}?pack=${encodeURIComponent(cfg.unitId)}`;
+  }, ['아니오', () => (pausedAt ? (inUI = false) : closeUI())]); // 멈춘 중이면 목표 안내로 그대로 둠
 });
 
 // 창을 열 때 PC는 마우스 잠금을 풀고, 닫을 때 다시 잠금
@@ -942,7 +924,7 @@ function interactionTarget(now) {
   }
   return targetObject();
 }
-const canInteract = () => (controls.isLocked || playing) && !!startTime && !ui.isOpen() && !game.escaped && game.hearts > 0;
+const canInteract = () => (controls.isLocked || playing) && !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0;
 function interact() {
   if (!canInteract()) return;
   const now = performance.now(), t = interactionTarget(now);
@@ -1055,7 +1037,7 @@ function frame(now) {
   }
   camera.position.y = EYE + Math.sin(bob) * 0.04;
 
-  if (startTime && !game.escaped && game.hearts > 0) {
+  if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
     const sheltered = ui.isArmorQuizOpen();
     updateMonster(dt, sheltered);
     updateCreatures(dt, now, sheltered);
@@ -1115,7 +1097,7 @@ function frame(now) {
     if (r !== partsRoom) { partsRoom = r; drawParts(); }
   }
   if (startTime && !game.escaped && game.hearts > 0) {
-    const t = Math.floor((now - startTime) / 1000);
+    const t = Math.floor(((pausedAt || now) - startTime) / 1000); // 멈춘 동안은 시간이 가지 않음
     timeEl.textContent = `탐색 시간 ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   }
   if (!NORENDER) renderer.render(scene, camera);
