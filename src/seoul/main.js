@@ -6,6 +6,8 @@ import { makeRng } from '../maze.js';
 import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, TREES, LAMPS, LAUNDRY, TRAIN_DOOR, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, MAIN_SIZE, propBox } from './layout.js';
 import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
 import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, extraSeal, onReward, talk, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, isSafe, npcsIn, FOLLOW } from './town.js';
+import { bakeStatic } from '../art/kit.js';
+import { building, poles, walls as townWalls, roads as townRoads, floorMat, wallMat, interiorProp, interiorDecor, ticketPieceTex, TICKET } from './dress.js';
 import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../game.js';
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
@@ -54,36 +56,30 @@ function label(text, color = '#fff3dc') {
 // 바깥 (도로·건물 20채·가로등·나무·빨래)
 const outdoor = new THREE.Group(); scene.add(outdoor);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(TOWN.w, TOWN.d), mat(0xb8a888)); ground.rotation.x = -Math.PI / 2; ground.position.set(TOWN.w / 2, -0.01, TOWN.d / 2); outdoor.add(ground);
-for (const r of ROADS) { const m = new THREE.Mesh(new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0), mat(r.name === '큰길' ? 0x5a5a5e : 0x8a8478)); m.rotation.x = -Math.PI / 2; m.position.set((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2); outdoor.add(m); }
+townRoads(outdoor); townWalls(outdoor); // 6-A: 아스팔트·중앙선·연석, 둘레 담벼락·고무대야·평상·장독
 const hill = new THREE.Mesh(new THREE.PlaneGeometry(4, Math.hypot(16, 2)), mat(0x8a8478)); hill.rotation.x = -Math.PI / 2 + Math.atan2(2, 16); hill.position.set(45, 1.0, 52); outdoor.add(hill);
 const windowMats = [];
 const doors = {};
+const SIGN_BG = { home: '#6a5a4a', stationery: '#3d6a8a', photo: '#5a5a6a', arcade: '#4a3a6a', chinese: '#af4939', station: '#2a4a6a', school: '#2f5a3a', hospital: '#2f8f4a', store: '#3a6a4a', bath: '#3a5a7a' }; // 바랜 간판색
 for (const b of BUILDINGS) {
   const g = new THREE.Group(); outdoor.add(g);
-  boxAt(g, b.x0, b.x1, 0, b.h, b.z0, b.z1, mat(b.color));
-  boxAt(g, b.x0 - 0.3, b.x1 + 0.3, b.h, b.h + 0.3, b.z0 - 0.3, b.z1 + 0.3, mat(b.roof));
+  building(g, b, windowMats); // 6-A: 외벽 재질·지붕·창틀·물탱크·대문 (dress.js)
   const fz = b.front === 's' ? b.z0 - 0.02 : b.front === 'n' ? b.z1 + 0.02 : (b.z0 > 30 ? b.z0 - 0.02 : b.z1 + 0.02), out = fz < (b.z0 + b.z1) / 2 ? -1 : 1;
-  const wm = new THREE.MeshLambertMaterial({ color: 0x9ab8c8, emissive: 0xffd890, emissiveIntensity: 0 }); windowMats.push(wm);
-  for (let x = b.x0 + 1.2; x < b.x1 - 0.8; x += 2.2) for (let y = 1.4; y < b.h - 0.8; y += 2.4) {
-    if (b.enter && Math.abs(x - b.door) < 1.1 && y < 2.5) continue;
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.9), wm); w.position.set(x, y, fz + out * 0.01); w.rotation.y = out < 0 ? Math.PI : 0; g.add(w);
-  }
   if (!b.enter) continue;
   // 입장 가능: 문(경첩으로 돎) + 손잡이 + 간판
   const pivot = new THREE.Group(); pivot.position.set(b.door - 0.6, 0, fz + out * 0.03); g.add(pivot);
-  const panel = boxAt(pivot, 0, 1.2, 0, 2.1, -0.04, 0.04, mat(0x6a4a32));
+  const panel = boxAt(pivot, 0, 1.2, 0, 2.1, -0.04, 0.04, mat(b.safe ? 0x42767b : 0x6a4a32));
   const knob = boxAt(pivot, 1.0, 1.1, 1.0, 1.1, out * 0.06 - 0.03, out * 0.06 + 0.03, mat(0xd8b860));
+  boxAt(pivot, 0.15, 1.05, 1.25, 1.95, out * 0.045 - 0.005, out * 0.045 + 0.005, new THREE.MeshPhongMaterial({ color: 0xbcd4dc, shininess: 90, transparent: true, opacity: 0.55 })); // 유리 (문짝과 함께 돎)
+  boxAt(pivot, 0.05, 1.15, 0.05, 0.3, out * 0.045 - 0.005, out * 0.045 + 0.005, mat(0xa8acb0)); // 아래 금속판
+  for (const y of [0.3, 1.8]) boxAt(pivot, -0.02, 0.04, y, y + 0.14, -0.05, 0.05, mat(0x8a8a8a)); // 경첩
   void panel;
   doors[b.id] = { pivot, knob, open: 0 };
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(4, b.x1 - b.x0 - 0.4), 0.9), new THREE.MeshBasicMaterial({ map: signTex(b.name) }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(4, b.x1 - b.x0 - 0.4), 0.9), new THREE.MeshLambertMaterial({ map: signTex(b.name, '#f6efdc', SIGN_BG[b.id] || '#af4939') }));
   sign.position.set(b.door, 2.7, fz + out * 0.05); sign.rotation.y = out < 0 ? Math.PI : 0; g.add(sign);
 }
 const lampMats = [], lampLights = [];
-for (const [x, z] of LAMPS) {
-  boxAt(outdoor, x - 0.08, x + 0.08, 0, 4, z - 0.08, z + 0.08, mat(0x4a4a4a));
-  const m = new THREE.MeshLambertMaterial({ color: 0xeeeeee, emissive: 0xffd890, emissiveIntensity: 0 }); lampMats.push(m);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), m); bulb.position.set(x, 4.1, z); outdoor.add(bulb);
-}
+poles(outdoor, lampMats); // 6-A: 전봇대(가로등 충돌 자리 그대로) + 처진 전선
 for (const [x, z] of LAMPS.filter((_, i) => i % 2 === 0)) { const l = new THREE.PointLight(0xffd890, 0, 18, 1.5); l.position.set(x, 4, z); outdoor.add(l); lampLights.push(l); }
 const sway = [];
 for (const [x, z] of TREES) {
@@ -98,6 +94,10 @@ for (const [x0, z0, x1, z1] of LAUNDRY) {
   }
 }
 
+{ // 6-A: 움직이지 않는 바깥 장식을 재질별로 합침 (문짝·흔들리는 나무·빨래는 그대로)
+  const keep = new Set([...Object.values(doors).map(d => d.pivot), ...sway.map(s => s.m)]);
+  bakeStatic(outdoor, o => keep.has(o));
+}
 // 실내: 처음 들어갈 때 만듦 (필요할 때 불러옴)
 const interiors = {};
 const chosenSubs = id => game.objects.filter(o => o.room === id && o.kind === 'furniture');
@@ -108,15 +108,22 @@ function buildInterior(id) {
   const I = INTERIORS[id];
   if (!I) throw new Error(`실내 없음: ${id}`);
   const g = new THREE.Group(); g.visible = false; scene.add(g);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(I.w, I.d), mat(I.floor)); floor.rotation.x = -Math.PI / 2; floor.position.set(I.w / 2, 0, I.d / 2); g.add(floor);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(I.w, I.d), floorMat(id, I)); // 6-A 바닥 재질 floor.rotation.x = -Math.PI / 2; floor.position.set(I.w / 2, 0, I.d / 2); g.add(floor);
   boxAt(g, -0.2, I.w + 0.2, 3.0, 3.1, -0.2, I.d + 0.2, mat(0xf0ece0));
   const boxes = [...interiorBoxes(id, chosenSubs(id).map(o => ({ x: o.x, z: o.z, size: o.size, name: o.name }))), ...mainsIn(id).map(o => ({ x0: o.x - MAIN_SIZE / 2, x1: o.x + MAIN_SIZE / 2, z0: o.z - MAIN_SIZE / 2, z1: o.z + MAIN_SIZE / 2, kind: 'main' }))];
   let exitDoor = null;
-  for (const b of boxes) {
-    const h = b.kind === 'wall' ? 3 : b.kind === 'door' ? 2.1 : b.kind === 'main' ? 0.75 : b.h || 1;
-    const m = boxAt(g, b.x0, b.x1, 0, h, b.z0, b.z1, mat(b.kind === 'wall' ? I.color : b.kind === 'door' ? 0x6a4a32 : b.kind === 'main' ? 0x3a7a9a : b.color ?? 0x8a6a4e));
-    if (b.kind === 'door') exitDoor = m;
+  for (const b of boxes) { // 6-A: 벽 회벽, 문은 경첩 축으로 도는 문짝(손잡이·유리 함께), 가구·기물은 이름별 모형 (dress.js)
+    if (b.kind === 'wall') { boxAt(g, b.x0, b.x1, 0, 3, b.z0, b.z1, wallMat(I, Math.max(b.x1 - b.x0, b.z1 - b.z0), 3)); continue; }
+    if (b.kind === 'door') {
+      exitDoor = new THREE.Group(); exitDoor.position.set(b.x0, 0, (b.z0 + b.z1) / 2); g.add(exitDoor);
+      boxAt(exitDoor, 0, b.x1 - b.x0, 0, 2.1, -0.04, 0.04, mat(0x6a4a32)); boxAt(exitDoor, 0.15, b.x1 - b.x0 - 0.15, 1.25, 1.95, 0.04, 0.05, new THREE.MeshPhongMaterial({ color: 0xbcd4dc, shininess: 90, transparent: true, opacity: 0.55 }));
+      boxAt(exitDoor, b.x1 - b.x0 - 0.2, b.x1 - b.x0 - 0.1, 1.0, 1.1, 0.05, 0.11, mat(0xd8b860)); boxAt(g, b.x0 - 0.12, b.x0, 0, 2.25, b.z0 - 0.02, b.z1 + 0.12, mat(0x5a4434)); boxAt(g, b.x1, b.x1 + 0.12, 0, 2.25, b.z0 - 0.02, b.z1 + 0.12, mat(0x5a4434)); boxAt(g, b.x0 - 0.12, b.x1 + 0.12, 2.1, 2.25, b.z0 - 0.02, b.z1 + 0.12, mat(0x5a4434));
+      const ex = label('나가는 문', '#ffe9a8'); ex.position.set((b.x0 + b.x1) / 2, 2.45, 0.2); g.add(ex); continue;
+    }
+    if (b.kind === 'main') { mainStand(g, b, id); continue; }
+    interiorProp(g, b, b.name);
   }
+  interiorDecor(g, id, I);
   if (I.dark) { const red = new THREE.PointLight(0xff4a3a, 1.2, 6); red.position.set(7.2, 2.6, 3); g.add(red); }
   const lamp = new THREE.PointLight(0xfff0d8, I.dark ? 0.4 : 1.1, 18, 1.2); lamp.position.set(I.w / 2, 2.8, I.d / 2); g.add(lamp);
   if (I.fan) { const fan = new THREE.Group(); fan.position.set(I.fan[0], 2.9, I.fan[1]); for (let k = 0; k < 3; k++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.14), mat(0xd8d0c0)); bl.rotation.y = k * Math.PI * 2 / 3; bl.position.set(Math.cos(k * 2.094) * 0.0, 0, 0); fan.add(bl); } g.add(fan); sway.push({ m: fan, spin: 3 }); }
@@ -126,7 +133,7 @@ function buildInterior(id) {
     const tag = label(o.name); tag.position.y = gem.position.y + 0.3;
     mk.add(gem, tag); g.add(mk); markers[o.id] = { g: mk, gem, tag };
     if (id === 'photo' && o.kind === 'clue') { // 인화지: 정답 뒤 조각이 서서히 나타남
-      const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.3), new THREE.MeshBasicMaterial({ map: signTex(`기차표 조각 ${o.no}`, '#2a2a2a', '#f4f0e6', 256, 128, 34), transparent: true, opacity: 0 }));
+      const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.21), new THREE.MeshBasicMaterial({ map: ticketPieceTex(o.no), transparent: true, opacity: 0 })); // 같은 기차표의 조각이 서서히
       paper.rotation.x = -Math.PI / 2; paper.position.set(o.x, 0.77, o.z); g.add(paper); markers[o.id].paper = paper;
     }
   }
@@ -140,6 +147,8 @@ function buildInterior(id) {
   });
   let trainDoor = null;
   if (I.train) { trainDoor = boxAt(g, 14.15, 14.2, 0.3, 2.3, 4.4, 5.6, mat(0xd8d0a0)); const t = label('기차 타는 문', '#ffe9a8'); t.position.set(13.8, 2.6, 5); g.add(t); }
+  const keep = new Set([exitDoor, trainDoor, ...game.objects.filter(o => o.room === id).flatMap(o => [markers[o.id]?.g, markers[o.id]?.paper]), ...sway.map(s => s.m)]);
+  bakeStatic(g, o => keep.has(o)); // 6-A: 움직이지 않는 실내 장식 합침
   return (interiors[id] = { g, boxes, npcs, exitDoor, trainDoor, w: I.w, d: I.d, grid: null });
 }
 const outBoxes = outdoorBoxes();
@@ -159,7 +168,7 @@ function updateStatus() {
   const cs = clues(game);
   $('clueCount').textContent = `기차표 조각 ${pieces(game)}/${cs.length}`;
   const pg = progress(game); $('progText').textContent = `교과 문제 ${pg.done}/${pg.total}`;
-  $('clues').innerHTML = cs.map(o => `<div class="c${o.solved ? ' got' : ''}"><small>${o.no}</small>${o.solved ? '✓' : '?'}</div>`).join('')
+  $('clues').innerHTML = cs.map(o => `<div class="c${o.solved ? ' got' : ''}" title="기차표 조각 ${o.no}"><small>${o.no}</small>${o.solved ? `<i>${TICKET[o.no - 1]}</i>` : '?'}</div>`).join('') // 8조각이 한 장의 기차표
     + `<div class="key${game.flags.has('npc') ? ' has' : ''}" title="기차표"><span class="tool">🎫</span></div>`;
   const hearts = $('hearts');
   hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<svg viewBox="0 0 24 22" class="${game.hearts >= i + 1 ? 'full' : game.hearts > i ? 'half' : ''}"><path d="M12 21C9 19 1.5 14 1.5 7.5A5.3 5.3 0 0 1 12 5a5.3 5.3 0 0 1 10.5 2.5C22.5 14 15 19 12 21z"/></svg>`).join('');
@@ -179,7 +188,7 @@ updateStatus();
 ui.setBoard(() => game.objects.filter(o => o.question).flatMap(o => {
   const nm = byId(o.room).name;
   const row = { room: o.kind === 'furniture' ? `${nm} ${o.name}` : o.kind === 'clue' ? `${nm} (조각 ${o.no})` : `${nm} 승차 준비`, answer: answerText(o),
-    digit: !o.solved ? (o.baseDone ? '복습' : '?') : o.kind === 'furniture' ? (o.picked ? o.item : '열림') : o.kind === 'clue' ? `조각 ${o.no}` : '준비 완료' };
+    digit: !o.solved ? (o.baseDone ? '복습' : '?') : o.kind === 'furniture' ? (o.picked ? o.item : '열림') : o.kind === 'clue' ? `조각 ${o.no} '${TICKET[o.no - 1]}'` : '준비 완료' };
   if (!o.review) return [row];
   const rv = o.review;
   return [row, { room: `${row.room} · 복습`, answer: answerText({ question: rv.question, mode: rv.mode === 'keys' ? 'quiz' : rv.mode, answered: rv.answered }), digit: rv.answered ? '✓' : '?' }];
@@ -245,7 +254,7 @@ function go(to) { // to = 건물 id(들어가기) 또는 'out'(나가기)
   const from = town.place, before = { x: P.x, z: P.z };
   const d = to === 'out' ? null : doors[to];
   if (d) d.open = 1;
-  if (to === 'out' && interiors[from]?.exitDoor) interiors[from].exitDoor.rotation.y = -0.6;
+  if (to === 'out' && interiors[from]?.exitDoor) interiors[from].exitDoor.rotation.y = 1.0; // 경첩 축으로 바깥쪽(-z)으로 열림
   sfx.open();
   fade.style.opacity = 1;
   setTimeout(() => {
@@ -321,6 +330,13 @@ function investigate(o) {
   }, closeUI, action);
 }
 let developT = null;
+// 메인 기물 받침 (충돌 0.5 × 0.5, 높이 0.75): 나무 받침 + 상자. 사진관은 인화지가 놓이는 현상대
+function mainStand(g, b, id) {
+  const cxm = (b.x0 + b.x1) / 2, czm = (b.z0 + b.z1) / 2, wd = new THREE.MeshLambertMaterial({ color: 0x8a6a4a });
+  boxAt(g, b.x0, b.x1, 0.68, 0.75, b.z0, b.z1, wd); for (const [x, z] of [[b.x0 + 0.04, b.z0 + 0.04], [b.x1 - 0.04, b.z0 + 0.04], [b.x0 + 0.04, b.z1 - 0.04], [b.x1 - 0.04, b.z1 - 0.04]]) boxAt(g, x - 0.025, x + 0.025, 0, 0.68, z - 0.025, z + 0.025, wd);
+  if (id === 'photo') { boxAt(g, cxm - 0.22, cxm + 0.22, 0.75, 0.77, czm - 0.17, czm + 0.17, mat(0xd8d8d0)); return; }
+  boxAt(g, cxm - 0.17, cxm + 0.17, 0.75, 0.97, czm - 0.13, czm + 0.13, mat(id === 'station' ? 0x6a7a5a : 0x9a6a3a)); boxAt(g, cxm - 0.18, cxm + 0.18, 0.95, 1.0, czm - 0.14, czm + 0.14, mat(id === 'station' ? 0x5a6a4a : 0x7a4a2a)); boxAt(g, cxm - 0.03, cxm + 0.03, 0.88, 0.95, czm - 0.15, czm - 0.13, mat(0xd8b860));
+}
 
 // ---------- 기차 탑승 · 마무리 ----------
 const BOARD_TEXT = { 'need-clues': n => `기차표 조각 ${n}/8개예요. 서로 다른 조각 8개가 필요해요.`, 'need-flag:finalPrep': () => '역 안의 승차 준비 서류함을 먼저 정리해요.', 'need-flag:npc': () => '아직 표가 없어요. 매표소의 발권 담당에게 표를 받아요.' };

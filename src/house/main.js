@@ -8,6 +8,7 @@ import { PHYS, makeWorld, makeBody, step, contextAction, doContext, eyeHeight, r
 import { makeChasers, stepChasers, alertNearest, sendBack } from './chaser.js';
 import { makeTilt } from './tilt.js';
 import { talk } from './npc.js';
+import { dressHouse, hiddenBox, structureMat } from './dress.js';
 import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../game.js';
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
@@ -44,13 +45,14 @@ const mats = new Map(), mat = c => { if (!mats.has(c)) mats.set(c, new THREE.Mes
 const unit = new THREE.BoxGeometry(1, 1, 1);
 const DEFAULT_COLOR = { slab: 0xa47b52, wall: 0xe6d7bd, stair: 0xb38a5e, rail: 0x6e5440, furn: 0x8a6a4e, flap: 0x6a4a32, deco: 0xcccccc };
 const boxMesh = {};
-for (const b of Wd.boxes) {
-  const m = new THREE.Mesh(unit, mat(b.color ?? DEFAULT_COLOR[b.kind]));
-  m.scale.set(b.x1 - b.x0, Math.max(0.004, b.y1 - b.y0), b.z1 - b.z0);
+for (const b of Wd.boxes) { // 구조물(바닥·벽·계단)과 단서 상자만 상자로 그림, 가구·난간·펫도어는 6-A 모형(dress.js)
+  if (b.kind === 'flap') boxMesh.flap = { b };
+  if (hiddenBox(b)) continue;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(b.x1 - b.x0, Math.max(0.004, b.y1 - b.y0), b.z1 - b.z0), structureMat(b) || mat(b.color ?? DEFAULT_COLOR[b.kind]));
   m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
   scene.add(m);
-  if (b.kind === 'flap') boxMesh.flap = { m, b };
 }
+const dress = dressHouse(scene, Wd);
 // 창문 (바깥벽에 밝은 판): 낮 분위기
 for (const [x, y, z, ry] of [[3, 1.2, 0.01, 0], [9, 1.3, 0.01, 0], [3, 4.0, 0.01, 0], [9.5, 4.0, 0.01, 0], [11.99, 4.0, 7, -Math.PI / 2], [0.01, 4.0, 2.2, Math.PI / 2], [9, 1.3, 8.99, Math.PI]]) {
   const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.0), new THREE.MeshBasicMaterial({ color: 0xdff2ff }));
@@ -130,6 +132,7 @@ function updateStatus() {
   hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<svg viewBox="0 0 24 22" class="${game.hearts >= i + 1 ? 'full' : game.hearts > i ? 'half' : ''}"><path d="M12 21C9 19 1.5 14 1.5 7.5A5.3 5.3 0 0 1 12 5a5.3 5.3 0 0 1 10.5 2.5C22.5 14 15 19 12 21z"/></svg>`).join('');
   if (game.shield) hearts.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="shield"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>');
   $('items').innerHTML = '';
+  dress.petDoor.lock.material.color.setHex(game.items.has('tool') && game.flags.has('npc') ? 0x5fd07a : 0xe0503a); // 펫도어 잠금 표시
   drawParts();
 }
 let partsRoom = null;
@@ -298,7 +301,7 @@ function petDoor() {
 let clearAnim = null;
 function escape() {
   tilt.stop();
-  removeBox(Wd, boxMesh.flap.b); boxMesh.flap.m.rotation.z = 1.2; boxMesh.flap.m.position.y += 0.1;
+  removeBox(Wd, boxMesh.flap.b); dress.petDoor.pivot.rotation.z = -1.3; dress.petDoor.lock.material.color.setHex(0x5fd07a); // 위쪽 경첩으로 열림
   yard.visible = true;
   const t = Math.round((performance.now() - startTime) / 1000);
   clearAnim = { t: 0, from: { x: body.x, z: body.z } };
