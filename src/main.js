@@ -1,3 +1,4 @@
+import {walls,polish} from './interiors.js';
 import * as THREE from 'three';
 import { makePainting, makePlanter } from './gallery.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -196,6 +197,7 @@ for (const [type, kind] of [['start', 'start'], ['final', 'exit']]) { // 09: 시
 }
 for (const [index, room] of lv.rooms.entries()) {
   const theme = game.objects.find(o => o.room === index && o.kind !== 'furniture')?.theme ?? room.type;
+  scene.add(walls(room,CELL,theme,WALL_H));
   const prop = makeRoomProp(theme, room, CELL);
   scene.add(prop.group);
   lv.solids.push(...prop.solids);
@@ -218,15 +220,19 @@ function itemMesh(item) {
   if (item === 'flashlight') { // 0.10 × 0.10 × 0.27, 바닥에 눕힘
     add(new THREE.CylinderGeometry(0.034, 0.034, 0.2, 14), 0x403a35, 0, 0.05, 0, Math.PI / 2);
     add(new THREE.CylinderGeometry(0.05, 0.05, 0.07, 14), 0xb89553, 0, 0.05, 0.135, Math.PI / 2);
+    for(let i=0;i<6;i++)add(new THREE.CylinderGeometry(.036,.036,.009,16),0x24221e,0,.05,-.088+i*.022,Math.PI/2);
+    add(new THREE.SphereGeometry(.012,12,8),0xac462d,0,.085,.059);
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.04, 16), new THREE.MeshBasicMaterial({ color: 0xbb98ff }));
     lens.position.set(0, 0.05, 0.171);
     g.add(lens);
   } else if (item === 'broom') { // 빗자루 0.31 × 1.15 × 0.17, 바닥에 눕힘
+    for(let i=0;i<21;i++)add(new THREE.CylinderGeometry(.007,.006,.208,6),i%2?0xb08047:0xdab775,(i-10)*.014,.165,.508,Math.PI/2);
     add(new THREE.CylinderGeometry(0.0175, 0.0175, 0.94, 10), 0x915f3b, 0, 0.09, -0.12, Math.PI / 2);
     add(new THREE.BoxGeometry(0.31, 0.17, 0.24), 0xdbb277, 0, 0.085, 0.47);
     add(new THREE.BoxGeometry(0.3, 0.02, 0.055), 0x327d78, 0, 0.18, 0.36);
     for (const x of [-0.09, -0.03, 0.03, 0.09]) add(new THREE.BoxGeometry(0.009, 0.004, 0.17), 0x9c7a48, x, 0.171, 0.5); // 솔 홈 (07)
   } else if (item === 'mousetrap') { // 상자형 쥐덫 0.28 × 0.16 × 0.35 (다치지 않고 가두는 덫)
+    for(let i=-2;i<=2;i++)add(new THREE.BoxGeometry(.009,.004,.204),0x71452a,i*.038,.159,-.018);
     add(new THREE.BoxGeometry(0.28, 0.038, 0.35), 0x915f3b, 0, 0.019, 0);
     add(new THREE.BoxGeometry(0.24, 0.12, 0.28), 0xae794e, 0, 0.098, -0.02);
     g.userData.door = add(new THREE.BoxGeometry(0.15, 0.1, 0.02), 0xb89553, 0, 0.16, 0.13); // 열린 문(위로 들림)
@@ -250,6 +256,9 @@ function itemMesh(item) {
 const pickups = [];
 function dropItem(item, x, z, y = 0, yaw = 0) {
   const mesh = itemMesh(item);
+  if (lv.roomOf[Math.floor(z/CELL)*lv.size+Math.floor(x/CELL)]===0) {
+    polish(mesh,item==="flashlight"?"metal":item==="doll"?"cloth":"wood");
+  }
   mesh.position.set(x, y, z);
   mesh.rotation.y = yaw;
   scene.add(mesh);
@@ -1066,9 +1075,17 @@ function frame(now) {
     const k = 0.35 + 0.35 * Math.sin(now * 0.004);
     models[f.id].item.traverse(c => c.material?.emissive?.setRGB(k, k * 0.7, k * 0.3));
   }
-  for (const a of opening) {
+  for (let i=opening.length-1;i>=0;i--) {
+    const a=opening[i];
     const v = a.prop ? a.pivot : a.pos ? a.pivot.position : a.pivot.rotation, k = a.prop || a.pos || a.axis;
-    v[k] += (a.to - v[k]) * Math.min(1, dt * 4);
+    if (a.duration) {
+      a.from ??= v[k];
+      a.elapsed = (a.elapsed || 0) + dt;
+      const t=Math.min(1,a.elapsed/a.duration);
+      const u=a.pulse ? Math.sin(Math.PI*t)**2 : t*t*(3-2*t);
+      v[k]=a.from+(a.to-a.from)*u;
+      if(t===1) opening.splice(i,1);
+    } else v[k] += (a.to - v[k]) * Math.min(1, dt * 4);
   }
   let label = '조사하기';
   if (t?.kind === 'repel') label = '밀어내기';

@@ -1,3 +1,4 @@
+import {propDetail} from './interiors.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -200,6 +201,7 @@ const props = {
 export function makeRoomProp(theme, room, cell) {
   const { name, draw, x, z, angle, footprint } = props[theme];
   const group = buildProp(draw);
+  propDetail(group,theme);
   group.name = name;
   const p = roomPoint(room, cell, x, z);
   group.position.set(p.x, 0, p.z);

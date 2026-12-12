@@ -1,3 +1,4 @@
+import {furnish,polish,rugFinish,art,medallion} from './interiors.js';
 // 방탈출 오브젝트 모형 (docs/design/02-objects.md 치수·색·데칼)
 // 모든 모형은 정면이 +z를 보도록 만들고, 뒷면이 z = 0 (벽 또는 등진 쪽)에 닿게 둔다.
 import * as THREE from 'three';
@@ -309,6 +310,9 @@ const BUILD = {
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.0375, 12, 10), mat(C.brass));
     knob.position.set(1.07, 1.31, 0.1);
     hinge.add(knob);
+    for(const x of [.096,1.164])box(hinge,.024,2.107,.015,C.brass,x,1.12,.043);
+    for(const y of [.071,2.168])box(hinge,1.07,.024,.015,C.brass,.63,y,.043);
+    for(const x of [.245,1.005]) for(const y of [.52,1.68]) disc(hinge,.032,.019,C.brass,x,y,.069);
     const keyPlate = box(hinge, 0.14, 0.2, 0.02, C.brass, 1.07, 1.1, 0.048);
     plate(hinge, 0.1, 0.1, decal('chest-keyhole'), 1.07, 1.1, 0.059);
     box(hinge, 0.3, 0.3, 0.025, C.iron, 0.63, 1.94, 0.05);
@@ -349,6 +353,13 @@ export function makeTable(room, cell, dollIcon = 'doll') {
   box(g, 1.65, 0.08, 0.7, C.wood, 0, 0.82, 0.35);
   for (const x of [-0.67, 0.67]) for (const z of [0.155, 0.545]) box(g, 0.11, 0.78, 0.11, 0x5d3927, x, 0.39, z);
   box(g, 1.35, 0.1, 0.06, 0x70482f, 0, 0.65, 0.1);
+  for (const x of [-.67,.67]) for (const z of [.155,.545]) {
+    box(g,.123,.053,.123,C.brass,x,.047,z);
+    box(g,.133,.043,.133,C.brass,x,.738,z);
+  }
+  box(g,1.59,.089,.035,C.woodDark,0,.732,.626);
+  box(g,1.604,.013,.016,C.brass,0,.743,.649);
+  polish(g,'wood');
   const spots = { flashlight: -0.395, doll: 0.395 };
   for (const [item, x] of Object.entries(spots)) {
     const c = plate(g, 0.46, 0.46, decal(`starter-table-${item === 'doll' ? dollIcon : item}`), x, 0.861, 0.35);
@@ -410,6 +421,7 @@ function furniture(f, theme, slot) {
     const hh = p.box ? p.box[1] / 2 : p.cyl ? (p.axis === 'y' ? p.cyl[1] : p.cyl[0]) / 2 : p.sph / 2;
     minY = Math.min(minY, p.pos[1] - hh); maxY = Math.max(maxY, p.pos[1] + hh);
   }
+  const extra=furnish(g,pv,f,theme,slot);
   const ii = f.itemInfo, holder = f.itemMoves ? pv : g; // 재료: 선반(고정) 또는 서랍 바닥(가동) 위
   const item = itemModel(theme, slot); // 09: 밑면을 선반·서랍 받침 윗면에
   item.scale.setScalar(ITEM_SCALE); // 멀리서도 무엇인지 보이게 (사용자 요청 12-09)
@@ -419,7 +431,7 @@ function furniture(f, theme, slot) {
   const anim = op.type === 'slide' ? { pivot: pv, pos: 'z', to: op.dist } : { pivot: pv, axis: op.type === 'door' ? 'y' : 'x', to: op.angle };
   return {
     group: g, size: [f.w, maxY - minY, D], centerY: 0, outlineY: (minY + maxY) / 2, frontY: Math.min((minY + maxY) / 2, 1.3), item,
-    solve: () => [anim],
+    solve: () => [anim,...extra].map(a=>({...a,duration:.58})),
   };
 }
 // 방 좌표 (X: 입구에서 볼 때 왼→오, Z: 입구→맞은편 벽, 0~15m) → 월드
@@ -457,6 +469,7 @@ export function makeRockingHorse() {
   add(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 8), GRN, 0, 0.95, 0.42, 0, 0, Math.PI / 2); // 손잡이
   add(new THREE.BoxGeometry(0.06, 0.24, 0.12), YEL, 0, 1.05, 0.32);                // 갈기
   add(new THREE.CapsuleGeometry(0.05, 0.22, 4, 8), YEL, 0, 0.62, -0.46, 0.7);      // 꼬리
+  polish(rock,"wood");
   return { group: g, rock };
 }
 
@@ -467,6 +480,7 @@ export function makeDecor(theme, room, cell) {
   const c = at(rug.x, rug.z), rot = Math.atan2(c.rx, c.rz);
   for (const [w, d, y, col] of [[rug.w, rug.d, 0.004, rug.colors[1]], [rug.w - 0.5, rug.d - 0.5, 0.008, rug.colors[0]]]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: col }));
+    rugFinish(m,y>.005);
     m.rotation.set(-Math.PI / 2, 0, rot);
     m.position.set(c.x, y, c.z);
     g.add(m);
@@ -477,6 +491,7 @@ export function makeDecor(theme, room, cell) {
   if (decor.round) dm.rotation.x = Math.PI / 2;
   const dg = new THREE.Group();
   dg.add(dm);
+  art(dg,decor.round,...decor.size.slice(0,2),decor.size[2]/2+.002);
   dg.position.set(dp.x, decor.y, dp.z);
   dg.rotation.y = Math.atan2(dp.rx * s, dp.rz * s);
   g.add(dg);
@@ -487,7 +502,9 @@ export function makeDecor(theme, room, cell) {
   shade.position.set(lp.x, lamp.y + 0.12, lp.z);
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.6, 6), mat(lamp.colors[1]));
   rod.position.set(lp.x, lamp.y + 0.49, lp.z);
-  g.add(bulb, shade, rod);
+  const trim=new THREE.Mesh(new THREE.TorusGeometry(shade.geometry.parameters.radiusBottom,.012,6,32),mat(C.brass));
+  trim.position.copy(shade.position);trim.position.y-=.07;trim.rotation.x=Math.PI/2;
+  g.add(bulb, shade, rod,trim);
   return g;
 }
 
@@ -498,6 +515,7 @@ export function makeSetRoom(kind, room, cell) {
   const c = at(R.rug.x, R.rug.z), rot = Math.atan2(c.rx, c.rz);
   for (const [w, d, y, col] of [[R.rug.w, R.rug.d, 0.004, R.rug.colors[0]], [R.rug.w - 2 * R.rug.band, R.rug.d - 2 * R.rug.band, 0.008, R.rug.colors[1]]]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: col }));
+    rugFinish(m,y>.005);
     m.rotation.set(-Math.PI / 2, 0, rot);
     m.position.set(c.x, y, c.z);
     g.add(m);
@@ -511,6 +529,7 @@ export function makeSetRoom(kind, room, cell) {
   };
   const [dx, dy, dz] = R.decor.pos, deco = face(dx, W, 'F'), pl = R.decor.parts[0];
   deco.add(model([{ ...pl, color: R.decor.colors[0], pos: [0, dy, pl.box[2] / 2] }, { ...R.decor.parts[1], color: R.decor.colors[1], pos: [0, dy, pl.box[2] + 0.005] }]));
+  medallion(deco,dy,pl.box[0],pl.box[1],kind);
   const lp = at(R.lamp.x, R.lamp.z);
   const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.018, 20), new THREE.MeshBasicMaterial({ color: R.lamp.colors[0] }));
   bulb.position.set(lp.x, R.lamp.y - 0.066, lp.z);
@@ -518,11 +537,14 @@ export function makeSetRoom(kind, room, cell) {
   shade.position.set(lp.x, R.lamp.y, lp.z);
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.6, 6), mat(R.lamp.colors[1]));
   rod.position.set(lp.x, R.lamp.y + 0.37, lp.z);
-  g.add(bulb, shade, rod);
+  const trim=new THREE.Mesh(new THREE.TorusGeometry(shade.geometry.parameters.radiusBottom,.012,6,32),mat(C.brass));
+  trim.position.copy(shade.position);trim.position.y-=.07;trim.rotation.x=Math.PI/2;
+  g.add(bulb, shade, rod,trim);
   for (const p of R.props) {
     const depth = p.wall === 'L' ? p.x : p.wall === 'R' ? W - p.x : W - p.z, along = p.wall === 'F' ? p.x : p.z;
     const s = p.wall === 'F' ? face(along, W, 'F') : face(p.wall === 'L' ? 0 : W, along, p.wall);
     const m = model(p.parts);
+    polish(m,p.name.includes('벽천')?'cloth':'wood');
     m.position.z = depth;
     s.add(m);
     if (p.wall !== 'F') { // 바닥 소품: 가로 폭까지 덮는 충돌 원
@@ -552,6 +574,7 @@ export function makeSeal(n, main, type) {
   box(g, 0.24, 0.055, 0.016, C.iron, 0, 0.125, 0.036);                       // 걸쇠 가이드
   const latch = box(g, 0.13, 0.036, 0.028, C.brass, 0, 0.125, 0.05);
   // 설치 (08 메인 설치 형태별): 기준점 = 메인 뒤(벽) 또는 정면, 높이 = 받침 아랫변
+  polish(g,"wood");
   const d = main.dir, back = { x: main.front.x - d.x * main.size[2], z: main.front.z - d.z * main.size[2] };
   const left = { x: -d.z, z: d.x }; // 메인을 바라보는 학생의 왼쪽
   let base = back, y = 0.72, posts = 0;
@@ -590,6 +613,7 @@ export function makeObject(o, room, cell) {
   const type = o.kind === 'clue' ? (o.look || o.mode) : o.kind;
   const spec = type === 'furniture' && THEMES[o.theme].furniture[o.slot];
   const m = spec ? furniture(spec, o.theme, o.slot) : BUILD[type](o.question || {}, o);
+  if(!spec) polish(m.group,'wood');
   const { bx, bz, fx, fz } = spec ? placeOnWall(m, room, cell, spec) : placeInRoom(m, room, cell, PLACE[type]);
 
   // 청록 윤곽 (review-08): 닫힌 정면 가장자리에만 두께 0.035m 테두리
