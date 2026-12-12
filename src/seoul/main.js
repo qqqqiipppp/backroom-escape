@@ -35,7 +35,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !TOUCH 
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2));
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x9cc8ec, 30, 110);
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 160);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 160) // near를 키워 태블릿 깊이 정밀도 확보 (먼 판 깜빡임 방지);
 camera.rotation.order = 'YXZ';
 const hemi = new THREE.HemisphereLight(0xffffff, 0x7a6a5a, 1.3); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2d8, 1.6); sun.position.set(-30, 40, 10); scene.add(sun);

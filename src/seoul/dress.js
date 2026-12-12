@@ -125,8 +125,15 @@ export function walls(g) {
 // 도로: 아스팔트 결 + 바랜 중앙선, 큰길 보도 연석
 export function roads(g) {
   const asphalt = mat('lam', 0xffffff, plasterTex(0x55565a));
-  for (const r of ROADS) { const m = new T.Mesh(new T.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0), r.name === '큰길' ? asphalt : mat('lam', 0xffffff, plasterTex(0x8e887c))); const t = m.material.map.clone(); t.needsUpdate = true; t.repeat.set((r.x1 - r.x0) / 6, (r.z1 - r.z0) / 6); m.material = new T.MeshLambertMaterial({ map: t }); m.rotation.x = -Math.PI / 2; m.position.set((r.x0 + r.x1) / 2, 0.002, (r.z0 + r.z1) / 2); g.add(m); }
-  for (let x = 1; x < TOWN.w; x += 4) { const m = new T.Mesh(new T.PlaneGeometry(2, 0.15), lam(0xd8c870)); m.rotation.x = -Math.PI / 2; m.position.set(x + 1, 0.006, 30); g.add(m); }
+  // 판끼리 겹치면 깜빡임(z-fighting): 골목은 큰길 구간과 언덕 오르막 구간을 잘라 내고 높이도 서로 다르게
+  const main = ROADS.find(r => r.name === '큰길'), pieces = [];
+  for (const r of ROADS) {
+    if (r === main) { pieces.push([r, r.z0, r.z1, 0.006]); continue; }
+    const top = r.name === '언덕 골목' ? 44 : r.z1; // 언덕 오르막은 main의 경사판이 덮음
+    pieces.push([r, r.z0, main.z0, 0.003], [r, main.z1, top, 0.003]);
+  }
+  for (const [r, z0, z1, y] of pieces) { if (z1 - z0 < 0.01) continue; const m = new T.Mesh(new T.PlaneGeometry(r.x1 - r.x0, z1 - z0), r === main ? asphalt : mat('lam', 0xffffff, plasterTex(0x8e887c))); const t = m.material.map.clone(); t.needsUpdate = true; t.repeat.set((r.x1 - r.x0) / 6, (z1 - z0) / 6); m.material = new T.MeshLambertMaterial({ map: t }); m.rotation.x = -Math.PI / 2; m.position.set((r.x0 + r.x1) / 2, y, (z0 + z1) / 2); g.add(m); }
+  for (let x = 1; x < TOWN.w; x += 4) { const m = new T.Mesh(new T.PlaneGeometry(2, 0.15), lam(0xd8c870)); m.rotation.x = -Math.PI / 2; m.position.set(x + 1, 0.02, 30); g.add(m); } // 중앙선은 도로보다 확실히 위
   for (const z of [26, 34]) box(g, lam(0xb0aca0), 0, TOWN.w, 0, 0.1, z - 0.08, z + 0.08, 0.02);
 }
 
