@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateLevel, makeRng } from '../src/maze.js';
-import { walkable, flowField, createMonster, stepMonster, alertLurk, doorOutside } from '../src/monster.js';
+import { walkable, flowField, createMonster, stepMonster, repelMonster, alertLurk, doorOutside, MONSTER_HIT_RANGE } from '../src/monster.js';
 import { CELL } from '../src/physics.js';
 
 const NONE = n => new Float32Array(n * n).fill(Infinity);
@@ -88,5 +88,28 @@ test('두 번째 괴물은 첫 괴물과 멀리 떨어져 등장', () => {
     const lv = generateLevel(seed), ok = walkable(lv), a = createMonster(lv, ok, makeRng(1)), b = createMonster(lv, ok, makeRng(2), a);
     const d = flowField(lv, ok, a.cx, a.cy)[b.cy * lv.size + b.cx];
     assert.ok(d >= 10 && d !== Infinity, `seed ${seed}: 거리 ${d}`);
+  }
+});
+
+test('토벌봉은 꺾인 복도와 막다른 길에서도 약 2초의 거리를 확보한다', () => {
+  const size = 11, player = { x: 2.5 * CELL, z: 5.5 * CELL };
+  for (const farther of [[], [[4, 5], [4, 6], [4, 7]]]) {
+    const lv = { size }, ok = new Uint8Array(size * size);
+    for (const [x, y] of [[2, 5], [3, 5], ...farther]) ok[y * size + x] = 1;
+    const ctx = { lv, ok, toPlayer: flowField(lv, ok, 2, 5) };
+    const m = { x: player.x + 2.5, z: player.z, cx: 3, cy: 5, next: 5 * size + 2, state: 'chase', t: 4, rnd: makeRng(1) };
+
+    repelMonster(m, player, ctx);
+    const dt = 1 / 120;
+    let hitAt = Infinity;
+    for (let i = 1; i <= 300; i++) {
+      stepMonster(m, dt, ctx);
+      assert.equal(ok[Math.floor(m.z / CELL) * size + Math.floor(m.x / CELL)], 1);
+      if (!m.repel && Math.hypot(m.x - player.x, m.z - player.z) < MONSTER_HIT_RANGE) {
+        hitAt = i * dt;
+        break;
+      }
+    }
+    assert.ok(hitAt >= 1.95 && hitAt <= 2.1, '재접근 시간 ' + hitAt);
   }
 });

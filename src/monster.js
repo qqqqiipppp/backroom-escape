@@ -1,9 +1,11 @@
 // 다락방 괴물: 복도만 다님(방과 방 문 칸에는 못 들어감 → 퍼즐 방은 안전)
-// 상태: wander(배회) → chase(추격) / lurk(오답이 난 방 문 앞으로 찾아옴) / decoy(놓인 인형에게 감)
+// 상태: wander(배회) → chase(추격) / lurk(오답이 난 방 문 앞으로 찾아옴) / decoy(놓인 인형에게 감) / repelled(밀려남)
 import { FLOOR } from './maze.js';
 import { CELL } from './physics.js';
 
 export const SPEED = { wander: 1.4, chase: 3.4, lurk: 2.6, decoy: 2.6 }; // m/s (학생 걷기 3, 달리기 5.5)
+export const MONSTER_HIT_RANGE = 0.9;
+const REPEL_TIME = 2, SLIDE_TIME = 0.24;
 const HEAR = 7;        // 이 칸 수 안에 학생이 복도에 있으면 추격
 const LOSE_TIME = 4;   // 학생이 방에 들어가거나 멀어진 뒤 추격을 포기하기까지(초)
 const LURK_TIME = 10, DECOY_TIME = 8;
@@ -45,6 +47,7 @@ export function createMonster(lv, ok, rnd, other) {
 
 // 한 칸씩 이동. ctx: { lv, ok, toPlayer(학생까지 flow, 학생이 방에 있으면 모두 Infinity), lurkFlow, decoyFlow }
 export function stepMonster(m, dt, ctx) {
+  if (m.repel) return stepRepel(m, dt, ctx.lv.size);
   const N = ctx.lv.size, here = m.cy * N + m.cx, pd = ctx.toPlayer[here];
   // 상태 바꾸기
   if (m.state === 'lurk') { // 문 앞에 도착한 뒤부터 10초를 셈 (가는 길이 너무 길면 25초 뒤 포기)
@@ -87,6 +90,60 @@ export function stepMonster(m, dt, ctx) {
     m.x = tx; m.z = tz; m.prev = here;
     m.cx = m.next % N; m.cy = Math.floor(m.next / N); m.next = null;
   } else { m.x += dx / d * step; m.z += dz / d * step; }
+}
+
+// 복도를 따라 뒤로 밀어낸다. 끝이 막혔다면 남은 거리만큼 잠깐 멈춘 뒤 다시 움직인다.
+export function repelMonster(m, player, { lv, ok, toPlayer }) {
+  const n = lv.size;
+  const gap = Math.hypot(m.x - player.x, m.z - player.z);
+  const shove = Math.max(0, MONSTER_HIT_RANGE + SPEED.chase * (REPEL_TIME - SLIDE_TIME) - gap);
+  let cell = m.cy * n + m.cx, back = m.next;
+  if (back != null && toPlayer[back] > toPlayer[cell]) [cell, back] = [back, cell];
+  const path = [{ x: m.x, z: m.z, distance: 0 }];
+  while (path.at(-1).distance < shove) {
+    const end = path.at(-1), x = (cell % n + 0.5) * CELL, z = (Math.floor(cell / n) + 0.5) * CELL;
+    const distance = Math.hypot(x - end.x, z - end.z);
+    const remaining = shove - end.distance;
+    if (distance > remaining) {
+      const u = remaining / distance;
+      path.push({ x: end.x + (x - end.x) * u, z: end.z + (z - end.z) * u, distance: shove });
+      break;
+    }
+    if (distance > 0) path.push({ x, z, distance: end.distance + distance });
+    back = null;
+    if (path.at(-1).distance >= shove) break;
+    const awayX = x - player.x, awayZ = z - player.z;
+    const next = [cell + 1, cell - 1, cell + n, cell - n]
+      .filter(i => ok[i] && toPlayer[i] > toPlayer[cell] && Number.isFinite(toPlayer[i]))
+      .sort((a, b) => (b % n - a % n) * awayX + (Math.floor(b / n) - Math.floor(a / n)) * awayZ)[0];
+    if (next == null) break;
+    back = cell;
+    cell = next;
+  }
+  const distance = path.at(-1).distance;
+  m.repel = { path, distance, cell, back, elapsed: 0, duration: SLIDE_TIME + (shove - distance) / SPEED.chase };
+  m.state = 'repelled';
+  m.yaw = Math.atan2(player.x - m.x, player.z - m.z);
+}
+
+function stepRepel(m, dt, n) {
+  const r = m.repel;
+  r.elapsed += dt;
+  const fraction = Math.min(r.elapsed / SLIDE_TIME, 1);
+  const distance = r.distance * (1 - (1 - fraction) ** 2);
+  const i = r.path.findIndex((p, j) => j > 0 && p.distance >= distance);
+  if (i > 0) {
+    const a = r.path[i - 1], b = r.path[i], u = (distance - a.distance) / (b.distance - a.distance);
+    m.x = a.x + (b.x - a.x) * u;
+    m.z = a.z + (b.z - a.z) * u;
+  }
+  if (r.elapsed < r.duration) return;
+  m.cx = r.cell % n;
+  m.cy = Math.floor(r.cell / n);
+  m.next = r.back;
+  m.prev = -1;
+  m.repel = null;
+  if (m.state === 'repelled') m.state = 'wander';
 }
 
 export function alertLurk(m) { m.state = 'lurk'; m.t = LURK_TIME; m.travel = 25; m.next = null; }

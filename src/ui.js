@@ -2,6 +2,7 @@
 // 공통 틀: 제목 + 닫기 / 구분선 / 문제 글 / 조작 영역 / 피드백 줄 / 아래 줄(정답판 · 주 버튼)
 import { LETTERS } from './game.js';
 import { sfx } from './sound.js';
+import { isCorrect } from './questions.js';
 
 const panel = document.getElementById('panel'), boardEl = document.getElementById('board');
 let onKey = null;          // PC 키보드 입력
@@ -9,6 +10,7 @@ export let onBoard = null; // 정답판 내용을 만들어 주는 함수 (main�
 export const setBoard = fn => (onBoard = fn);
 
 export const isOpen = () => panel.style.display === 'flex' || boardEl.style.display === 'flex';
+export const isArmorQuizOpen = () => panel.style.display === 'flex' && panel.firstElementChild?.classList.contains('armorQuiz');
 
 export function close() {
   panel.style.display = 'none';
@@ -169,6 +171,67 @@ export function askQuiz(title, q, view, check, onClose, next) {
     const prev = onKey;
     onKey = e => (e.key === 'Enter' ? w.box.querySelector('.main').click() : prev(e));
   }
+}
+
+export function askArmorQuiz(questions, { onClose, onPass, onRetry }) {
+  const title = '갑옷 아저씨 · 상식 퀴즈', pass = 2;
+  let score = 0, rewardColor = null;
+  const finish = () => { close(); onClose(); };
+  function quizFrame(step) {
+    const w = frame(title, onClose, { board: false, step });
+    w.box.classList.add('armorQuiz');
+    w.fb.setAttribute('aria-live', 'polite');
+    return w;
+  }
+  function showScore() {
+    const w = quizFrame('결과');
+    w.body.append(el('div', 'q', questions.length + '문제 중 ' + score + '문제를 맞혔어요.'));
+    if (rewardColor) {
+      w.body.append(el('div', 'armorReward ' + rewardColor, (rewardColor === 'blue' ? '파랑' : '분홍') + ' 토벌봉을 받았어요!'),
+        el('div', 'q long', '괴물 앞에서 봉 끝이 보이면 밀어내기를 눌러요. 한 번 쓰면 3초 뒤에 다시 쓸 수 있어요.'));
+    } else {
+      w.body.append(el('div', 'q long', '2문제 이상 맞히면 토벌봉을 받을 수 있어요. 다른 문제에 도전해 봐요.'));
+    }
+    const next = rewardColor ? w.primary('계속 탐색', finish) : w.primary('다시 도전', onRetry);
+    onKey = e => {
+      if (e.repeat) return;
+      if (e.key === 'Enter') { e.preventDefault(); next.click(); }
+      if (e.key === 'Escape') finish();
+    };
+  }
+  function showQuestion(index) {
+    const q = questions[index];
+    const w = quizFrame(String(index + 1) + ' / ' + questions.length + ' 문제');
+    const choices = el('div', 'choices');
+    const buttons = [];
+    let next = null;
+    function submit(choice) {
+      if (next) return;
+      const correct = isCorrect(q, choice);
+      if (correct) score++;
+      buttons.forEach(b => { b.disabled = true; });
+      buttons[q.answer].classList.add('rightChoice');
+      feedback(w.fb, correct, correct ? '정답이에요!' : '정답은 ‘' + q.options[q.answer] + '’입니다.');
+      const last = index + 1 === questions.length;
+      if (last && score >= pass) rewardColor = onPass();
+      next = w.primary(last ? '결과 보기' : '다음 문제', () => last ? showScore() : showQuestion(index + 1));
+    }
+    q.options.forEach((option, i) => {
+      const b = el('button', 'choice', String(i + 1) + '. ' + option);
+      b.onclick = () => submit(i);
+      buttons.push(b);
+      choices.append(b);
+    });
+    w.body.append(el('div', 'q', q.q), choices);
+    onKey = e => {
+      if (e.repeat) return;
+      if (e.key === 'Escape') finish();
+      if (e.key === 'Enter' && next) { e.preventDefault(); next.click(); }
+      const choice = Number(e.key) - 1;
+      if (buttons[choice]) { e.preventDefault(); buttons[choice].click(); }
+    };
+  }
+  showQuestion(0);
 }
 
 // ---------- 2단계: 조작 창 ----------

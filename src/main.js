@@ -8,16 +8,18 @@ import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answe
 import { THEMES } from './rooms.js';
 import { makeRoomProp } from './room-props.js';
 import { makeBogus } from './bogus.js';
-import { makeBogusDialogue } from './bogus-dialogue.js';
+import { makeBogusDialogue, projectSpeech, placeSpeech } from './bogus-dialogue.js?v=armor';
 import { makeCorridorOtter } from './corridor-otter.js';
-import { pickCorridorSpawns } from './corridor-stroll.js';
+import { corridorSight, pickCorridorSpawns } from './corridor-stroll.js';
+import { makeArmor, makeBaton } from './armor.js';
+import { armorPosition, armorQuestions } from './armor-challenge.js';
 import * as sound from './sound.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
 import { loadCatalog, chooser, unitLabel, validId, loadPack } from './catalog.js';
 const { sfx } = sound;
-import { walkable, flowField, createMonster, stepMonster, alertLurk, banish, doorOutside } from './monster.js';
-import * as ui from './ui.js';
+import { walkable, flowField, createMonster, stepMonster, repelMonster, alertLurk, banish, doorOutside, MONSTER_HIT_RANGE } from './monster.js?v=armor';
+import * as ui from './ui.js?v=armor';
 import { makeObject, makeTable, makeNote, makeSeal, makeDecor, makeSetRoom, makeRockingHorse, roomPoint } from './objects.js';
 import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMice, makeTrap, WEB_SLOW, DUST_HURT } from './creatures.js';
 import { dollForDifficulty } from './doll-variants.js';
@@ -27,6 +29,7 @@ import { makeRabbitDoll } from './doll-rabbit.js';
 import { makeFairyDoll } from './doll-fairy.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
+const REPEL_RANGE = 3.4, BATON_COOLDOWN = 3000, BATON_THRUST = 360;
 // 경사 지붕: z 방향으로 ROOF_P(m)마다 처마(ROOF_LOW)→용마루(ROOF_HIGH)→처마 반복
 const ROOF_LOW = 3, ROOF_HIGH = 4.2, ROOF_P = 12;
 const WALL_H = ROOF_HIGH + 0.3; // 벽은 지붕까지 닿도록 (지붕 위로 나온 부분은 안 보임)
@@ -318,13 +321,13 @@ function monsterRig(key) {
 }
 const first = createMonster(lv, monsterOk, makeRng(seed + 1));
 const monsters = [ // 큰 괴물 둘 (사용자 요청 12-09). 오답이면 그 방 문에 더 가까운 하나만 찾아옴, 인형에는 둘 다 끌림
-  { m: first, rig: monsterRig('teacher'), last: 'wander', name: '선생님 괴물' },
-  { m: createMonster(lv, monsterOk, makeRng(seed + 2), first), rig: monsterRig('giant'), last: 'wander', name: '털북숭이 거인' },
+  { kind: 'repel', m: first, rig: monsterRig('teacher'), last: 'wander', name: '선생님 괴물' },
+  { kind: 'repel', m: createMonster(lv, monsterOk, makeRng(seed + 2), first), rig: monsterRig('giant'), last: 'wander', name: '털북숭이 거인' },
 ];
 const monster = first; // 검증 스크립트 호환
 // 11 자세표: 걷기(주기 1.1초) · 달리기(추격, 0.65초) · 인형 보기(멈춤, 0.35초에 걸쳐)
 function poseMonster({ m, rig }, dt) {
-  const st = m.state, watching = st === 'decoy' && m.t <= 8, standing = st === 'lurk' && lurkFlow?.[m.cy * lv.size + m.cx] === 0;
+  const st = m.state, watching = st === 'decoy' && m.t <= 8, standing = !!m.repel || (st === 'lurk' && lurkFlow?.[m.cy * lv.size + m.cx] === 0);
   const state = watching ? 'doll' : st === 'chase' ? 'run' : 'walk', period = state === 'run' ? 0.65 : 1.1;
   if (!watching && !standing) rig.phase += dt * Math.PI * 2 / period;
   poseModel(rig.model, state, watching || standing ? 0 : Math.sin(rig.phase), Math.min(1, dt / (watching ? 0.35 : 0.12)));
@@ -338,9 +341,12 @@ function lurkAt(o) { // 오답 → 그 방 문에 더 가까운 괴물 하나가
 const warnEl = document.getElementById('warn');
 let warnT = 0;
 function warn(text, sec = 2.5) { warnEl.textContent = text; warnEl.style.opacity = 1; warnT = sec; }
-function updateMonster(dt) {
+function updateMonster(dt, sheltered) {
   flowT -= dt;
-  if (flowT <= 0) {
+  if (sheltered) {
+    toPlayer = NO_PATH;
+    flowT = 0;
+  } else if (flowT <= 0) {
     flowT = 0.25;
     const px = Math.floor(camera.position.x / CELL), py = Math.floor(camera.position.z / CELL);
     toPlayer = monsterOk[py * lv.size + px] ? flowField(lv, monsterOk, px, py) : NO_PATH;
@@ -348,6 +354,8 @@ function updateMonster(dt) {
   invuln -= dt;
   for (const e of monsters) {
     const { m, rig } = e;
+    if (sheltered && m.state === 'chase') { m.state = 'wander'; m.t = 0; }
+    const repelled = !!m.repel;
     stepMonster(m, dt, { lv, ok: monsterOk, toPlayer, lurkFlow, decoyFlow });
     if (m.state !== e.last) {
       if (m.state === 'chase') warn('무언가 쫓아와요! 달려요!');
@@ -358,7 +366,7 @@ function updateMonster(dt) {
     rig.g.position.set(m.x, 0, m.z);
     if (m.yaw !== undefined) rig.g.rotation.y = m.yaw;
     poseMonster(e, dt);
-    if (invuln <= 0 && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) < 0.9) {
+    if (!sheltered && !repelled && invuln <= 0 && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) < MONSTER_HIT_RANGE) {
       banish(m, { lv, toPlayer });
       takeHit(1, `${e.name}에게 붙잡혔어요!`);
     }
@@ -402,6 +410,14 @@ function takeHit(amount, text) {
 
 // ---------- 3-1: 거미줄·거미, 먼지 괴물, 생쥐·쥐구멍 (src/creatures.js, 03-creatures.md) ----------
 const cr = placeCreatures(lv, monsterOk, seed);
+const armorSpot = armorPosition(lv, monsterOk, cr);
+const armor = armorSpot ? { ...armorSpot, ...makeArmor(), kind: 'armor' } : null;
+if (armor) {
+  armor.group.position.set(armor.x, 0, armor.z);
+  armor.group.rotation.y = armor.yaw;
+  scene.add(armor.group);
+  lv.solids.push({ x: armor.x, z: armor.z, r: 0.42 });
+}
 const webWallTex = decalTex('web-wall'), webFloorTex = decalTex('web-floor'); // 07-creatures-polish.md
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 for (const w of cr.webs) { // 벽에 걸린 줄 1.05 × 0.85 + 바닥 줄 0.85 × 0.55
@@ -485,7 +501,7 @@ function puffs(x, z) { // 닿은 자리에 작은 먼지 3개가 낮게 가라�
   }
 }
 let inWeb = false;
-function updateCreatures(dt, now) {
+function updateCreatures(dt, now, sheltered) {
   const ctx = { lv, ok: monsterOk, toPlayer };
   for (const d of cr.dusts) {
     stepDust(d, dt, ctx);
@@ -506,7 +522,7 @@ function updateCreatures(dt, now) {
       b.position.x += (tx - b.position.x) * f; b.position.y += (ty - b.position.y) * f; b.position.z += (tz - b.position.z) * f;
     }
     if (d.state === 'roll' || d.state === 'back') d.roll.rotation.x += dt * 3;
-    if (invuln <= 0 && d.state === 'roll' && Math.hypot(d.x - camera.position.x, d.z - camera.position.z) < 0.7) {
+    if (!sheltered && invuln <= 0 && d.state === 'roll' && Math.hypot(d.x - camera.position.x, d.z - camera.position.z) < 0.7) {
       puffs(d.x, d.z);
       dustHit(d, lv);
       takeHit(DUST_HURT, '먼지에 닿았어요 ·');
@@ -576,12 +592,72 @@ function corridorQuiz(o) {
   ui.askQuiz(title, o.q, { twoStep: false }, input => {
     if (isCorrect(o.q, input)) { o.done = true; const r = rewardText(reward(game)); updateStatus(); return { ok: true, reward: r }; }
     o.cool = performance.now() + 30000; o.q = null; // 30초 뒤 다른 문제
-    setTimeout(() => { if (ui.isOpen()) { ui.close(); closeUI(); } warn('아쉬워요! 30초 뒤에 다른 문제로 다시 도전할 수 있어요.', 2.6); }, 900);
+    const quizBox = document.getElementById('panel').firstElementChild;
+    setTimeout(() => {
+      if (quizBox?.isConnected) { ui.close(); closeUI(); }
+      warn('아쉬워요! 30초 뒤에 다른 문제로 다시 도전할 수 있어요.', 2.6);
+    }, 900);
     return { ok: false };
   }, closeUI);
 }
 // 보상 문구 (game.reward 결과)
 const rewardText = r => r === 'heart' ? `하트 1개를 받았어요. (${game.hearts}/${MAX_HEARTS})` : r === 'shield' ? '쉴드를 얻었어요! 괴물에 한 번 닿아도 막아 줘요.' : '하트와 쉴드가 이미 가득 차 있어요.';
+
+// ---------- 갑옷 아저씨와 토벌봉 ----------
+const armorSpeech = document.getElementById('armorDialogue'), speechPoint = new THREE.Vector3();
+let baton = null, lastArmorQuestions = [];
+function armorInSight(range) {
+  const p = camera.position;
+  return armor && Math.hypot(p.x - armor.x, p.z - armor.z) <= range &&
+    corridorSight(monsterOk, lv.size, armor.x, armor.z, p.x, p.z);
+}
+function showArmorDialogue(enabled, dt) {
+  if (!armor) return;
+  const nearby = enabled && armorInSight(3.8);
+  const dx = camera.position.x - armor.x, dz = camera.position.z - armor.z;
+  const angle = Math.atan2(dx, dz) - armor.yaw;
+  const yaw = nearby ? THREE.MathUtils.clamp(Math.atan2(Math.sin(angle), Math.cos(angle)), -0.52, 0.52) : 0;
+  armor.head.rotation.y = THREE.MathUtils.lerp(armor.head.rotation.y, yaw, Math.min(1, dt * 7));
+  if (armorSpeech) {
+    if (nearby && !baton && projectSpeech(armor.speechAnchor, camera, speechPoint)) placeSpeech(armorSpeech, speechPoint);
+    else armorSpeech.hidden = true;
+  }
+}
+function equipBaton() {
+  if (baton) return baton.color;
+  const color = Math.random() < 0.5 ? 'blue' : 'pink';
+  const mesh = makeBaton(color);
+  mesh.scale.setScalar(0.72);
+  mesh.visible = false;
+  camera.add(mesh);
+  baton = { color, mesh, usedAt: -Infinity, lift: 0 };
+  sfx.pick();
+  return color;
+}
+function armorQuiz() {
+  openUI();
+  const questions = armorQuestions(lastArmorQuestions);
+  lastArmorQuestions = questions.map(q => q.id);
+  ui.askArmorQuiz(questions, { onClose: closeUI, onPass: equipBaton, onRetry: armorQuiz });
+}
+function useBaton(monster, now) {
+  const p = camera.position;
+  const path = flowField(lv, monsterOk, Math.floor(p.x / CELL), Math.floor(p.z / CELL));
+  repelMonster(monster, p, { lv, ok: monsterOk, toPlayer: path });
+  baton.usedAt = now;
+  sfx.sweep();
+  warn('괴물을 밀쳐냈어요!', 1.25);
+}
+function poseBaton(now, dt, ready) {
+  if (!baton) return;
+  const { mesh, usedAt } = baton;
+  const age = now - usedAt, swing = age < BATON_THRUST ? Math.sin(Math.PI * age / BATON_THRUST) : 0;
+  baton.lift = THREE.MathUtils.lerp(baton.lift, ready || swing > 0 ? 1 : 0, Math.min(1, dt * 16));
+  mesh.visible = baton.lift > 0.015;
+  if (!mesh.visible) return;
+  mesh.position.set(Math.min(0.55, camera.aspect * 0.325), -1.12 + 0.27 * baton.lift, -0.64 - 0.24 * swing);
+  mesh.rotation.set(-0.46 - 0.42 * swing, -0.2, 0.33 + 0.16 * swing);
+}
 
 // ---------- 05-D: 복도 스토리 쪽지 3개 (시작 방·두 번째 단서 방·최종 방 앞 복도 벽) ----------
 const NOTE_TEXT = [
@@ -744,6 +820,7 @@ function pickPart(f) { // 열린 가구에서 재료 줍기 → HUD 슬롯과 �
   warn(`봉인이 풀렸어요! 이제 ${nm}${josa(nm)} 살펴봐요.`, 2.4);
 }
 function investigate(o) {
+  if (o.kind === 'armor') return armorQuiz();
   if (o.kind === 'furniture' && o.solved && !o.picked) return pickPart(o);
   if (o.kind === 'pickup' && o.item === 'doll' && placedDoll) return pickUp(o, true);
   openUI();
@@ -825,6 +902,10 @@ const fwd = new THREE.Vector3(), side = new THREE.Vector3(), toObj = new THREE.V
 const COS25 = Math.cos(THREE.MathUtils.degToRad(25));
 function targetObject() {
   camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+  if (!baton && armorInSight(2.8)) {
+    toObj.set(armor.x - camera.position.x, 0, armor.z - camera.position.z).normalize();
+    if (toObj.dot(fwd) > COS25) return armor;
+  }
   let best = null, bestD = 2.2;
   for (const o of game.objects) {
     const m = models[o.id];
@@ -854,15 +935,41 @@ function targetObject() {
   }
   return best;
 }
+function interactionTarget(now) {
+  if (baton && now - baton.usedAt >= BATON_COOLDOWN) {
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+    const p = camera.position;
+    let best = null, distance = REPEL_RANGE;
+    for (const e of monsters) {
+      const { m } = e;
+      const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz);
+      if (m.repel || d >= distance || dx * fwd.x + dz * fwd.z <= d * 0.79) continue;
+      if (!corridorSight(monsterOk, lv.size, p.x, p.z, m.x, m.z)) continue;
+      best = e; distance = d;
+    }
+    if (best) return best;
+  }
+  return targetObject();
+}
+const canInteract = () => (controls.isLocked || playing) && !!startTime && !ui.isOpen() && !game.escaped && game.hearts > 0;
+function interact() {
+  if (!canInteract()) return;
+  const now = performance.now(), t = interactionTarget(now);
+  if (t?.kind === 'repel') useBaton(t.m, now);
+  else if (t) investigate(t);
+}
 const actBtn = document.getElementById('act'), promptEl = document.getElementById('prompt');
 let target = null;
-actBtn.addEventListener('click', () => target && investigate(target));
+actBtn.addEventListener('click', interact);
+armorSpeech?.addEventListener('click', () => {
+  if (canInteract() && !baton && armorInSight(3.8)) armorQuiz();
+});
 
 const keys = new Set();
 
 addEventListener('keydown', e => {
   keys.add(e.code);
-  if (e.code === 'KeyE' && controls.isLocked && target) investigate(target);
+  if (e.code === 'KeyE' && !e.repeat && controls.isLocked) interact();
   if (e.code === 'KeyF' && controls.isLocked) toggleFlash();
   if (e.code === 'KeyG' && controls.isLocked) placeDoll();
   if (e.code === 'KeyT' && controls.isLocked && game.items.has('mousetrap')) placeTrap();
@@ -932,7 +1039,7 @@ let mapT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
 
-  const active = (controls.isLocked || playing) && !ui.isOpen();
+  const active = canInteract();
   if (!active) pad.lookX = pad.lookY = 0;
   if (active && (pad.lookX || pad.lookY)) { // 터치 시점 회전
     look.setFromQuaternion(camera.quaternion);
@@ -958,16 +1065,19 @@ function frame(now) {
   camera.position.y = EYE + Math.sin(bob) * 0.04;
 
   if (startTime && !game.escaped && game.hearts > 0) {
-    updateMonster(dt);
-    updateCreatures(dt, now);
+    const sheltered = ui.isArmorQuizOpen();
+    updateMonster(dt, sheltered);
+    updateCreatures(dt, now, sheltered);
     bogus.update(dt);
     otter.update(dt, camera);
   }
-  showBogusDialogue(now, camera, active && !!startTime && !game.escaped && game.hearts > 0);
+  showBogusDialogue(now, camera, active);
+  showArmorDialogue(active, dt);
   if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
 
   // 조사할 수 있는 오브젝트 표시
-  const t = active ? targetObject() : null;
+  const t = active ? interactionTarget(now) : null;
+  poseBaton(now, dt, t?.kind === 'repel');
   if (t && flash.visible && t.look === 'poster' && !t.revealed) { t.revealed = true; models[t.id].reveal(t.solved ? String(t.digit) : '?'); } // 손전등으로 비추면 바로 나타남
   if (horse) horse.rotation.x = Math.sin(now * 0.0018) * 0.12; // 목마가 천천히 앞뒤로
   for (const f of game.objects) if (f.kind === 'furniture' && f.solved && !f.picked) { // 열린 가구 속 재료가 은은하게 빛남
@@ -978,8 +1088,15 @@ function frame(now) {
     const v = a.prop ? a.pivot : a.pos ? a.pivot.position : a.pivot.rotation, k = a.prop || a.pos || a.axis;
     v[k] += (a.to - v[k]) * Math.min(1, dt * 4);
   }
-  const label = t && t.kind === 'furniture' && t.solved && !t.picked ? '재료 줍기' : '조사하기';
-  if (actBtn.textContent !== label) actBtn.textContent = label; // 열린 가구 앞에서는 재료 줍기
+  let label = '조사하기';
+  if (t?.kind === 'repel') label = '밀어내기';
+  else if (t?.kind === 'armor') label = '말 걸기';
+  else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
+  if (actBtn.textContent !== label) {
+    actBtn.textContent = label;
+    promptEl.textContent = `E · ${label}`;
+    actBtn.toggleAttribute('data-repel', t?.kind === 'repel');
+  }
   if (t !== target) {
     target = t;
     actBtn.style.display = t && TOUCH ? 'block' : 'none';
@@ -1005,7 +1122,7 @@ function frame(now) {
   if (!NORENDER) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
+if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, armor, get baton() { return baton; }, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
 
 const NORENDER = params.has('debug') && params.has('norender'); // 자동 플레이 검증용: 그리기 생략
 function resize() {

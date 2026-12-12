@@ -9,6 +9,22 @@ const LINES = [
 
 const NEAR = 3.8, RESET_DISTANCE = 5.3, LINE_DURATION = 4200;
 
+export function projectSpeech(anchor, camera, point) {
+  camera.updateMatrixWorld();
+  anchor.getWorldPosition(point).project(camera);
+  return Math.abs(point.x) <= 0.93 && Math.abs(point.y) <= 0.94 && Math.abs(point.z) < 1;
+}
+
+export function placeSpeech(element, point) {
+  element.hidden = false;
+  const x = (point.x + 1) * innerWidth / 2, y = (1 - point.y) * innerHeight / 2;
+  const margin = element.offsetWidth / 2 + 8;
+  const center = THREE.MathUtils.clamp(x, margin, innerWidth - margin);
+  const top = Math.max(y, element.offsetHeight + 19);
+  element.style.transform = `translate3d(${center}px, ${top}px, 0) translate(-50%, calc(-100% - 11px))`;
+  element.style.setProperty('--tail', `${x - center}px`);
+}
+
 export function makeBogusDialogue(element, bogus, corridor, size) {
   const point = new THREE.Vector3();
   let available = true, until = 0;
@@ -31,25 +47,17 @@ export function makeBogusDialogue(element, bogus, corridor, size) {
       return;
     }
 
-    camera.updateMatrixWorld();
-    bogus.speechAnchor.getWorldPosition(point).project(camera);
-    if (Math.abs(point.x) > 0.93 || Math.abs(point.y) > 0.94 || Math.abs(point.z) >= 1) {
+    if (!projectSpeech(bogus.speechAnchor, camera, point)) {
       element.hidden = true;
       return;
     }
 
-    element.hidden = false;
     if (available) {
       element.textContent = LINES[Math.floor(Math.random() * LINES.length)];
       available = false;
       until = now + LINE_DURATION;
     }
 
-    const x = (point.x + 1) * innerWidth / 2, y = (1 - point.y) * innerHeight / 2;
-    const margin = element.offsetWidth / 2 + 8;
-    const center = THREE.MathUtils.clamp(x, margin, innerWidth - margin);
-    const top = Math.max(y, element.offsetHeight + 19);
-    element.style.transform = `translate3d(${center}px, ${top}px, 0) translate(-50%, calc(-100% - 11px))`;
-    element.style.setProperty('--tail', `${x - center}px`);
+    placeSpeech(element, point);
   };
 }

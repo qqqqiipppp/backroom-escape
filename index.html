@@ -16,13 +16,14 @@
   canvas#view { position: fixed; inset: 0; display: block; touch-action: none }
   .wood { background: var(--panel); border: 3px solid var(--brass); border-radius: 14px; box-shadow: 0 0 0 3px #1c130c, 0 10px 40px #000c }
 
-  #bogusDialogue { position: fixed; top: 0; left: 0; width: max-content; max-width: min(320px, calc(100vw - 24px));
+  .npcSpeech { position: fixed; top: 0; left: 0; width: max-content; max-width: min(320px, calc(100vw - 24px));
     padding: 10px 16px; border: 2px solid #a77d47; border-radius: 15px; background: #fff1d4; color: var(--ink);
     box-shadow: 0 4px 12px #1c130c90; font-size: clamp(15px, 1.7vw, 21px); font-weight: 700; line-height: 1.45;
     text-align: center; word-break: keep-all; pointer-events: none }
-  #bogusDialogue::after { content: ""; position: absolute; bottom: -8px; left: clamp(12px, calc(50% + var(--tail, 0px)), calc(100% - 12px));
+  .npcSpeech::after { content: ""; position: absolute; bottom: -8px; left: clamp(12px, calc(50% + var(--tail, 0px)), calc(100% - 12px));
     width: 13px; height: 13px; border-right: 2px solid #a77d47; border-bottom: 2px solid #a77d47;
     background: #fff1d4; transform: translateX(-50%) rotate(45deg) }
+  button.npcSpeech { pointer-events: auto }
 
   /* 시작 화면 */
   #start { position: fixed; inset: 0; background: linear-gradient(90deg, #120c07f2 0%, #120c07c0 55%, #120c0740 100%); cursor: pointer; z-index: 4 }
@@ -138,6 +139,13 @@
   /* 보기 */
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100% }
   .choice { min-height: 72px; font-size: 22px; text-align: left; padding: 0 18px; background: var(--paper); color: var(--ink) }
+  .armorQuiz .choices { grid-template-columns: 1fr }
+  .armorQuiz .choice { min-height: 62px }
+  .armorQuiz .rightChoice { opacity: 1; background: #d6efc6; border-color: #7db28c }
+  .armorReward { width: fit-content; padding: 8px 14px; border: 1px solid currentColor; border-radius: 9px; font-size: 24px; font-weight: bold }
+  .armorReward.blue { color: #a7d4ff }
+  .armorReward.pink { color: #ffc5dc }
+  #act[data-repel] { background: #204c4a; border-color: #a0d9bd; color: var(--text) }
   /* 키패드 */
   .kp { display: flex; gap: 60px; align-items: center; width: 100%; justify-content: center }
   .kpleft { display: flex; flex-direction: column; gap: 12px; align-items: center }
@@ -240,7 +248,7 @@
   #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000; font-size: 22px; z-index: 9; text-align: center }
   @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex } }
   /* 기기별 화면 배율 (사용자 요청 12-09): 1280×800 기준으로 만든 UI를 화면에 맞춰 줄임. 3D 화면·전체 덮개는 제외 */
-  body > :not(#view, #near, #hurt, #rotate, #bogusDialogue) { zoom: var(--s, 1) }
+  body > :not(#view, #near, #hurt, #rotate, .npcSpeech) { zoom: var(--s, 1) }
   .box { max-height: 98% }
   @media (max-height: 500px) { #map { width: 170px; height: 170px } } /* 폰: 지도를 더 작게 */
   #hud { position: fixed; left: 12px; bottom: 6px; font-size: 11px; opacity: .4; pointer-events: none }
@@ -255,7 +263,8 @@
 <body>
 <canvas id="view"></canvas>
 <div id="near"></div> <!-- 3D 화면 바로 위, HUD 아래 -->
-<div id="bogusDialogue" role="status" hidden></div>
+<div id="bogusDialogue" class="npcSpeech" role="status" hidden></div>
+<button id="armorDialogue" class="npcSpeech" type="button" aria-label="갑옷 아저씨의 상식 퀴즈 시작" hidden>너한테 이게 꼭 필요할 거야.</button>
 <div id="hudp" class="wood">
   <div class="n" id="clueCount">단서 0/4</div>
   <div id="clues"></div>
@@ -289,6 +298,6 @@
 const fit = () => document.documentElement.style.setProperty('--s', Math.max(0.6, Math.min(1, innerWidth / 1280, innerHeight / 800)));
 fit(); addEventListener('resize', fit);
 </script>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=armor"></script>
 </body>
 </html>
