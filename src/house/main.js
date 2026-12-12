@@ -1,0 +1,521 @@
+// 작아진 우리 집 (house 테마): 단순한 입체 모형으로 이동·학습·탈출을 완성 (정교한 외형·소리는 추후)
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { getConfig } from '../session-config.js';
+import { makeRng } from '../maze.js';
+import { buildBoxes, deviceBoxes, arrange, ROOMS, RIDES, NPCS, START, PET_DOOR, roomAt, levelOf, LEVELS, STAIRS, W, D } from './layout.js';
+import { PHYS, makeWorld, makeBody, step, contextAction, doContext, eyeHeight, removeBox, pathLength, pathPoint, stepRide } from './physics.js';
+import { makeChasers, stepChasers, alertNearest, sendBack } from './chaser.js';
+import { makeTilt } from './tilt.js';
+import { talk } from './npc.js';
+import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../game.js';
+import { setupTouch } from '../touch.js';
+import * as sound from '../sound.js';
+import { sfx } from '../sound.js';
+import * as ui from '../ui.js?v=armor';
+
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+if (TOUCH) document.body.classList.add('touch');
+document.body.classList.add('house');
+const $ = id => document.getElementById(id);
+const cfg = getConfig();
+const seed = cfg.seed;
+const params = new URLSearchParams(location.search);
+const rnd = makeRng(seed ^ 0x51ed);
+const arr = arrange(seed);
+const game = setupGameFrom(arr.spec, cfg.pack, seed, cfg.diff, { gameTheme: 'house', scope: cfg.scope });
+const Wd = makeWorld([...buildBoxes(), ...deviceBoxes(arr.spec)]);
+const body = makeBody(START.x, START.y, START.z);
+$('hud').textContent = `seed ${seed}`;
+const again = s => { const q = new URLSearchParams(location.search); s ? q.set('seed', s) : q.delete('seed'); return `${location.pathname}?${q}`; };
+
+// ---------- 장면 ----------
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !TOUCH });
+renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfd8e8);
+const camera = new THREE.PerspectiveCamera(75, 1, 0.01, 40);
+camera.rotation.order = 'YXZ';
+camera.rotation.y = START.yaw;
+scene.add(new THREE.HemisphereLight(0xfff6e6, 0x8a7a66, 1.6));
+const sun = new THREE.DirectionalLight(0xfff1d6, 1.2); sun.position.set(-4, 10, -3); scene.add(sun);
+const near = new THREE.PointLight(0xfff0d8, 0.6, 3, 1.5); scene.add(near); // 몸 둘레를 조금 밝게 (가구 아래가 너무 어둡지 않게)
+const mats = new Map(), mat = c => { if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: c })); return mats.get(c); };
+const unit = new THREE.BoxGeometry(1, 1, 1);
+const DEFAULT_COLOR = { slab: 0xa47b52, wall: 0xe6d7bd, stair: 0xb38a5e, rail: 0x6e5440, furn: 0x8a6a4e, flap: 0x6a4a32, deco: 0xcccccc };
+const boxMesh = {};
+for (const b of Wd.boxes) {
+  const m = new THREE.Mesh(unit, mat(b.color ?? DEFAULT_COLOR[b.kind]));
+  m.scale.set(b.x1 - b.x0, Math.max(0.004, b.y1 - b.y0), b.z1 - b.z0);
+  m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
+  scene.add(m);
+  if (b.kind === 'flap') boxMesh.flap = { m, b };
+}
+// 창문 (바깥벽에 밝은 판): 낮 분위기
+for (const [x, y, z, ry] of [[3, 1.2, 0.01, 0], [9, 1.3, 0.01, 0], [3, 4.0, 0.01, 0], [9.5, 4.0, 0.01, 0], [11.99, 4.0, 7, -Math.PI / 2], [0.01, 4.0, 2.2, Math.PI / 2], [9, 1.3, 8.99, Math.PI]]) {
+  const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.0), new THREE.MeshBasicMaterial({ color: 0xdff2ff }));
+  w.position.set(x, y, z); w.rotation.y = ry; scene.add(w);
+}
+// 뒷마당 (펫도어를 지난 뒤 처음 보임)
+const yard = new THREE.Group();
+const grass = new THREE.Mesh(new THREE.PlaneGeometry(10, 12), new THREE.MeshLambertMaterial({ color: 0x6fae5a }));
+grass.rotation.x = -Math.PI / 2; grass.position.set(-5.1, -0.01, 4.5); yard.add(grass);
+for (let i = 0; i < 12; i++) { const p = new THREE.Mesh(unit, mat(0xe8dcc0)); p.scale.set(0.08, 1.0, 0.08); p.position.set(-9, 0.5, i - 1); yard.add(p); }
+yard.visible = false; scene.add(yard);
+
+// 글자 표지 (역할 표지·기물 이름)
+function label(text, color = '#fff3dc', bg = 'rgba(40,30,22,.85)') {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d'); g.fillStyle = bg; g.beginPath(); g.roundRect(2, 2, 252, 60, 14); g.fill();
+  g.fillStyle = color; g.font = 'bold 30px "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 34);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  s.scale.set(0.24, 0.06, 1); s.renderOrder = 5;
+  return s;
+}
+
+// ---------- 문제 기물 표시 ----------
+const markGeo = new THREE.OctahedronGeometry(0.03);
+const markers = {};
+const objPoint = o => (o.kind === 'furniture' ? [o.x + o.face[0] * 0.18, o.z + o.face[1] * 0.18] : [o.x, o.z]); // 바라볼 점
+for (const o of game.objects) {
+  const g = new THREE.Group();
+  const [px, pz] = objPoint(o);
+  const gem = new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ color: 0x5fd0c4 }));
+  gem.position.y = o.kind === 'furniture' ? 0.16 : 0.26;
+  const tag = label(o.name); tag.position.y = gem.position.y + 0.07;
+  g.add(gem, tag); g.position.set(px, o.y, pz); scene.add(g);
+  markers[o.id] = { g, gem, tag };
+}
+// 펫도어 표지
+const petTag = label('펫도어', '#ffe9a8'); petTag.position.set(0.1, 0.45, 7.0); scene.add(petTag);
+
+// ---------- 캐릭터 (캡슐·구·상자 + 역할 표지) ----------
+const npcState = {};
+const npcs = NPCS.map(n => {
+  const g = new THREE.Group();
+  const m = mat(n.color);
+  const shape = n.shape === 'sphere' ? new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), m)
+    : n.shape === 'box' ? new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.18, 0.15), m)
+      : new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.12, 6, 12), m);
+  shape.position.y = 0.11;
+  const tag = label(n.label, n.required ? '#ffe9a8' : '#fff3dc'); tag.position.y = 0.3;
+  g.add(shape, tag); g.position.set(n.at[0], n.at[1], n.at[2]); scene.add(g);
+  npcState[n.id] = {};
+  return { ...n, g, shape };
+});
+
+// ---------- 추격자 (크기가 다른 두 더미) ----------
+const chasers = makeChasers(Wd, arr.chasers, rnd);
+for (const c of chasers) {
+  const g = new THREE.Group();
+  const bodyM = new THREE.Mesh(unit, mat(c.def.color)); bodyM.scale.set(c.def.r * 2, c.def.h, c.def.r * 2); bodyM.position.y = c.def.h / 2;
+  const eye = new THREE.MeshBasicMaterial({ color: 0xfff2a0 });
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(c.def.r * 0.18, 8, 6), eye); e.position.set(s * c.def.r * 0.45, c.def.h * 0.75, c.def.r * 1.01); g.add(e); }
+  g.add(bodyM); scene.add(g); c.g = g;
+}
+
+// ---------- 진행 상태 ----------
+const roomName = id => ROOMS.find(r => r.id === id)?.name || id;
+const josa = (w, a = '을', b = '를') => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b);
+const warnEl = $('warn'); let warnT = 0;
+function warn(text, sec = 2.5) { warnEl.textContent = text; warnEl.style.opacity = 1; warnT = sec; }
+function updateStatus() {
+  const cs = clues(game);
+  $('clueCount').textContent = `단서 ${cs.filter(o => o.solved).length}/${cs.length}`;
+  const pg = progress(game);
+  $('progText').textContent = `교과 문제 ${pg.done}/${pg.total}`;
+  $('clues').innerHTML = cs.map(o => `<div class="c"><small>${o.no}</small>${o.solved ? o.digit : '?'}</div>`).join('')
+    + `<div class="key${game.items.has('tool') ? ' has' : ''}" title="잠금 해제 도구"><span class="tool">🔧</span></div>`;
+  const hearts = $('hearts');
+  hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<svg viewBox="0 0 24 22" class="${game.hearts >= i + 1 ? 'full' : game.hearts > i ? 'half' : ''}"><path d="M12 21C9 19 1.5 14 1.5 7.5A5.3 5.3 0 0 1 12 5a5.3 5.3 0 0 1 10.5 2.5C22.5 14 15 19 12 21z"/></svg>`).join('');
+  if (game.shield) hearts.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="shield"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>');
+  $('items').innerHTML = '';
+  drawParts();
+}
+let partsRoom = null;
+function drawParts() { // 지금 있는 방의 묶음 재료 칸
+  const el = $('parts');
+  const mains = game.objects.filter(o => o.kind !== 'furniture' && o.room === partsRoom);
+  el.style.display = mains.length ? 'block' : 'none';
+  if (!mains.length) return;
+  const m = mains[0], fs = furnitureOf(game, m), got = fs.filter(f => f.picked).length;
+  el.innerHTML = `<div class="hd"><b>${roomName(m.room)}</b>${got < fs.length ? `<span>재료 ${got}/${fs.length}</span>` : '<span class="ok">봉인 해제 ✓</span>'}</div>
+    <div class="slots">${fs.map((f, i) => f.picked ? `<div class="s on" aria-label="${f.item}, 수집 완료">${f.item}<i>✓</i></div>` : `<div class="s" aria-label="${i + 1}번 미수집">${i + 1}</div>`).join('')}</div>`;
+}
+updateStatus();
+ui.setBoard(() => game.objects.filter(o => o.question).flatMap(o => {
+  const row = {
+    room: o.kind === 'furniture' ? `${roomName(o.room)} ${o.name}` : o.kind === 'clue' ? `${roomName(o.room)} (단서 ${o.no})` : `${roomName(o.room)} 공구 상자`,
+    answer: answerText(o),
+    digit: !o.solved ? (o.baseDone ? '복습' : '?') : o.kind === 'furniture' ? (o.picked ? o.item : '열림') : o.kind === 'clue' ? String(o.digit) : '도구',
+  };
+  if (!o.review) return [row];
+  const rv = o.review;
+  return [row, { room: `${row.room} · 복습`, answer: answerText({ question: rv.question, mode: rv.mode === 'keys' ? 'quiz' : rv.mode, answered: rv.answered }), digit: rv.answered ? '✓' : '?' }];
+}));
+$('boardBtn').addEventListener('click', () => ui.openBoard());
+const soundBtn = $('soundBtn'), soundLabel = () => (soundBtn.textContent = sound.isMuted() ? '🔇 소리 꺼짐' : '🔊 소리 켜짐');
+soundLabel();
+soundBtn.addEventListener('click', e => { e.stopPropagation(); sound.toggleMute(); soundLabel(); });
+
+// ---------- 세션 (launcher.js 계약: start · pause · resume · isPlaying · onPause) ----------
+const controls = new PointerLockControls(camera, document.body);
+const MAX_PITCH = Math.PI / 3; // 작은 몸: 위를 올려다볼 일이 많아 ±60°
+controls.minPolarAngle = Math.PI / 2 - MAX_PITCH; controls.maxPolarAngle = Math.PI / 2 + MAX_PITCH;
+let playing = false, inUI = false, startTime = 0, pausedAt = 0, last = performance.now();
+const keys = new Set();
+const tilt = makeTilt(reason => { rideTouch(reason === 'denied' ? '기울기 권한이 없어 터치로 조작해요.' : '기울기 센서를 쓸 수 없어 터치로 조작해요.'); });
+export const session = {
+  onPause: null,
+  isPlaying: () => !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0,
+  start() {
+    if (startTime) return;
+    sound.start();
+    startTime = performance.now();
+    document.body.classList.add('started');
+    if (!TOUCH) return controls.lock();
+    playing = true;
+    document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  },
+  pause() {
+    if (!startTime || pausedAt || game.escaped || game.hearts <= 0) return;
+    pausedAt = performance.now(); playing = false; keys.clear(); lean.l = lean.r = 0;
+    if (ride && tilt.active) rideTouch(); // 멈춤 때 센서 구독 해제 (계속하면 터치로)
+    if (!TOUCH && controls.isLocked) controls.unlock();
+    session.onPause?.();
+  },
+  resume() {
+    if (!pausedAt) return;
+    startTime += performance.now() - pausedAt; pausedAt = 0; last = performance.now();
+    if (!TOUCH) controls.lock(); else playing = true;
+  },
+};
+controls.addEventListener('unlock', () => { if (!inUI) session.pause(); });
+document.addEventListener('pointerlockerror', () => { if (startTime && !pausedAt) { pausedAt = performance.now(); session.onPause?.(); } });
+addEventListener('pagehide', () => tilt.stop());
+$('restartBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  if (ui.isOpen()) return;
+  openUI();
+  ui.message('처음부터 다시', '다시 시작하시겠습니까?\n테마와 난이도부터 다시 골라요.', '예', () => {
+    tilt.stop();
+    location.href = `${location.pathname}?pack=${encodeURIComponent(cfg.unitId)}`;
+  }, ['아니오', () => (pausedAt ? (inUI = false) : closeUI())]);
+});
+function openUI() { inUI = true; keys.clear(); if (!TOUCH) controls.unlock(); }
+function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
+const canAct = () => (controls.isLocked || playing) && !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0;
+
+// ---------- 피해 ----------
+let invuln = 0, wasSheltered = false;
+const SAFE_AFTER_UI = 1.5;
+function takeHit(c) {
+  invuln = 2; sendBack(c);
+  if (game.shield) { hurt(game, 1); updateStatus(); return warn('쉴드가 막아 줬어요! 쉴드가 사라졌어요.', 2.4); }
+  sfx.hit();
+  const left = hurt(game, 1);
+  $('hurt').animate([{ opacity: 1 }, { opacity: 0 }], 600);
+  updateStatus();
+  if (left <= 0) {
+    openUI(); tilt.stop();
+    ui.result('lose', '하트를 모두 잃었어요', `${c.def.label}에게 너무 많이 붙잡혔어요.\n같은 집에서 다시 도전해요!`, null, '다시 하기', () => (location.href = again(seed)));
+  } else warn(`${c.def.label}에게 붙잡혔어요! 하트 1개를 잃었어요.`);
+}
+const lurk = () => { const c = alertNearest(chasers, body); if (c) warn(`${c.def.label}가 소리를 듣고 다가와요!`, 2.4); };
+
+// ---------- 문제 기물 조사 (다락방과 같은 2단계 + 복습) ----------
+function pickPart(f) {
+  if (!pick(game, f)) return;
+  sfx.pick();
+  const main = game.objects.find(o => o.bundle === f.bundle && o.kind !== 'furniture');
+  updateStatus();
+  if (sealed(game, main)) return warn(`재료를 주웠어요: ${f.item}`, 3);
+  sfx.unseal();
+  warn(`봉인이 풀렸어요! 이제 ${main.name}${josa(main.name)} 열어 봐요.`, 2.6);
+}
+function investigate(o) {
+  if (o.kind === 'furniture' && o.solved && !o.picked) return pickPart(o);
+  openUI();
+  const title = `${roomName(o.room)} · ${o.name}`;
+  const rewardText = () => o.kind === 'furniture' ? (o.picked ? `${o.item}${josa(o.item)} 주웠어요.` : `안에 ${o.item}${josa(o.item, '이', '가')} 있어요. 재료 줍기를 눌러 주워요.`)
+    : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}${'2459'.includes(o.digit) ? '예요' : '이에요'}.` : '잠금 해제 도구를 얻었어요! 지하실 도우미에게 사용법을 물어봐요.';
+  if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
+  if (sealed(game, o)) {
+    const left = furnitureOf(game, o).filter(f => !f.picked).length;
+    return ui.message(title, `봉인되어 있어요.\n이 묶음의 재료를 먼저 모아요. ${left}개 남았어요.`, '확인', closeUI);
+  }
+  const solved = () => { sfx.open(); updateStatus(); if (o.kind === 'furniture') setTimeout(() => warn(`${o.item}${josa(o.item)} 주워요!`, 2), 400); };
+  const reviewNext = () => { updateStatus(); return { ok: true, reward: '복습 문제가 하나 더 있어요.', then: ['복습 문제 풀기', reviewQuiz] }; };
+  function reviewQuiz() {
+    openUI();
+    const rv = o.review;
+    ui.askQuiz(`${title} · 복습 문제`, rv.question, { choices: rv.choices, lettered: false, twoStep: false }, input => {
+      const r = answer(game, o, input);
+      if (!r?.ok) { lurk(); return { ok: false }; }
+      solved();
+      return { ok: true, reward: rewardText() };
+    }, closeUI);
+  }
+  const action = () => {
+    openUI();
+    const PROMPT = { dial: '다이얼을 돌려 숫자를 맞춰요.', word: '글자 바퀴를 돌려 단어를 맞춰요.', keys: '정답 열쇠가 꽂혔어요.\n바늘이 금색 칸에 들어가 "딸깍!" 할 때 눌러서 돌려요.', order: '정답 순서대로 꽂아요.' };
+    ui.askAction(title, o.mode === 'keys' ? PROMPT.keys : `정답판을 보고 답을 장치에 옮겨 넣어요.\n${PROMPT[o.mode] || ''}`, o.mode, { q: o.question, wheels: o.wheels, onMiss: lurk }, input => {
+      const r = answer(game, o, input);
+      if (!r?.ok) return { ok: false };
+      if (r.review) return reviewNext();
+      solved();
+      return { ok: true, reward: rewardText() };
+    }, closeUI);
+  };
+  if (o.baseDone) return reviewQuiz();
+  if (o.answered) return action();
+  ui.askQuiz(title, o.question, { choices: o.choices, lettered: o.mode === 'keys', twoStep: needsAction(o) }, input => {
+    const r = answer(game, o, input);
+    if (!r?.ok) { lurk(); return { ok: false }; }
+    if (r.review) return reviewNext();
+    if (!r.next) solved();
+    return { ok: true, next: r.next, reward: rewardText() };
+  }, closeUI, action);
+}
+
+// ---------- 펫도어 (탈출) ----------
+const EXIT_TEXT = {
+  'need-item:tool': '펫도어 잠금장치가 단단히 잠겨 있어요.\n지하 보일러실의 공구 상자에서 도구를 찾아요.',
+  'need-flag:npc': '도구는 있지만 쓰는 법을 몰라요.\n지하 복도의 도구 도우미에게 물어봐요.',
+};
+function petDoor() {
+  openUI();
+  const r = tryExit(game, null);
+  if (r === 'need-clues') { const got = clues(game).filter(c => c.solved).length; return ui.message('펫도어', `단서 ${clues(game).length}개를 모두 모아야 암호를 넣을 수 있어요.\n지금 모은 단서: ${got}개`, '확인', closeUI); }
+  if (r !== 'wrong') return ui.message('펫도어', EXIT_TEXT[r] || '아직 열 수 없어요.', '확인', closeUI);
+  ui.askCode('펫도어 · 암호', game.code.length, `도구로 잠금장치를 풀었어요. 단서 1~${clues(game).length}번 숫자를 순서대로 넣어요.\n(정답판 버튼으로 단서를 다시 볼 수 있어요)`, code => {
+    if (tryExit(game, code) === 'wrong') return '암호가 맞지 않아요. 단서 순서를 다시 확인해 봐요.';
+    ui.close();
+    escape();
+    return null;
+  }, closeUI);
+}
+let clearAnim = null;
+function escape() {
+  tilt.stop();
+  removeBox(Wd, boxMesh.flap.b); boxMesh.flap.m.rotation.z = 1.2; boxMesh.flap.m.position.y += 0.1;
+  yard.visible = true;
+  const t = Math.round((performance.now() - startTime) / 1000);
+  clearAnim = { t: 0, from: { x: body.x, z: body.z } };
+  sfx.open();
+  setTimeout(() => ui.result('win', '작아진 우리 집을 탈출했어요!', '펫도어를 지나 뒷마당으로 나왔어요.', [['걸린 시간', `${Math.floor(t / 60)}분 ${t % 60}초`], ['틀린 횟수', `${game.wrong}회`]], '다시 하기', () => (location.href = again())), 2200);
+}
+
+// ---------- 지름길 (기울기·터치·방향키) ----------
+let ride = null;
+const lean = { l: 0, r: 0 };
+const tiltBox = $('tiltBox');
+function rideStart(def, fromEnd) {
+  const L = pathLength(def.path);
+  ride = { def, kind: def.id === 'slide' ? 'slide' : def.id === 'rope' ? 'rope' : 'chute', L, s: fromEnd ? L : 0, v: 0, oneWay: def.oneWay };
+  body.crouch = false; body.vx = body.vz = 0;
+  if (def.tilt) {
+    tiltBox.classList.add('on');
+    const [l, r] = ride.kind === 'rope' ? ['◀ 올라가기', '내려가기 ▶'] : ['◀ 천천히', '빠르게 ▶'];
+    $('leanL').textContent = l; $('leanR').textContent = r;
+    if (TOUCH) { tiltBox.classList.remove('touchmode'); tiltBox.querySelector('.tt').textContent = '태블릿을 좌우로 기울여 보세요!'; tilt.start(); } // 사용자 입력(버튼) 안에서 권한 요청
+    else { tiltBox.classList.add('touchmode', 'pc'); tiltBox.querySelector('.tt').textContent = '← → 방향키로 조절해요'; }
+  }
+  warn(`${def.name}${josa(def.name, '을', '를')} 타요!`, 1.6);
+}
+function rideTouch(msg) { // 센서 대신 터치 (언제든 바꿀 수 있음, 경로·보상은 같음)
+  tilt.stop();
+  if (!ride) return;
+  tiltBox.classList.add('touchmode');
+  tiltBox.querySelector('.tt').textContent = msg || '◀ ▶ 버튼을 눌러 조절해요';
+}
+function rideEnd(atStart) {
+  const p = atStart ? ride.def.path[0] : ride.def.path[ride.def.path.length - 1];
+  Object.assign(body, { x: p[0], y: p[1], z: p[2], vx: 0, vz: 0, vy: 0, ground: true, climb: null, lastSafe: { x: p[0], y: p[1], z: p[2] } });
+  ride = null; tilt.stop(); tiltBox.classList.remove('on', 'touchmode', 'pc');
+}
+$('tiltTouch').addEventListener('click', e => { e.stopPropagation(); rideTouch(); });
+for (const [id, k] of [['leanL', 'l'], ['leanR', 'r']]) {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => { e.stopPropagation(); lean[k] = 1; });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => (lean[k] = 0));
+}
+function leanValue() {
+  const keyLean = (keys.has('ArrowRight') || keys.has('KeyD')) - (keys.has('ArrowLeft') || keys.has('KeyA'));
+  return Math.max(-1, Math.min(1, tilt.value + lean.r - lean.l + keyLean));
+}
+
+// ---------- 바라보는 대상 · 상황 버튼 ----------
+const face = () => { const y = camera.rotation.y; return [-Math.sin(y), -Math.cos(y)]; };
+function lookTarget() {
+  const [fx, fz] = face();
+  let best = null, bd = 0.6;
+  const consider = (t, x, y, z, range = 0.6) => {
+    if (Math.abs(y - body.y) > 0.3) return;
+    const dx = x - body.x, dz = z - body.z, d = Math.hypot(dx, dz);
+    if (d < range && d < bd && (d < 0.15 || (dx * fx + dz * fz) / d > 0.7)) { best = t; bd = d; }
+  };
+  for (const o of game.objects) { if (o.kind === 'furniture' ? o.picked : o.solved) continue; const [px, pz] = objPoint(o); consider(o, px, o.y, pz, 0.55); }
+  for (const n of npcs) consider(n, n.at[0], n.at[1], n.at[2], 0.6);
+  consider({ kind: 'pet' }, PET_DOOR.front[0], PET_DOOR.y, PET_DOOR.front[1], 0.5);
+  return best;
+}
+function rideHere() { // 지름길 출발점 (줄은 양쪽 끝)
+  for (const r of RIDES) {
+    const a = r.path[0], b = r.path[r.path.length - 1];
+    if (Math.abs(a[1] - body.y) < 0.15 && Math.hypot(a[0] - body.x, a[2] - body.z) < 0.4) return { r, fromEnd: false };
+    if (!r.oneWay && Math.abs(b[1] - body.y) < 0.15 && Math.hypot(b[0] - body.x, b[2] - body.z) < 0.4) return { r, fromEnd: true };
+  }
+  return null;
+}
+let ctx = null, target = null;
+function currentContext() {
+  if (ride || body.climb) return null;
+  const rh = rideHere();
+  if (rh) return { type: 'ride', label: rh.r.label, ...rh };
+  return contextAction(Wd, body, face());
+}
+function useContext() {
+  if (!canAct() || !ctx) return;
+  if (ctx.type === 'ride') return rideStart(ctx.r, ctx.fromEnd);
+  if (!doContext(Wd, body, ctx)) warn('여기서는 일어설 수 없어요.', 1.6);
+}
+function interact() {
+  if (!canAct() || ride) return;
+  const t = lookTarget();
+  if (!t) return;
+  if (t.kind === 'pet') return petDoor();
+  if (t.role) { openUI(); const r = talk(t, game, npcState[t.id]); updateStatus(); return ui.message(r.title, r.text, '확인', closeUI); }
+  investigate(t);
+}
+$('act').addEventListener('click', e => { e.stopPropagation(); interact(); });
+$('ctxBtn').addEventListener('click', e => { e.stopPropagation(); useContext(); });
+let jumpReq = false;
+$('jumpBtn').addEventListener('pointerdown', e => { e.stopPropagation(); if (canAct()) jumpReq = true; });
+addEventListener('keydown', e => {
+  keys.add(e.code);
+  if (!controls.isLocked) return;
+  if (e.code === 'KeyE' && !e.repeat) interact();
+  if ((e.code === 'KeyQ' || e.code === 'KeyC') && !e.repeat) useContext();
+  if (e.code === 'Space' && !e.repeat) jumpReq = true;
+});
+addEventListener('keyup', e => keys.delete(e.code));
+const pad = setupTouch(renderer.domElement, $('stick'), $('knob'));
+const LOOK = 0.005;
+let yawT = START.yaw, pitchT = 0;
+const setLook = (yaw, pitch = 0) => { yawT = yaw; pitchT = pitch; camera.rotation.set(pitch, yaw, 0); }; // 검증·연출용
+
+// ---------- 지도 (지금 층) ----------
+const mapEl = $('map'), MS = 20; mapEl.width = W * MS; mapEl.height = D * MS;
+const mg = mapEl.getContext('2d');
+function drawMap() {
+  const lv = levelOf(body.y), y = LEVELS[lv];
+  mg.fillStyle = '#211811'; mg.fillRect(0, 0, mapEl.width, mapEl.height);
+  for (const r of ROOMS.filter(r => r.level === lv)) { mg.fillStyle = r.safe ? '#327d78' : r.closed ? '#3a3029' : '#6b4a2e'; mg.fillRect(r.x0 * MS, r.z0 * MS, (r.x1 - r.x0) * MS, (r.z1 - r.z0) * MS); }
+  mg.fillStyle = '#d8c7a6';
+  for (const b of Wd.boxes) if (b.kind === 'wall' && b.y0 <= y + 0.1 && b.y1 > y + 0.5) mg.fillRect(b.x0 * MS, b.z0 * MS, Math.max(2, (b.x1 - b.x0) * MS), Math.max(2, (b.z1 - b.z0) * MS));
+  mg.fillStyle = '#b89a6a';
+  for (const s of STAIRS) mg.fillRect(Math.min(s.xb, s.xb + s.dir * s.n * s.run) * MS, s.z0 * MS, s.n * s.run * MS, (s.z1 - s.z0) * MS);
+  for (const o of game.objects) {
+    if (levelOf(o.y) !== lv || o.kind === 'furniture') continue;
+    mg.beginPath(); mg.arc(o.x * MS, o.z * MS, 7, 0, 7); mg.fillStyle = o.solved ? '#9bd3a2' : o.kind === 'key' ? '#e06a5a' : '#5fd0c4'; mg.fill();
+  }
+  for (const n of npcs) if (levelOf(n.at[1]) === lv) { mg.beginPath(); mg.arc(n.at[0] * MS, n.at[2] * MS, 5, 0, 7); mg.fillStyle = n.required ? '#ffe9a8' : '#c8d0ff'; mg.fill(); }
+  if (lv === 'G') { mg.fillStyle = '#ffe9a8'; mg.fillRect(0, 6.8 * MS, 6, 0.4 * MS); }
+  mg.save(); mg.translate(body.x * MS, body.z * MS); mg.rotate(-camera.rotation.y);
+  mg.beginPath(); mg.moveTo(0, -12); mg.lineTo(10, 10); mg.lineTo(-10, 10); mg.closePath();
+  mg.fillStyle = '#fff3dc'; mg.strokeStyle = '#2c2017'; mg.lineWidth = 3; mg.stroke(); mg.fill(); mg.restore();
+  $('floorTag').textContent = { B: '지하', G: '1층', U: '2층' }[lv] + (roomAt(body.x, body.y, body.z) ? ` · ${roomAt(body.x, body.y, body.z).name}` : '');
+}
+
+// ---------- 루프 ----------
+const actBtn = $('act'), ctxBtn = $('ctxBtn'), promptEl = $('prompt');
+const timeEl = $('timeText');
+let mapT = 0, bob = 0;
+function frame(now) {
+  const dt = Math.min(PHYS.maxDt, (now - last) / 1000); last = now;
+  const active = canAct();
+  // 시점: 터치는 회전 관성(PHYS.turnSmooth), PC는 포인터 잠금이 바로 돌림
+  if (TOUCH) {
+    if (active) { yawT -= pad.lookX * LOOK; pitchT = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitchT - pad.lookY * LOOK)); }
+    pad.lookX = pad.lookY = 0;
+    const k = 1 - Math.exp(-PHYS.turnSmooth * dt);
+    camera.rotation.y += (yawT - camera.rotation.y) * k; camera.rotation.x += (pitchT - camera.rotation.x) * k;
+  }
+  if (clearAnim) { // 클리어 연출: 펫도어를 지나 마당으로
+    clearAnim.t += dt;
+    const t = Math.min(1, clearAnim.t / 1.8);
+    body.x = clearAnim.from.x + (-1.2 - clearAnim.from.x) * t; body.z = clearAnim.from.z + (7.0 - clearAnim.from.z) * t;
+    camera.rotation.y += (Math.PI / 2 - camera.rotation.y) * Math.min(1, dt * 3);
+  } else if (ride && active) {
+    const res = stepRide(ride, ride.def.tilt ? leanValue() : 0, dt);
+    const p = pathPoint(ride.def.path, ride.s);
+    body.x = p[0]; body.y = p[1]; body.z = p[2];
+    if (res === 'end') rideEnd(false); else if (res === 'start') rideEnd(true);
+  } else if (active) {
+    let ix = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft'));
+    let iz = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown'));
+    let run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    if (pad.x || pad.y) { ix = pad.x; iz = -pad.y; run = pad.run; }
+    const [fx, fz] = face(), rx = -fz, rz = fx;
+    const mx = fx * iz + rx * ix, mz = fz * iz + rz * ix, m = Math.hypot(mx, mz);
+    const ev = step(Wd, body, { mx: m > 1 ? mx / m : mx, mz: m > 1 ? mz / m : mz, run, jump: jumpReq, face: [fx, fz] }, dt);
+    if (ev.includes('jump-low')) warn('머리 위가 낮아서 뛸 수 없어요.', 1.4);
+    if (ev.includes('recovered')) warn('안전한 곳으로 돌아왔어요.', 1.6);
+    bob += body.moving * dt * 12;
+  }
+  jumpReq = false;
+  camera.position.set(body.x, body.y + eyeHeight(body) + Math.sin(bob) * PHYS.shake, body.z);
+  near.position.copy(camera.position);
+  // 추격자 · 피해 (창이 열린 동안은 감지·피해 없음, 닫은 뒤 잠깐 보호)
+  if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
+    const sheltered = ui.isOpen();
+    if (wasSheltered && !sheltered) invuln = Math.max(invuln, SAFE_AFTER_UI);
+    wasSheltered = sheltered;
+    if (!sheltered) {
+      invuln = Math.max(0, invuln - dt);
+      const room = roomAt(body.x, body.y, body.z);
+      const hit = stepChasers(chasers, { x: body.x, y: body.y, z: body.z, hidden: !!ride || room?.safe }, dt);
+      if (hit && invuln <= 0 && !ride && !room?.safe) takeHit(hit);
+    }
+  }
+  for (const c of chasers) { c.g.position.set(c.x, c.y, c.z); if (c.yaw !== undefined) c.g.rotation.y = c.yaw; }
+  // 표시: 기물 표지(가까운 것만), 버튼 글자
+  const t = active && !ride ? lookTarget() : null;
+  for (const o of game.objects) {
+    const mk = markers[o.id], done = o.kind === 'furniture' ? o.picked : o.solved;
+    const d = Math.hypot(mk.g.position.x - body.x, mk.g.position.z - body.z);
+    mk.g.visible = !done && Math.abs(o.y - body.y) < 1.2 && d < 4;
+    mk.gem.material.color.setHex(o.kind === 'furniture' && o.solved ? 0xffd27a : sealed(game, o) ? 0x8a8a8a : 0x5fd0c4);
+    mk.gem.rotation.y = now / 600;
+    mk.tag.visible = d < 1.6;
+  }
+  ctx = active ? currentContext() : null;
+  let label = '조사하기';
+  if (t?.role) label = '말 걸기'; else if (t?.kind === 'pet') label = '펫도어'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
+  actBtn.textContent = label;
+  actBtn.style.display = t && TOUCH ? 'block' : 'none';
+  ctxBtn.textContent = ctx?.label || '';
+  ctxBtn.style.display = ctx && TOUCH ? 'block' : 'none';
+  $('jumpBtn').style.display = TOUCH && active && !ride ? 'block' : 'none';
+  const hint = [t && `E · ${label}`, ctx && `Q · ${ctx.label}`].filter(Boolean).join('   ');
+  promptEl.textContent = hint; promptEl.style.display = hint && !TOUCH ? 'block' : 'none';
+  if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
+  if (startTime && (mapT -= dt) <= 0) {
+    mapT = 0.1; drawMap();
+    const r = roomAt(body.x, body.y, body.z)?.id ?? null;
+    if (r !== partsRoom) { partsRoom = r; drawParts(); }
+  }
+  if (startTime && !game.escaped && game.hearts > 0) {
+    const s = Math.floor(((pausedAt || now) - startTime) / 1000);
+    timeEl.textContent = `탐색 시간 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+  if (!NORENDER) renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+const NORENDER = params.has('debug') && params.has('norender');
+if (params.has('debug')) window.__h = { game, body, Wd, chasers, npcs, arr, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+resize();
+requestAnimationFrame(frame);

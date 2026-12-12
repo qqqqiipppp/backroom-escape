@@ -275,6 +275,21 @@
   .box { max-height: 98% }
   @media (max-height: 500px) { #map { width: 170px; height: 170px } } /* 폰: 지도를 더 작게 */
   #hud { position: fixed; left: 12px; bottom: 6px; font-size: 11px; opacity: .4; pointer-events: none }
+  /* 작아진 우리 집 (house) 전용 */
+  #jumpBtn, #ctxBtn, #floorTag, #tiltBox { display: none }
+  body.house.started #floorTag { display: block; position: fixed; right: 24px; top: 216px; width: 240px; text-align: center; font-size: 18px; color: #fff3dc; text-shadow: 0 1px 3px #000; pointer-events: none }
+  body.house.started.touch #jumpBtn { position: fixed; right: 144px; bottom: 30px; width: 92px; height: 92px; border-radius: 50%; font-size: 20px; font-weight: bold }
+  body.house.started.touch #ctxBtn { position: fixed; right: 250px; bottom: 44px; min-width: 132px; height: 64px; padding: 0 14px; font-size: 20px; border-radius: 14px }
+  body.house #map { height: 180px }
+  body.house #clues .c { width: 34px } body.house #clues { gap: 6px }
+  body.house #clues .tool { font-size: 30px; opacity: .3 } body.house #clues .key.has .tool { opacity: 1 }
+  body.house #parts .s { font-size: 13px; text-align: center; line-height: 1.1; color: #fff3dc }
+  #tiltBox.on { display: block; position: fixed; left: 50%; top: 150px; transform: translateX(-50%); padding: 12px 18px; border-radius: 14px; background: rgba(40,30,22,.9); color: #fff3dc; text-align: center; z-index: 6 }
+  #tiltBox .tt { font-size: 22px; font-weight: bold; margin-bottom: 10px }
+  #tiltBox .tb { display: flex; gap: 10px; justify-content: center }
+  #tiltBox button { height: 56px; padding: 0 16px; font-size: 18px; border-radius: 12px }
+  #tiltBox:not(.touchmode) #leanL, #tiltBox:not(.touchmode) #leanR, #tiltBox.pc button { display: none }
+  #tiltBox.touchmode #tiltTouch { display: none }
 </style>
 <script type="importmap">
 { "imports": {
@@ -308,6 +323,11 @@
 <button id="act">조사하기</button>
 <div id="prompt">E · 조사하기</div>
 <canvas id="map" class="wood"></canvas>
+<!-- 작아진 우리 집 전용 (body.house에서만 보임) -->
+<button id="jumpBtn">점프</button>
+<button id="ctxBtn"></button>
+<div id="floorTag"></div>
+<div id="tiltBox"><div class="tt"></div><div class="tb"><button id="leanL">◀</button><button id="tiltTouch">터치로 조작하기</button><button id="leanR">▶</button></div></div>
 <div id="start">
   <h1>숨겨진 다락방</h1>
   <p id="startHelp">화면 왼쪽을 밀어 걷고, 끝까지 밀면 달려요. 오른쪽을 밀어 둘러봐요.<br>물건 앞에서는 조사하기를 눌러요.</p>

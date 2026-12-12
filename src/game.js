@@ -36,6 +36,60 @@ export function pickByLevel(list, n, ratio, shuffle) {
 // opts = { gameTheme, scope } (2단계: 문항 수는 learning.js의 테마·범위 설정에서 정함, 방 수와 무관)
 export function setupGame(lv, pack, seed, diff, opts = {}) {
   const P = learningPlan(opts.gameTheme || 'attic', opts.scope || 'unit');
+  const src = questionSource(pack, seed, diff, P);
+  const { rnd, shuffle, ask, nextMain, nextSub } = src;
+  const themes = shuffle([...CLUE_THEMES]);
+  let no = 0;
+  const objects = [];
+  lv.rooms.forEach((r, room) => {
+    if (r.type === 'start') return;
+    const o = { id: objects.length, room, kind: r.type, x: r.x + r.w / 2, y: r.y + r.h / 2, solved: false };
+    if (r.type !== 'final') {
+      ask(o, nextMain());
+      o.theme = r.type === 'key' ? 'bathroom' : themes[no % themes.length];
+      if (r.type === 'key' && o.mode === 'keys' && rnd() < 0.5) o.look = 'wires';
+    }
+    if (r.type === 'clue') {
+      o.no = ++no;
+      o.digit = Math.floor(rnd() * 10);
+      // 같은 조작 방식이라도 모습을 바꿔 다양하게: 키패드 문제 → 받침대·액자 뒤 쪽지·숨은 포스터, 순서(4개 이하) → 버튼 판·그림 걸기
+      if (o.mode === 'board') o.look = ['board', 'frame', 'poster'][Math.floor(rnd() * 3)];
+      if (o.mode === 'order' && o.question.items.length <= 4 && rnd() < 0.5) o.look = 'pictures';
+    }
+    objects.push(o);
+    if (o.theme) THEMES[o.theme].furniture.forEach((f, slot) => { // 가구: 2단계로 풀면 재료가 나옴
+      const fo = { id: objects.length, room, kind: 'furniture', theme: o.theme, slot, name: f.name, item: f.item[0], solved: false };
+      ask(fo, nextSub());
+      if (fo.mode === 'keys' && rnd() < 0.5) fo.look = 'wires'; // 고르기 문제: 열쇠 따기와 전선 잇기를 섞음
+      objects.push(fo);
+    });
+  });
+  // 학습 묶음 ↔ 맵 기물 대응표: 단서 묶음 = 단서 번호 순 방, 마지막 = 최종 준비(열쇠 방). 기물 수가 설정과 맞아야 함
+  const mains = [...objects.filter(o => o.kind === 'clue').sort((a, b) => a.no - b.no), ...objects.filter(o => o.kind === 'key')];
+  const bundles = mains.map((m, i) => ({ id: `b${i + 1}`, main: m.id, subs: objects.filter(f => f.kind === 'furniture' && f.room === m.room).map(f => f.id) }));
+  return finishGame(objects, bundles, P, src);
+}
+
+// 테마가 묶음 배치를 직접 주는 경우 (house 등): spec = [{ room, main: {kind:'clue'|'key', ...}, subs: [{...}, ...] }, ...] (묶음 순서 = 단서 번호, 마지막 = 최종 준비)
+export function setupGameFrom(spec, pack, seed, diff, opts = {}) {
+  const P = learningPlan(opts.gameTheme, opts.scope || 'unit');
+  const src = questionSource(pack, seed, diff, P);
+  const { rnd, ask, nextMain, nextSub } = src;
+  const objects = [], bundles = [];
+  let no = 0;
+  spec.forEach((b, i) => {
+    const o = { ...b.main, id: objects.length, room: b.room, solved: false };
+    ask(o, nextMain());
+    if (o.kind === 'clue') { o.no = ++no; o.digit = Math.floor(rnd() * 10); }
+    objects.push(o);
+    const subs = b.subs.map(f => { const fo = { ...f, id: objects.length, room: b.room, kind: 'furniture', solved: false }; ask(fo, nextSub()); objects.push(fo); return fo.id; });
+    bundles.push({ id: `b${i + 1}`, main: o.id, subs });
+  });
+  return finishGame(objects, bundles, P, src);
+}
+
+// 한 판 문제 공급: 계획한 총량을 한 번에 뽑아 메인·보조·복습으로 나눔
+function questionSource(pack, seed, diff, P) {
   const rnd = makeRng((seed ^ 0x9e3779b9) >>> 0);
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pool = list => { const qs = shuffle([...list]); let i = 0; return () => qs[i++ % qs.length]; }; // 모자라면 다시 사용
@@ -69,35 +123,11 @@ export function setupGame(lv, pack, seed, diff, opts = {}) {
       })]);
     }
   };
-  const themes = shuffle([...CLUE_THEMES]);
-  let no = 0;
-  const objects = [];
-  lv.rooms.forEach((r, room) => {
-    if (r.type === 'start') return;
-    const o = { id: objects.length, room, kind: r.type, x: r.x + r.w / 2, y: r.y + r.h / 2, solved: false };
-    if (r.type !== 'final') {
-      ask(o, nextMain());
-      o.theme = r.type === 'key' ? 'bathroom' : themes[no % themes.length];
-      if (r.type === 'key' && o.mode === 'keys' && rnd() < 0.5) o.look = 'wires';
-    }
-    if (r.type === 'clue') {
-      o.no = ++no;
-      o.digit = Math.floor(rnd() * 10);
-      // 같은 조작 방식이라도 모습을 바꿔 다양하게: 키패드 문제 → 받침대·액자 뒤 쪽지·숨은 포스터, 순서(4개 이하) → 버튼 판·그림 걸기
-      if (o.mode === 'board') o.look = ['board', 'frame', 'poster'][Math.floor(rnd() * 3)];
-      if (o.mode === 'order' && o.question.items.length <= 4 && rnd() < 0.5) o.look = 'pictures';
-    }
-    objects.push(o);
-    if (o.theme) THEMES[o.theme].furniture.forEach((f, slot) => { // 가구: 2단계로 풀면 재료가 나옴
-      const fo = { id: objects.length, room, kind: 'furniture', theme: o.theme, slot, name: f.name, item: f.item[0], solved: false };
-      ask(fo, nextSub());
-      if (fo.mode === 'keys' && rnd() < 0.5) fo.look = 'wires'; // 고르기 문제: 열쇠 따기와 전선 잇기를 섞음
-      objects.push(fo);
-    });
-  });
-  // 학습 묶음 ↔ 맵 기물 대응표: 단서 묶음 = 단서 번호 순 방, 마지막 = 최종 준비(열쇠 방). 기물 수가 설정과 맞아야 함
-  const mains = [...objects.filter(o => o.kind === 'clue').sort((a, b) => a.no - b.no), ...objects.filter(o => o.kind === 'key')];
-  const bundles = mains.map((m, i) => ({ id: `b${i + 1}`, main: m.id, subs: objects.filter(f => f.kind === 'furniture' && f.room === m.room).map(f => f.id) }));
+  return { rnd, shuffle, ask, nextMain, nextSub, nextReview };
+}
+
+// 묶음 대응표 검사 · 복습 배정 · 암호
+function finishGame(objects, bundles, P, { shuffle, ask, nextReview }) {
   if (bundles.length !== P.main || bundles.some((b, i) => b.subs.length !== P.bundles[i])) throw new Error('맵 기물 수가 학습 묶음 설정과 달라요.');
   bundles.forEach(b => { objects[b.main].bundle = b.id; for (const id of b.subs) objects[id].bundle = b.id; });
   // 복습: 통합 팩이면 기본 보조 기물 중 서로 다른 P.review개에 문제 하나씩 더 (같은 창에서 기본 조작 뒤 이어 풂)
@@ -116,7 +146,7 @@ export function setupGame(lv, pack, seed, diff, opts = {}) {
 export const needsAction = o => o.mode !== 'board';
 
 // 메인 오브젝트는 같은 방 가구를 다 열고 재료를 주워 받침에 모아야 봉인이 풀림 (08-rooms-furniture.md)
-export const furnitureOf = (game, o) => game.objects.filter(f => f.kind === 'furniture' && f.room === o.room);
+export const furnitureOf = (game, o) => game.objects.filter(f => f.kind === 'furniture' && (o.bundle && f.bundle ? f.bundle === o.bundle : f.room === o.room)); // 묶음 기준 (다락방은 방 = 묶음)
 export const sealed = (game, o) => o.kind !== 'furniture' && furnitureOf(game, o).some(f => !f.picked);
 // 열린 가구에서 재료 줍기 (한 번만). 반환: 주웠으면 true
 export function pick(game, f) {
@@ -142,8 +172,9 @@ export function answer(game, o, input) {
   o.solved = true;
   if (o.kind === 'furniture') return { ok: true, reward: { type: 'part', item: o.item } };
   if (o.kind === 'clue') return { ok: true, reward: { type: 'digit', no: o.no, digit: o.digit } };
-  game.items.add('key');
-  return { ok: true, reward: { type: 'item', item: 'key' } };
+  const it = o.tool || 'key'; // 최종 준비 기물이 주는 도구 (다락방 열쇠, 집 잠금 해제 도구)
+  game.items.add(it);
+  return { ok: true, reward: { type: 'item', item: it } };
 }
 
 // 정답판에 적히는 답 (조작 창에서 그대로 옮겨 넣을 수 있는 모양)
