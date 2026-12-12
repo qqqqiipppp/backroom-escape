@@ -40,3 +40,37 @@ session = { start(), pause(), resume(), isPlaying(), onPause }
   - 팩·목록 오류 뒤 다시 시도, 새로고침
   - 목표 확인 전 정지(괴물 위치·시간 고정), 확인 뒤 한 번만 시작
   - 목표 보기 중 정지와 복귀, PC Esc 정지와 계속하기
+
+---
+
+# 2단계: 공통 학습 시스템과 탈출 조건 (3·4단계 데이터 계약)
+
+## 설정 한 곳: `src/learning.js`
+- `LEARNING[테마] = { clues, bundles, exit }` — 단서 수, 단서 묶음별 보조 기물 수(합 18), 탈출 조건.
+  - attic: 단서 4, exit `{ items:['key'], flags:[], code:true }`
+  - house: 단서 6, exit `{ items:['tool'], flags:['npc'], code:true }`
+  - seoul: 단서 8, exit `{ items:[], flags:['finalPrep','npc'], code:false }`
+- `REVIEW = { unit:0, semester:5, grade:10 }`, `scopeOf(unit)` → unit/semester/grade.
+- `plan(테마, 범위)` → `{ clues, main=clues+1, sub=18, review, total, bundles, exit }`.
+  - 다락방 23·28·33 / 집 25·30·35 / 서울 27·32·37.
+- `checkPack(pack, plan)` → 모자라면 `{ok:false, reason}` (선택 화면에서 시작 막음). lv 없는 옛 팩은 legacy로 통과.
+- `drawQuestions` : 학기→단원 순으로 고르게, 난이도 비율은 전체 목표량에 적용, 같은 문제(문항+보기+그림+답) 중복 없음.
+
+## game.js 계약 (새 테마도 같은 모양으로 맞추면 됨)
+- `setupGame(lv, pack, seed, diff, { gameTheme, scope })`
+  - 단서 기물 `kind:'clue', no:1..N`, 마지막 메인은 탈출 도구(다락방은 key).
+  - 보조 기물 `kind:'furniture'`, `o.bundle` = 소속 단서 번호. 개수가 plan과 다르면 throw.
+  - 복습: `o.review = { question, mode, choices, answered }` (서로 다른 보조 기물에만).
+- `answer(game, o, input)` → `{ok, next?}` / `{ok, review:true}`(복습으로 이어짐) / 보상(한 번만). 오답은 `game.wrong++`.
+- `tryExit(game, code)` → `need-key | need-item:x | need-clues | need-flag:x | wrong | escaped`. 암호는 문자열 비교(앞자리 0 유지).
+- `game.flags`(Set): 새 테마가 NPC 만남·발권 등을 여기에 넣음 (`npc`, `finalPrep`).
+- `progress(game)` → `{done, total}` — HUD `#progText` "교과 문제 x/y".
+
+## main.js / ui.js
+- 기본 문제·조작을 끝낸 기물을 다시 열면 복습부터 (`o.baseDone`).
+- `ui.askQuiz`/`askAction` 결과에 `then:[버튼 글자, 함수]`를 주면 같은 자리에서 다음 창으로.
+- 문제·대화 창이 열려 있으면 감지·피해 없음, 닫고 1.5초 보호 (`SAFE_AFTER_UI`).
+
+## 테스트
+- `node --test` (59개). `test/learning.test.js`: 테마·범위별 수, 통합 팩 고르게/중복 없음, 부족 시 거절, 복습 흐름, 탈출 조건별 거절, 정상 탈출·재시작 초기화.
+- 브라우저: `?pack=m5-1-all` → 예상 28개 표시, HUD 0/28, 복습 재개, 정답판 복습 줄, 통합 팩 일부 실패 시 시작 안 됨 (확인함).

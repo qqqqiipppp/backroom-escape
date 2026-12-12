@@ -138,7 +138,8 @@ export function askQuiz(title, q, view, check, onClose, next) {
     area.querySelectorAll('button').forEach(b => (b.disabled = true));
     feedback(w.fb, true, r.next ? '정답이에요! 정답판에 적어 두었어요. 이제 장치에 답을 옮겨 넣어 열어요.' : `정답이에요! ${r.reward}`);
     if (q.explain) w.fb.append(el('div', 'explain', q.explain));
-    w.primary(r.next ? '2단계: 장치 열기' : '확인', () => { close(); r.next ? next() : onClose?.(); });
+    // r.then = [버튼 글자, 이어서 열 창] (복습 문제처럼 같은 자리에서 이어지는 다음 단계)
+    w.primary(r.next ? '2단계: 장치 열기' : r.then ? r.then[0] : '확인', () => { close(); r.next ? next() : r.then ? r.then[1]() : onClose?.(); });
     onKey = e => { if (e.key === 'Enter') w.box.querySelector('.main').click(); };
   };
   const submit = (input, reset) => {
@@ -248,7 +249,7 @@ export function askAction(title, prompt, mode, data, check, onClose) {
     area.querySelectorAll('button').forEach(b => (b.disabled = true));
     area.classList.add('done'); // 끌기 조작(열쇠 등)도 멈춤
     feedback(w.fb, true, `열렸어요! ${r.reward}`);
-    w.primary('확인', () => { close(); onClose?.(); });
+    w.primary(r.then ? r.then[0] : '확인', () => { close(); r.then ? r.then[1]() : onClose?.(); });
   };
   if (mode === 'dial' || mode === 'word') { // 다이얼 · 글자 바퀴
     const faces = mode === 'dial' ? Array.from({ length: Math.max(2, String(q.answer).length) }, () => [...'0123456789']) : data.wheels;

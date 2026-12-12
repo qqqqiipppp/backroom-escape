@@ -3,6 +3,7 @@
 import { loadCatalog, loadPack, unitLabel } from './catalog.js';
 import { GAME_THEMES, themeById } from './themes/index.js';
 import { parseUrl, choose, validate, gradeOptions, semOptions, subjectOptions, unitOptions, DIFF_IDS } from './launch-state.js';
+import { plan, scopeOf, SCOPE_NAME } from './learning.js';
 
 const DIFF_TEXT = { hard: ['어려워요', '어려운 문제가 많아요'], mid: ['할만해요', '보통 문제가 많아요'], easy: ['쉬워요', '쉬운 문제가 많아요'] };
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -81,6 +82,11 @@ function render() {
     if (ctx.packError && ctx.packFor === sel.unit) h += `<div class="warn">이 단원 문제를 불러오지 못했어요.</div><button class="openUnit" data-act="retryPack">다시 시도</button>${fixed ? '<a href="?">단원 직접 고르기</a>' : ''}`;
     h += '<div class="hd2">테마</div><div class="opts">' + GAME_THEMES.map(t =>
       `<button class="opt${sel.theme === t.id ? ' on' : ''}" data-k="theme" data-v="${t.id}"${t.ready ? '' : ' disabled'}>${esc(t.name)}${t.ready ? '' : '<small>준비 중</small>'}</button>`).join('') + '</div>';
+    const selUnit = ctx.catalog.units.find(u => u.id === sel.unit), selTheme = themeById(sel.theme);
+    if (selUnit && selTheme?.ready) { // 예상 문항 수 (테마·범위로 정해짐, 난이도와 무관)
+      const P = plan(selTheme.id, scopeOf(selUnit));
+      h += `<div class="now small">이번 판 교과 문제 <b>${P.total}개</b> · ${SCOPE_NAME[P.scope]} (메인 ${P.main} + 보조 ${P.sub}${P.review ? ` + 복습 ${P.review}` : ''})</div>`;
+    }
     h += '<div class="hd2">난이도</div><div class="opts">' + DIFF_IDS.map(d =>
       `<button class="opt${sel.diff === d ? ' on' : ''}" data-k="diff" data-v="${d}"><b>${DIFF_TEXT[d][0]}</b><small>${DIFF_TEXT[d][1]}</small></button>`).join('') + '</div>';
     if (url.invalid.length) h += `<div class="warn small">주소의 ${url.invalid.join('·')} 값이 올바르지 않아 비워 두었어요. 직접 골라 주세요.</div>`;
@@ -109,7 +115,7 @@ async function start() {
   url.seed = seed; url.pack = sel.unit; syncUrl(); // '다시 하기'가 같은 단원·테마·난이도(·맵)로 돌아오도록
   try {
     const mod = await theme.load();
-    session = await mod.create({ unitId: sel.unit, unitLabel: unitLabel(unit), pack: ctx.pack, gameTheme: theme.id, diff: sel.diff, seed });
+    session = await mod.create({ unitId: sel.unit, unitLabel: unitLabel(unit), pack: ctx.pack, gameTheme: theme.id, scope: scopeOf(unit), diff: sel.diff, seed });
   } catch (e) {
     console.error(e);
     whyEl.innerHTML = '게임을 불러오지 못했어요. <a href="">새로고침</a>해서 다시 시도해 주세요.';
@@ -129,7 +135,8 @@ function showBrief(mode) {
   briefMode = mode; briefShownAt = performance.now();
   brief.querySelector('.bt').textContent = mode === 'start' ? `${t.name} — 목표` : '잠깐 멈춤 — 목표';
   brief.querySelector('.bu').textContent = `${unitLabel(ctx.catalog.units.find(u => u.id === sel.unit))} · ${DIFF_TEXT[sel.diff][0]}`;
-  brief.querySelector('ul').innerHTML = t.goal.map(g => `<li>${esc(g)}</li>`).join('');
+  const P = plan(t.id, scopeOf(ctx.catalog.units.find(u => u.id === sel.unit)));
+  brief.querySelector('ul').innerHTML = [...t.goal, `교과 문제 ${P.total}개를 풀며 진행해요. 시간 제한은 없어요.`].map(g => `<li>${esc(g)}</li>`).join('');
   $('briefGo').textContent = mode === 'start' ? '확인하고 시작하기' : '계속하기';
   brief.hidden = false;
 }

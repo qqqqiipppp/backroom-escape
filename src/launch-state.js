@@ -1,6 +1,8 @@
 // 시작 화면의 선택 상태와 시작 조건 검사 (DOM 없이 테스트할 수 있게 따로 둠)
 // 순서: 학년 → 학기 → 과목 → 단원 → 테마 → 난이도. 아무것도 자동으로 고르지 않음.
 
+import { plan, checkPack, scopeOf } from './learning.js';
+
 export const DIFF_IDS = ['hard', 'mid', 'easy'];
 const PACK_ID = /^[a-z0-9-]{1,20}$/;
 
@@ -49,6 +51,8 @@ export function validate(sel, ctx) {
   const theme = ctx.themes.find(t => t.id === sel.theme);
   if (!sel.theme) return { ok: false, reason: '테마를 골라 주세요.' };
   if (!theme || !theme.ready) return { ok: false, reason: '아직 준비 중인 테마예요.' };
+  const chk = checkPack(ctx.pack, plan(theme.id, scopeOf(unit))); // 테마·범위로 정한 문항 수를 낼 수 있는지
+  if (!chk.ok) return { ok: false, reason: chk.reason };
   if (!DIFF_IDS.includes(sel.diff)) return { ok: false, reason: '난이도를 골라 주세요.' };
   return { ok: true, reason: '' };
 }

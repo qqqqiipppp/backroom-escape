@@ -2,6 +2,7 @@
 import { makeRng } from './maze.js';
 import { isCorrect, modeFor } from './questions.js';
 import { THEMES, CLUE_THEMES } from './rooms.js';
+import { plan as learningPlan, drawQuestions, reviewTargets, checkPack } from './learning.js';
 
 export const MAX_HEARTS = 5; // 하트 5개, 반 개(0.5) 단위로 줄고 늚
 // 단어 자물쇠 오답 음절 후보 (정답 글자와 겹치지 않는 것을 고름)
@@ -32,23 +33,27 @@ export function pickByLevel(list, n, ratio, shuffle) {
 
 // 문제 팩: { main: [...], sub: [...] } — main은 방의 메인 오브젝트, sub는 가구. (예전 { questions }는 둘 다에 씀)
 // diff(hard·mid·easy)가 있고 문제에 lv가 있으면, 한 판 문제를 비율대로 뽑아 어려운 것부터 메인 오브젝트에 줌
-export function setupGame(lv, pack, seed, diff) {
+// opts = { gameTheme, scope } (2단계: 문항 수는 learning.js의 테마·범위 설정에서 정함, 방 수와 무관)
+export function setupGame(lv, pack, seed, diff, opts = {}) {
+  const P = learningPlan(opts.gameTheme || 'attic', opts.scope || 'unit');
   const rnd = makeRng((seed ^ 0x9e3779b9) >>> 0);
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pool = list => { const qs = shuffle([...list]); let i = 0; return () => qs[i++ % qs.length]; }; // 모자라면 다시 사용
-  let nextMain, nextSub;
+  let nextMain, nextSub, nextReview;
   const all = [...(pack.main || pack.questions || []), ...(pack.sub || [])];
   if (DIFF[diff] && all.length && all.every(q => q.lv !== undefined)) {
-    const rooms = lv.rooms.filter(r => r.type !== 'start' && r.type !== 'final');
-    let ci = 0;
-    const nSub = rooms.reduce((n, r) => n + THEMES[r.type === 'key' ? 'bathroom' : CLUE_THEMES[ci++ % CLUE_THEMES.length]].furniture.length, 0);
-    const picked = pickByLevel(all, rooms.length + nSub, DIFF[diff].ratio, shuffle);
-    const mainQs = picked.slice(0, rooms.length), subQs = picked.slice(rooms.length);
-    let mi = 0, si = 0;
-    shuffle(mainQs); shuffle(subQs);
-    nextMain = () => mainQs[mi++ % mainQs.length]; nextSub = () => subQs[si++ % subQs.length];
-  } else {
-    nextMain = pool(pack.main || pack.questions); nextSub = pool(pack.sub || pack.questions);
+    // 계획한 총량(메인 + 기본 보조 + 복습)을 한 번에 뽑음: 맵 배치와 무관하게 같은 팩·난이도·시드면 같은 문제
+    const chk = checkPack(pack, P);
+    if (!chk.ok) throw new Error(chk.reason);
+    const picked = drawQuestions(pack, P.total, DIFF[diff].ratio, shuffle);
+    if (picked.length < P.total) throw new Error(`문제가 모자라요: ${picked.length}/${P.total}`);
+    const mainQs = picked.slice(0, P.main), rest = shuffle(picked.slice(P.main));
+    const subQs = rest.slice(0, P.sub), reviewQs = rest.slice(P.sub);
+    let mi = 0, si = 0, ri = 0;
+    shuffle(mainQs);
+    nextMain = () => mainQs[mi++]; nextSub = () => subQs[si++]; nextReview = () => reviewQs[ri++];
+  } else { // 레벨 정보가 없는 옛 팩: 예전처럼 모자라면 다시 씀 (복습 없음)
+    nextMain = pool(pack.main || pack.questions); nextSub = pool(pack.sub || pack.questions); nextReview = () => null;
   }
   const ask = (o, q) => {
     o.question = q;
@@ -90,8 +95,20 @@ export function setupGame(lv, pack, seed, diff) {
       objects.push(fo);
     });
   });
-  const code = objects.filter(o => o.kind === 'clue').map(o => o.digit).join('');
-  return { objects, code, items: new Set(), escaped: false, wrong: 0, hearts: MAX_HEARTS, shield: 0 };
+  // 학습 묶음 ↔ 맵 기물 대응표: 단서 묶음 = 단서 번호 순 방, 마지막 = 최종 준비(열쇠 방). 기물 수가 설정과 맞아야 함
+  const mains = [...objects.filter(o => o.kind === 'clue').sort((a, b) => a.no - b.no), ...objects.filter(o => o.kind === 'key')];
+  const bundles = mains.map((m, i) => ({ id: `b${i + 1}`, main: m.id, subs: objects.filter(f => f.kind === 'furniture' && f.room === m.room).map(f => f.id) }));
+  if (bundles.length !== P.main || bundles.some((b, i) => b.subs.length !== P.bundles[i])) throw new Error('맵 기물 수가 학습 묶음 설정과 달라요.');
+  bundles.forEach(b => { objects[b.main].bundle = b.id; for (const id of b.subs) objects[id].bundle = b.id; });
+  // 복습: 통합 팩이면 기본 보조 기물 중 서로 다른 P.review개에 문제 하나씩 더 (같은 창에서 기본 조작 뒤 이어 풂)
+  for (const id of reviewTargets(bundles.map(b => b.subs), P.review, shuffle)) {
+    const q = nextReview();
+    if (!q) continue;
+    const view = {}; ask(view, q); // 보기·조작 방식 계산 (복습은 문제 창에서 바로 답함)
+    objects[id].review = { question: q, mode: view.mode, choices: view.choices, answered: false };
+  }
+  const code = objects.filter(o => o.kind === 'clue').sort((a, b) => a.no - b.no).map(o => o.digit).join('');
+  return { objects, code, bundles, plan: P, items: new Set(), flags: new Set(), escaped: false, wrong: 0, hearts: MAX_HEARTS, shield: 0 };
 }
 
 // 2단계 진행: 1단계(문제 창)에서 맞히면 정답판에 기록(answered),
@@ -110,11 +127,18 @@ export function pick(game, f) {
 
 export function answer(game, o, input) {
   if (o.solved || !o.question || sealed(game, o)) return null;
-  if (!o.answered) {
-    if (!isCorrect(o.question, input)) { game.wrong++; return { ok: false, stage: 1 }; }
-    o.answered = true;
-    if (needsAction(o)) return { ok: true, stage: 1, next: true };
-  } else if (!isCorrect(o.question, input)) return { ok: false, stage: 2 }; // 옮겨 넣다 실수: 틀린 횟수에 넣지 않음
+  if (!o.baseDone) {
+    if (!o.answered) {
+      if (!isCorrect(o.question, input)) { game.wrong++; return { ok: false, stage: 1 }; }
+      o.answered = true;
+      if (needsAction(o)) return { ok: true, stage: 1, next: true };
+    } else if (!isCorrect(o.question, input)) return { ok: false, stage: 2 }; // 옮겨 넣다 실수: 틀린 횟수에 넣지 않음
+    o.baseDone = true;
+    if (o.review) return { ok: true, review: true }; // 기본 조작 끝 → 같은 창에서 복습 문제 (재료는 복습까지 맞혀야)
+  } else { // 복습 문제: 오답 규칙은 같음, 추가 조작 없음
+    if (!isCorrect(o.review.question, input)) { game.wrong++; return { ok: false, stage: 'review' }; }
+    o.review.answered = true;
+  }
   o.solved = true;
   if (o.kind === 'furniture') return { ok: true, reward: { type: 'part', item: o.item } };
   if (o.kind === 'clue') return { ok: true, reward: { type: 'digit', no: o.no, digit: o.digit } };
@@ -135,13 +159,21 @@ export function answerText(o) {
 }
 
 export const clues = game => game.objects.filter(o => o.kind === 'clue');
+// 교과 문항 진도 (단서 수와 따로): 맞힌 기본 문제 + 맞힌 복습 문제 / 계획한 총량
+export const progress = game => ({
+  done: game.objects.reduce((n, o) => n + (o.answered ? 1 : 0) + (o.review?.answered ? 1 : 0), 0),
+  total: game.plan?.total ?? game.objects.filter(o => o.question).length,
+});
 
 // 탈출 시도: 'need-key' | 'need-clues' | 'wrong' | 'escaped'
 // 단서 4개를 다 모아야 비밀번호를 넣을 수 있음 (오입력 벌칙이 없어 남은 자리를 찍어 맞히는 것을 막음)
+// 탈출 조건은 테마 설정(plan.exit)을 따름: 필요한 아이템·진행 표시(NPC 등)·암호. 암호는 문자열로 비교(앞자리 0 보존)
 export function tryExit(game, code) {
-  if (!game.items.has('key')) return 'need-key';
+  const ex = game.plan?.exit || { items: ['key'], flags: [], code: true };
+  for (const it of ex.items) if (!game.items.has(it)) return it === 'key' ? 'need-key' : `need-item:${it}`;
   if (!clues(game).every(o => o.solved)) return 'need-clues';
-  if (String(code) !== game.code) return 'wrong'; // 교과 문제가 아니므로 틀린 횟수에 넣지 않음
+  for (const f of ex.flags) if (!game.flags?.has(f)) return `need-flag:${f}`;
+  if (ex.code && String(code) !== game.code) return 'wrong'; // 교과 문제가 아니므로 틀린 횟수에 넣지 않음
   game.escaped = true;
   return 'escaped';
 }

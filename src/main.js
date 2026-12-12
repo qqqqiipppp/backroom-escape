@@ -5,7 +5,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
-import { setupGame, answer, tryExit, clues, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick, reward, DIFF } from './game.js';
+import { setupGame, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick, reward, DIFF } from './game.js';
 import { THEMES } from './rooms.js';
 import { makeRoomProp } from './room-props.js';
 import { makeDust } from './dust.js';
@@ -51,7 +51,7 @@ const pack = cfg.pack;
 const trivia = (await fetch('data/trivia.json').then(r => r.json()).catch(() => ({ questions: [] }))).questions; // 복도 상식 퀴즈
 
 const diff = cfg.diff; // 학생이 고른 난이도 (hard·mid·easy)
-const game = setupGame(lv, pack, seed, diff);
+const game = setupGame(lv, pack, seed, diff, { gameTheme: cfg.gameTheme, scope: cfg.scope }); // 문항 수는 테마·범위 설정(learning.js)
 // 다시 하기: 단원·난이도는 그대로 두고 맵(seed)만 정함 (없으면 새 맵)
 const again = s => { const q = new URLSearchParams(location.search); s ? q.set('seed', s) : q.delete('seed'); return `${location.pathname}?${q}`; };
 const doll = dollForDifficulty(diff);
@@ -321,7 +321,8 @@ const otter = makeCorridorOtter(lv, monsterOk, seed, otterSpawn);
 scene.add(bogus.group, otter.group);
 const showBogusDialogue = makeBogusDialogue(document.getElementById('bogusDialogue'), bogus, monsterOk, lv.size);
 const NO_PATH = new Float32Array(lv.size * lv.size).fill(Infinity);
-let toPlayer = NO_PATH, lurkFlow = null, flowT = 0, invuln = 0;
+let toPlayer = NO_PATH, lurkFlow = null, flowT = 0, invuln = 0, wasSheltered = false;
+const SAFE_AFTER_UI = 1.5; // 창을 닫고 나서 보호 시간(초)
 // 큰 괴물 둘 (11-3d-quality.md 1차): 선생님 괴물(안경·양복·지시봉, 2.05m) · 털북숭이 거인(빅풋 느낌 독자 디자인, 2.3m). 관절 13개
 function monsterRig(key) {
   const model = buildModel(key);
@@ -681,6 +682,8 @@ const itemsEl = document.getElementById('items');
 function updateStatus() {
   const cs = clues(game);
   document.getElementById('clueCount').textContent = `단서 ${cs.filter(o => o.solved).length}/${cs.length}`;
+  const pg = progress(game); // 교과 문항 진도는 단서 수와 따로
+  document.getElementById('progText').textContent = `교과 문제 ${pg.done}/${pg.total}`;
   document.getElementById('clues').innerHTML = cs.map(o => `<div class="c"><small>${o.no}</small>${o.solved ? o.digit : '?'}</div>`).join('')
     + `<div class="key${game.items.has('key') ? ' has' : ''}"><img src="assets/icons/key.png" alt="열쇠"></div>`;
   const hearts = document.getElementById('hearts'); // 하트 5칸: 가득 · 반 · 빈
@@ -722,11 +725,16 @@ function drawParts() {
 }
 updateStatus();
 // 정답판 내용: 방마다 확인한 정답과 모은 단서
-ui.setBoard(() => game.objects.filter(o => o.question).map(o => ({
-  room: o.kind === 'furniture' ? `${THEMES[o.theme].name} ${o.name}` : o.kind === 'clue' ? `${THEMES[o.theme].name} (단서 ${o.no})` : '화장실 잠긴 상자',
-  answer: answerText(o),
-  digit: !o.solved ? '?' : o.kind === 'furniture' ? (o.picked ? o.item : '열림') : o.kind === 'clue' ? String(o.digit) : '열쇠',
-})));
+ui.setBoard(() => game.objects.filter(o => o.question).flatMap(o => {
+  const row = {
+    room: o.kind === 'furniture' ? `${THEMES[o.theme].name} ${o.name}` : o.kind === 'clue' ? `${THEMES[o.theme].name} (단서 ${o.no})` : '화장실 잠긴 상자',
+    answer: answerText(o),
+    digit: !o.solved ? (o.baseDone ? '복습' : '?') : o.kind === 'furniture' ? (o.picked ? o.item : '열림') : o.kind === 'clue' ? String(o.digit) : '열쇠',
+  };
+  if (!o.review) return [row];
+  const rv = o.review; // 복습 문제는 따로 한 줄 (조작 방식 없이 답만 적음)
+  return [row, { room: `${row.room} · 복습`, answer: answerText({ question: rv.question, mode: rv.mode === 'keys' ? 'quiz' : rv.mode, answered: rv.answered }), digit: rv.answered ? '✓' : '?' }];
+}));
 document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard());
 
 // ---------- 조작 ----------
@@ -736,7 +744,7 @@ let playing = false, inUI = false, startTime = 0, pausedAt = 0; // playing: 터�
 // 테마 세션 (launcher.js가 씀): 목표 확인 → start, 멈춤 → pause(onPause로 목표 안내) → 계속하기 → resume
 export const session = {
   onPause: null,
-  isPlaying: () => !!startTime && !pausedAt && !game.escaped && game.hearts > 0,
+  isPlaying: () => !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0, // 창이 열린 중엔 목표 안내를 겹쳐 띄우지 않음
   start() { // '확인하고 시작하기' 클릭 안에서 불림: 이때부터 입력·시간·괴물이 움직임
     if (startTime) return;
     sound.start();
@@ -806,7 +814,7 @@ function investigate(o) {
     const got = clues(game).filter(c => c.solved).length;
     if (got < clues(game).length) return ui.message('탈출 문', `단서 ${clues(game).length}개를 모두 모아야 비밀번호를 넣을 수 있어요.\n지금 모은 단서: ${got}개`, '확인', closeUI);
     if (!doorUnlocked) return ui.message('탈출 문', '열쇠 구멍이 있어요.', '열쇠 사용', () => { doorUnlocked = true; models[o.id].unlock(); investigate(o); }, ['닫기', closeUI]);
-    return ui.askCode('탈출 문 · 비밀번호', 4, '모은 단서 1~4번의 숫자를 순서대로 넣어요.', code => {
+    return ui.askCode('탈출 문 · 비밀번호', game.code.length, `모은 단서 1~${clues(game).length}번의 숫자를 순서대로 넣어요.`, code => {
       if (tryExit(game, code) === 'wrong') return '비밀번호가 맞지 않아요. 단서 순서를 다시 확인해 봐요.'; // 검수 01: 교과 오답이 아니므로 집계·괴물 없음
       const t = Math.round((performance.now() - startTime) / 1000);
       ui.close();
@@ -841,6 +849,18 @@ function investigate(o) {
     if (look === 'poster') models[o.id].reveal(String(o.digit));
     updateStatus();
   };
+  // 복습 문제 (통합 팩): 기본 문제·조작을 끝낸 같은 기물에서 이어 풂. 맞혀야 재료가 나옴 (한 번만)
+  const reviewNext = () => { updateStatus(); return { ok: true, reward: '복습 문제가 하나 더 있어요.', then: ['복습 문제 풀기', reviewQuiz] }; };
+  function reviewQuiz() {
+    openUI();
+    const rv = o.review;
+    ui.askQuiz(`${title} · 복습 문제`, rv.question, { choices: rv.choices, lettered: false, twoStep: false }, input => {
+      const r = answer(game, o, input);
+      if (!r?.ok) { lurkAt(o); return { ok: false }; }
+      solved();
+      return { ok: true, reward: rewardText() };
+    }, closeUI);
+  }
   // 2단계: 정답판에 적힌 답을 오브젝트 방식으로 넣기
   const action = () => {
     openUI();
@@ -853,16 +873,19 @@ function investigate(o) {
     ui.askAction(title, mode === 'keys' ? PROMPT.keys : `정답판을 보고 답을 장치에 옮겨 넣어요.\n${PROMPT[mode]}`, mode, { q: o.question, wheels: o.wheels, onMiss: () => lurkAt(o) }, input => {
       const r = answer(game, o, input);
       if (!r?.ok) return { ok: false };
+      if (r.review) return reviewNext();
       solved();
       return { ok: true, reward: rewardText() };
     }, closeUI);
   };
+  if (o.baseDone) return reviewQuiz(); // 기본 조작 뒤 창을 닫았어도 복습부터 이어서
   if (o.answered) return action();
   // 1단계: 문제 창
   const view = { choices: o.choices, lettered: o.mode === 'keys', twoStep: needsAction(o) };
   ui.askQuiz(title, o.question, view, input => {
     const r = answer(game, o, input);
     if (!r?.ok) { lurkAt(o); return { ok: false }; }
+    if (r.review) return reviewNext();
     if (!r.next) solved();
     return { ok: true, next: r.next, reward: rewardText() };
   }, closeUI, action);
@@ -1038,7 +1061,9 @@ function frame(now) {
   camera.position.y = EYE + Math.sin(bob) * 0.04;
 
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
-    const sheltered = ui.isArmorQuizOpen();
+    const sheltered = ui.isOpen() || ui.isArmorQuizOpen(); // 문제·대화 중에는 감지·피해 없음 (2단계)
+    if (wasSheltered && !sheltered) invuln = Math.max(invuln, SAFE_AFTER_UI); // 창을 닫은 직후 바로 다치지 않게
+    wasSheltered = sheltered;
     updateMonster(dt, sheltered);
     updateCreatures(dt, now, sheltered);
     bogus.update(dt);

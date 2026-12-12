@@ -21,11 +21,14 @@ export const unitLabel = u => u.sem ? `${u.grade}학년 ${u.sem}학기 ${u.subje
 export async function loadPack(id) {
   const get = p => fetch(`data/packs/${p}.json`).then(r => (r.ok ? r.json() : null)).catch(() => null);
   if (!id.endsWith('-all')) return get(id);
-  const u = (await loadCatalog()).units.find(x => x.id === id);
+  const cat = await loadCatalog(), u = cat.units.find(x => x.id === id);
   if (!u) return null;
-  const packs = (await Promise.all(u.parts.map(get))).filter(Boolean);
-  if (!packs.length) return null;
-  return { title: unitLabel(u), main: packs.flatMap(p => p.main), sub: packs.flatMap(p => p.sub) };
+  const packs = await Promise.all(u.parts.map(get));
+  if (packs.some(p => !p)) return null; // 일부 단원이 빠지면 조용히 줄여 시작하지 않고 실패로 알림 (2단계)
+  // 합치기 전에 원본 단원·학기·문항 번호를 남김 (같은 번호가 단원마다 있어 출처로 구별)
+  const tag = (p, part) => q => ({ ...q, src: part, semSrc: cat.units.find(x => x.id === part)?.sem ?? 0, srcId: q.id });
+  return { title: unitLabel(u), parts: [...u.parts],
+    main: packs.flatMap((p, i) => p.main.map(tag(p, u.parts[i]))), sub: packs.flatMap((p, i) => p.sub.map(tag(p, u.parts[i]))) };
 }
 export const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,20}$/.test(id);
 
