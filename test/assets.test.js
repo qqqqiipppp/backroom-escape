@@ -47,5 +47,5 @@ test('집 7곳에서 가져온 모형과 두 테마의 배역이 들어 있다',
   for (const name of ['ToyChest','Vanity','MediaStand','Tub','Fridge','Machines','PetFlap']) {
     assert.ok(nodes.some(n => n.name === name),name);
   }
-  for (const name of ['woody','lisa','wisp','granny','vicky','american-roach','sawol','eve','mangtae','briquette','collector','chef','doctor','parent','photo','ticket']) glb('cast/'+name);
+  for (const name of ['woody','lisa','cosmo','wanda','stationer','wisp','granny','vicky','american-roach','sawol','eve','mangtae','briquette','collector','chef','doctor','parent','photo','ticket']) glb('cast/'+name);
 });

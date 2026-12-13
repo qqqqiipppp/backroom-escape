@@ -153,9 +153,9 @@ export const RIDES = [
 // 상호작용 캐릭터 (외형·이름은 나중에 정함: 지금은 역할 표지만). 8명까지 이 목록에 늘리면 됨
 export const NPCS = [
   { id: 'helper', role: 'tool', required: true, label: '도구 도우미', shape: 'capsule', color: 0x4f9d8f, at: [3.2, B, 7.4] },
-  { id: 'guide', role: 'shortcut', label: '길 안내', shape: 'sphere', color: 0x7a8fd0, at: [6.0, U, 5.0] },
+  { id: 'guide', role: 'shortcut', label: '코스모 · 길 안내', shape: 'sphere', color: 0x7a8fd0, at: [6.0, U, 5.0] },
   { id: 'finder', role: 'hint', label: '재료 힌트', shape: 'box', color: 0xd09a4f, at: [1.15, G, 7.39] },
-  { id: 'nurse', role: 'heal', label: '회복', shape: 'capsule', color: 0xd06a7a, at: [7.0, G, 8.3] },
+  { id: 'nurse', role: 'heal', label: '완다 · 회복', shape: 'capsule', color: 0xd06a7a, at: [7.0, G, 8.3] },
 ];
 
 // 추격자 유형 (상호작용 캐릭터와 별개). 통과 가능 크기·계단·가구 위·비행을 데이터로 관리

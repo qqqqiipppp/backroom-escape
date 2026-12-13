@@ -63,6 +63,7 @@ export function petMotion(grid, dog, random) {
 
 export function animatePet(root,motion,floor) {
   const model=root.children[0], head=model.getObjectByName('Head');
+  const ears = ['EarR','EarL'].map(name=>model.getObjectByName(name)).filter(Boolean);
   const legs=['FrontR','HindL','FrontL','HindR'].map(n=>model.getObjectByName(n));
   const base=legs.map(o=>o.rotation.x),offset=model.position.y;
   let time=0,down=0,gait=0;
@@ -77,6 +78,10 @@ export function animatePet(root,motion,floor) {
       leg.rotation.x=base[i]+(i<2?1:-1)*gait*Math.sin(phase)+(i%2?-1:1)*down*1.26;
     });
     model.position.y=offset+.025*gait*Math.abs(Math.sin(phase))-.18*down;
+    if(pose==='play' && ears.length) {
+      head.rotateX(-.17);
+      for(const ear of ears) ear.rotateX(-.24);
+    }
     if(pose==='sniff')head.rotateX(.79+.14*Math.sin(time*6));
     if(pose==='groom'){head.rotateY(.68);head.rotateX(.8+.22*Math.sin(time*5));}
     if(pose==='watch')head.rotateZ(.2*Math.sin(time*3));

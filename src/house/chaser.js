@@ -79,6 +79,7 @@ export function stepChasers(cs, player, dt, PR = 0.07) {
     if (c.stunT > 0) { c.stunT -= dt; continue; }
     c.alertT = Math.max(0, c.alertT - dt);
     c.retreatT = Math.max(0, c.retreatT - dt);
+    if (c.retreatT <= 0) c.fleeFrom = null;
     const sameLevel = Math.abs(player.y - c.y) < 1.2, d = Math.hypot(player.x - c.x, player.z - c.z);
     const pNode = player.hidden ? -1 : nodeAt(c.nav, player.x, player.y, player.z, 0.2); // 내 크기로 갈 수 없는 곳(가구 아래·쥐구멍 너머)이면 -1
     const sees = pNode >= 0 && sameLevel && d < c.sight && canSee(c, player);
@@ -98,7 +99,7 @@ export function stepChasers(cs, player, dt, PR = 0.07) {
       }
     }
     if (c.noticeT > 0) { c.noticeT -= dt; continue; }
-    const sp = c.mode === 'chase' || c.mode === 'retreat' ? c.speed : c.speed * CHASE.patrolSpeed; // 물러날 때는 서둘러 멀어짐
+    const sp = c.fleeFrom ? .85 : c.mode === 'chase' || c.mode === 'retreat' ? c.speed : c.speed * CHASE.patrolSpeed; // 물러날 때는 서둘러 멀어짐
     const ox = c.x, oz = c.z;
     move(c, dt, sp);
     c.stuckT = Math.hypot(c.x - ox, c.z - oz) < sp * dt * 0.2 && c.mode !== 'chase' ? c.stuckT + dt : 0;
@@ -137,6 +138,12 @@ function move(c, dt, speed) {
     if (c.next >= 0) c.node = c.next;
     c.next = -1;
     for (const n of neighbors(nav, c.node, nb)) if (nav.pass[n] && c.dist[n] >= 0 && c.dist[n] < c.dist[c.node] && (c.next < 0 || c.dist[n] < c.dist[c.next])) c.next = n;
+    if (c.fleeFrom && c.retreatT > 0 && c.next >= 0) {
+      const gap = n => Math.hypot(nav.px[n]-c.fleeFrom.x,nav.pz[n]-c.fleeFrom.z);
+      for (const n of nb) {
+        if (nav.pass[n] && c.dist[n] === c.dist[c.next] && gap(n)>gap(c.next)) c.next=n;
+      }
+    }
     if (c.next < 0) return;
   }
   const tx = nav.px[c.next], tz = nav.pz[c.next], ty = nav.py[c.next];
@@ -156,7 +163,7 @@ export function backOff(cs, p) {
   for (const c of cs) {
     const near = Math.abs(p.y - c.y) < 1.2 && Math.hypot(p.x - c.x, p.z - c.z) < c.sight;
     if (c.mode !== 'chase' && c.mode !== 'search' && !near) continue;
-    Object.assign(c, { mode: 'retreat', retreatT: PROTECT.retreat, alertT: 0, noticeT: 0, next: -1, retargetT: 0 });
+    Object.assign(c, { mode: 'retreat', retreatT: Math.max(c.retreatT, PROTECT.retreat), alertT: 0, noticeT: 0, next: -1, retargetT: 0 });
     patrolGoal(c, true, p);
   }
 }
@@ -164,4 +171,23 @@ export function backOff(cs, p) {
 export function afterHit(c, p) {
   Object.assign(c, { stunT: 1, mode: 'retreat', retreatT: PROTECT.retreat, alertT: 0, next: -1, retargetT: 0 });
   patrolGoal(c, true, p);
+}
+
+// Only the insect reached by Sawol loses its attack. Vicky remains dangerous.
+export function fleeDog(c, dog) {
+  if (c.type !== 'small') return;
+  Object.assign(c, {mode:'retreat', fleeFrom:{x:dog.x,z:dog.z}, retreatT:8, alertT:0, noticeT:0, searchT:0, retargetT:0, next:-1});
+  // Choose a reachable point away from the dog before resuming room patrol.
+  // Following a random room route can otherwise send the insect through Sawol.
+  const nav = c.nav, steps = flow(nav, c.node);
+  let goal = -1, best = -Infinity;
+  for (let i=0; i<nav.N; i++) {
+    if (steps[i]<1 || steps[i]>30 || Math.abs(nav.py[i]-c.y)>.3) continue;
+    const distance = Math.hypot(nav.px[i]-dog.x,nav.pz[i]-dog.z);
+    const score = distance - .035 * steps[i];
+    if (score>best) { best=score; goal=i; }
+  }
+  if (goal<0) return patrolGoal(c,true,dog);
+  c.goal=goal;
+  c.dist=flow(nav,goal);
 }

@@ -92,7 +92,7 @@ city.traverse(m => { if (m.isMesh) streetMaterials.add(m.material); });
 const interiors = {};
 const people = {
   mom:['parent',1.48], grocer:['granny',1.48], printer:['photo',1.57],
-  ticket:['ticket',1.62], guide:['wisp',.55], cook:['chef',1.57], doctor:['doctor',1.58],
+  ticket:['ticket',1.62], guide:['stationer',1.65], cook:['chef',1.57], doctor:['doctor',1.58],
 };
 const markers = {};
 async function buildInterior(id) {

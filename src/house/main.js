@@ -1,5 +1,6 @@
 import { floorItem } from './pickups.js';
-import { housePetGrid, petMotion, animatePet } from '../art/pets.js';
+import { createSawol } from './sawol.js';
+import { animatePet } from '../art/pets.js';
 import { installRooms } from './interiors.js';
 import { installFurniture } from './furniture.js';
 import { bakeStatic } from '../art/kit.js';
@@ -129,13 +130,15 @@ const petTag = label('펫도어', '#ffe9a8'); petTag.position.set(0.1, 0.45, 7.0
 
 // ---------- 캐릭터와 역할 표지 ----------
 const npcState = {};
-const roles = { helper:'woody', guide:'wisp', finder:'lisa', nurse:'granny' };
+const roles = { helper:'woody', guide:'cosmo', finder:'lisa', nurse:'wanda' };
 const npcs = await Promise.all(NPCS.map(async n => {
   const g = new THREE.Group();
-  const h = {helper:.40, guide:.55, finder:1.22, nurse:1.48}[n.id];
+  const h = {helper:.40, guide:.55, finder:1.22, nurse:.55}[n.id];
   const shape = await actor(roles[n.id], h);
   const tag = label(n.label, n.required ? '#ffe9a8' : '#fff3dc');
-  tag.position.y = h+.08;
+  const fairy = n.id === 'guide' || n.id === 'nurse';
+  if (fairy) shape.position.y = .14;
+  tag.position.y = h+.08+shape.position.y;
   g.add(shape,tag);
   g.position.set(...n.at);
   scene.add(g);
@@ -151,7 +154,12 @@ await Promise.all(chasers.map(async c => {
   if (c.type === 'large') { c.mark = spotMark(); c.mark.position.y = new THREE.Box3().setFromObject(c.g).max.y - c.g.position.y + 0.14; c.g.add(c.mark); c.spotT = 0; c.lastMode = c.mode; } // 발견 신호 (느낌표)
 }));
 const sawol = await actor('sawol', .56);
-const walkDog = animatePet(sawol,petMotion(housePetGrid(Wd),true,makeRng(seed^31)),()=>.015);
+const dog = createSawol(Wd,chasers,makeRng(seed^31),(event,at)=>{
+  if (Math.abs(at.y-body.y) > .8 || Math.hypot(at.x-body.x,at.z-body.z)>5) return;
+  if (event==='bark') sfx.bark();
+  else warn('사월이가 바퀴벌레를 쫓아냈어요!', 2);
+});
+const walkDog = animatePet(sawol,dog,()=>dog.y+.015);
 scene.add(sawol);
 
 // ---------- 진행 상태 ----------
@@ -544,6 +552,7 @@ function frame(now) {
   camera.position.set(body.x, body.y + eyeHeight(body) - dip + Math.sin(bob) * PHYS.shake, body.z);
   showFloor(camera.position.y, seenRooms(body));
   near.position.copy(camera.position);
+  walkDog(active ? dt : 0, ride ? null : body);
   // 추격자 · 피해 (창이 열린 동안은 감지·피해 없음, 닫은 뒤 잠깐 보호)
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
     const sheltered = ui.isOpen();
@@ -561,9 +570,10 @@ function frame(now) {
   scuttleCue(dt);
   for (const n of npcs) {
     n.shape.tick(dt);
+    if (n.id === 'guide' || n.id === 'nurse') n.shape.position.y = .14 + .022*Math.sin(now/430);
     n.g.rotation.y = Math.atan2(body.x-n.g.position.x, body.z-n.g.position.z);
   }
-  walkDog(active ? dt : 0, Math.abs(body.y)<.15 && !ride ? body : null);
+
   for (const c of chasers) {
     c.g.tick(dt);
     // Lift the insect above the model's floor and rug, which sit above the physics plane.
@@ -622,7 +632,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 const NORENDER = params.has('debug') && params.has('norender');
-if (params.has('debug')) window.__h = { scene, renderer, game, body, Wd, chasers, npcs, arr, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
+if (params.has('debug')) window.__h = { dog, scene, renderer, game, body, Wd, chasers, npcs, arr, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 resize();

@@ -1,4 +1,5 @@
 // Deterministic route bots. Skip UI time, solve with the answer key, no special skills.
+import {createSawol} from '../src/house/sawol.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {generateLevel,makeRng} from '../src/maze.js';
@@ -53,9 +54,11 @@ function play(theme,seed,diff){
  }else if(house){
   const W=makeWorld([...H.buildBoxes(),...H.deviceBoxes(a.spec)]),nav=buildNav(W,{r:.07,h:.25,stairs:true});
   const p=P=makeBody(H.START.x,H.START.y,H.START.z);cs=makeChasers(W,a.chasers,makeRng(seed^0x51ed),diff);
+  const dog=createSawol(W,cs,makeRng(seed^31));
   function tick(mx,mz,run){
    step(W,p,{mx,mz,run},dt);
    time+=dt;shield-=dt;
+   dog.step(dt,p);
    const c=stepChasers(cs,{...p,hidden:H.roomAt(p.x,p.y,p.z)?.safe},dt);
    for(const k of cs){const r=k.type+':'+(H.roomAt(k.x,k.y,k.z)?.id||'stairs');occupy[r]=(occupy[r]||0)+dt}
    if(c&&shield<=0&&process.env.DBG)console.log('  hit',time.toFixed(1),c.type,c.mode,'p',p.x.toFixed(2),p.y.toFixed(1),p.z.toFixed(2));

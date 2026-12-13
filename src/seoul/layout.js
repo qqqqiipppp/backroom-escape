@@ -32,7 +32,7 @@ export const interiorSpawn = id => ({ x:INTERIORS[id].door, z:INTERIORS[id].d-.6
 export const NPCS = [
   { id: 'printer', role: 'photo', required: true, label: '인화 담당', place: 'photo', at: [1.57,4.93], shape: 'capsule', color: 0x6a4a8a },
   { id: 'ticket', role: 'ticket', required: true, label: '발권 담당', place: 'station', at: [2.46,1.48], shape: 'capsule', color: 0x2a5a8a },
-  { id: 'guide', role: 'guide', label: '길 안내', place: 'stationery', at: [3.65,3.285], shape: 'sphere', color: 0xd0a040 },
+  { id: 'guide', role: 'guide', label: '문방구 주인', place: 'stationery', at: [3.65,3.285], shape: 'sphere', color: 0xd0a040 },
   { id: 'doctor', role: 'heal', label: '회복', place: 'hospital', at: [1.1,2.956], shape: 'capsule', color: 0xd06a7a },
   { id: 'grocer', role: 'bike', label: '자전거', place: 'store', at: [3.51,1.68], shape: 'box', color: 0x5a8a4a },
   { id: 'cook', role: 'hint', label: '힌트', place: 'chinese', at: [8.41,1.91], shape: 'box', color: 0xe0e0e0 },

@@ -285,6 +285,13 @@ function footstep(surface = 'wood', v = 1) {
   else { noiseHit(t, 0.06, 'bandpass', 900 * k, 0.06 * v, o, 1.5); tone(120 * k, 0.06, { type: 'triangle', vol: 0.03 * v }); }
 }
 export const sfx = {
+  bark: () => {
+    for (const at of [0,.22]) {
+      tone(310,.11,{type:'triangle',to:570,at,vol:.17});
+      tone(570,.09,{type:'triangle',to:185,at:at+.07,vol:.14});
+      noise(.12,860,.09,at+.015);
+    }
+  },
   click: () => tone(1800, 0.03, { type: 'square', vol: 0.12 }),          // 열쇠 따기 딸깍
   clack: () => { tone(900, 0.08, { type: 'square', vol: 0.14 }); noise(0.08, 2000, 0.15); }, // 철컥
   rattle: () => noise(0.35, 500, 0.35),                                   // 덜컹 (3번 놓침)
