@@ -11,6 +11,6 @@ export const chaseDiff = d => CHASE_DIFF[d] || CHASE_DIFF.mid;
 // 붙잡힌 뒤 보호: 이 시간 동안 모든 추격자의 피해를 막음. 문제·대화·멈춤 중에는 줄지 않음 (각 main의 루프가 처리)
 export const PROTECT = {
   afterHit: 5,      // 초
-  afterUI: 1.5,     // 문제·대화 창을 닫은 직후
+  afterUI: 3,       // 문제·대화 창을 닫은 직후 (창을 열 때 쫓던 추격자는 물러남)
   retreat: 6,       // 붙잡은 추격자는 이 시간 동안 플레이어를 쫓지 않고 멀어짐
 };

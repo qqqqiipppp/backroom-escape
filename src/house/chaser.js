@@ -98,7 +98,7 @@ export function stepChasers(cs, player, dt, PR = 0.07) {
       }
     }
     if (c.noticeT > 0) { c.noticeT -= dt; continue; }
-    const sp = c.mode === 'chase' ? c.speed : c.speed * CHASE.patrolSpeed;
+    const sp = c.mode === 'chase' || c.mode === 'retreat' ? c.speed : c.speed * CHASE.patrolSpeed; // 물러날 때는 서둘러 멀어짐
     const ox = c.x, oz = c.z;
     move(c, dt, sp);
     c.stuckT = Math.hypot(c.x - ox, c.z - oz) < sp * dt * 0.2 && c.mode !== 'chase' ? c.stuckT + dt : 0;
@@ -120,7 +120,7 @@ function patrolGoal(c, leave = false, away = null) {
     if (!cand.length) continue;
     const since = c.clock - (c.visits[room] ?? -1e9);
     let w = Math.min(1, since / CHASE.recent) ** 2 + 0.05;
-    if (away) { const id = cand[0]; w *= Math.hypot(nav.px[id] - away.x, nav.pz[id] - away.z) + Math.abs(nav.py[id] - away.y) * 4; }
+    if (away) { const id = cand[cand.length >> 1]; w *= (Math.hypot(nav.px[id] - away.x, nav.pz[id] - away.z) + Math.abs(nav.py[id] - away.y) * 4) ** 2; } // 먼 방일수록 훨씬 잘 고름
     opts.push({ room, cand, w });
   }
   if (!opts.length) { c.dist = null; return; }
@@ -150,6 +150,15 @@ export function alertNearest(cs, p) {
   for (const c of cs) { if (c.retreatT > 0) continue; const d = Math.hypot(p.x - c.x, p.z - c.z) + Math.abs(p.y - c.y) * 3; if (d < bd) { bd = d; best = c; } }
   if (best) { best.alertT = CHASE.alertTime * best.giveUp; best.retargetT = 0; }
   return best;
+}
+// 문제·대화 창을 열 때: 쫓던(또는 가까이 있던) 추격자는 멈추지 않고 먼 방으로 물러남 (창을 닫자마자 부딪히지 않게)
+export function backOff(cs, p) {
+  for (const c of cs) {
+    const near = Math.abs(p.y - c.y) < 1.2 && Math.hypot(p.x - c.x, p.z - c.z) < c.sight;
+    if (c.mode !== 'chase' && c.mode !== 'search' && !near) continue;
+    Object.assign(c, { mode: 'retreat', retreatT: PROTECT.retreat, alertT: 0, noticeT: 0, next: -1, retargetT: 0 });
+    patrolGoal(c, true, p);
+  }
 }
 // 닿은 뒤: 순간이동 없이 잠깐 멈췄다가 플레이어에게서 먼 방으로 걸어감. 그동안 쫓지 않음
 export function afterHit(c, p) {

@@ -7,7 +7,7 @@ import {setupGame,setupGameFrom,pick,answer,tryExit,hurt,progress} from '../src/
 import * as H from '../src/house/layout.js';
 import {makeWorld,makeBody,step} from '../src/house/physics.js';
 import {buildNav,pathTo,nodeAt,flow} from '../src/house/nav.js';
-import {makeChasers,stepChasers,afterHit} from '../src/house/chaser.js';
+import {makeChasers,stepChasers,afterHit,backOff} from '../src/house/chaser.js';
 import {PROTECT} from '../src/chase-tuning.js';
 import {talk} from '../src/house/npc.js';
 import * as L from '../src/seoul/layout.js';
@@ -20,10 +20,11 @@ function play(theme,seed,diff){
  const attic=theme==='attic',house=theme==='house',lv=attic&&generateLevel(seed),a=attic?null:(house?H:L).arrange(seed);
  const g=attic?setupGame(lv,pack,seed,diff):setupGameFrom(a.spec,pack,seed,diff,{gameTheme:theme,scope:'unit'});
  const encounters=[],occupy={};
- let time=0,hits=0,shield=0,cs=[],c=null;
+ let time=0,hits=0,shield=0,cs=[],c=null,P=null,GRID=null,RND=null;
  const town=S.makeTown();
  function solve(o){
-  if(house)shield=Math.max(shield,PROTECT.afterUI);
+  if(house){backOff(cs,P);shield=Math.max(shield,PROTECT.afterUI)} // 문제 창 열림 → 물러남, 닫은 뒤 보호 (main과 같음)
+  if(theme==='seoul'&&c){S.backOff(c,{place:town.place,x:P.x,z:P.z},GRID,RND);shield=Math.max(shield,PROTECT.afterUI)}
   let r=answer(g,o,key(o.question));
   if(r?.next)r=answer(g,o,key(o.question));
   if(r?.review)r=answer(g,o,key(o.review.question));
@@ -51,7 +52,7 @@ function play(theme,seed,diff){
   }
  }else if(house){
   const W=makeWorld([...H.buildBoxes(),...H.deviceBoxes(a.spec)]),nav=buildNav(W,{r:.07,h:.25,stairs:true});
-  const p=makeBody(H.START.x,H.START.y,H.START.z);cs=makeChasers(W,a.chasers,makeRng(seed^0x51ed),diff);
+  const p=P=makeBody(H.START.x,H.START.y,H.START.z);cs=makeChasers(W,a.chasers,makeRng(seed^0x51ed),diff);
   function tick(mx,mz,run){
    step(W,p,{mx,mz,run},dt);
    time+=dt;shield-=dt;
@@ -77,7 +78,7 @@ function play(theme,seed,diff){
  }else{
   const out=L.outdoorBoxes(),p={...L.START,vx:0,vz:0},rnd=makeRng(seed^0x5e01);
   const grids={out:buildGrid(out,68,54,.5,.4)},grid=id=>grids[id]??=buildGrid(L.interiorBoxes(id),L.INTERIORS[id].w,L.INTERIORS[id].d,.25,.4);
-  c=S.makeChaser(grids.out,a.chasers[0].at,true,diff);
+  c=S.makeChaser(grids.out,a.chasers[0].at,true,diff);P=p;GRID=grid;RND=rnd;
   const streets=buildGrid(out,68,54,.25,.45);
   function transit(id){
    const from=town.place,before={x:p.x,z:p.z};

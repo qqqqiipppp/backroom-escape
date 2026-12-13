@@ -136,3 +136,26 @@ test('동네 실내: 들어오기 전 예고 시간, 플레이어 곁(3m 안)에
   for (t = 0; t < 30 && b.c.place === 'arcade'; t += 1 / 30) stepChaser(b.c, { player: hid, grid, rnd: makeRng(2), sheltered: true }, 1 / 30);
   assert.equal(b.c.place, 'out', `못 찾으면 문으로 나감 (${t.toFixed(1)}초)`);
 });
+
+test('문제·대화 창을 열면 쫓던 추격자가 물러남 (집: 먼 방으로 걸어감 · 동네: 실내면 문으로 나감), 닫은 뒤 보호 3초', async () => {
+  const { backOff } = await import('../src/house/chaser.js');
+  const { backOff: seoulBack } = await import('../src/seoul/town.js');
+  assert.equal(PROTECT.afterUI, 3);
+  const c = big([9.0, 5.4]), p = { x: 9.0, y: G, z: 6.6 };
+  for (let i = 0; i < 20; i++) stepChasers([c], p, 1 / 30);
+  assert.equal(c.mode, 'chase');
+  const d0 = Math.hypot(c.x - p.x, c.z - p.z);
+  backOff([c], p);
+  let hit = null; for (let i = 0; i < 30 * 4; i++) hit ||= stepChasers([c], p, 1 / 30);
+  assert.equal(hit, null, '물러나는 동안 부딪혀도 피해 없음');
+  assert.ok(Math.hypot(c.x - p.x, c.z - p.z) > d0 + 0.5, '멀어짐');
+  // 동네 실내
+  const a = chasing('arcade'), sp = interiorSpawn('arcade');
+  onPlayerMoved(a.c, 'out', 'arcade', { rnd: () => 0, grid, at: a.door });
+  const q = { place: 'arcade', x: sp.x - 3.2, z: 3.0 };
+  for (let t = 0; t < 10 && a.c.place !== 'arcade'; t += 1 / 30) stepChaser(a.c, { player: q, grid, rnd: makeRng(2) }, 1 / 30);
+  for (let i = 0; i < 15; i++) stepChaser(a.c, { player: q, grid, rnd: makeRng(2) }, 1 / 30);
+  seoulBack(a.c, q, grid, makeRng(3));
+  let h2 = false, t = 0; for (; t < 15 && a.c.place === 'arcade'; t += 1 / 30) h2 ||= stepChaser(a.c, { player: q, grid, rnd: makeRng(2) }, 1 / 30);
+  assert.equal(a.c.place, 'out', `문으로 나감 (${t.toFixed(1)}초)`); assert.equal(h2, false, '나가는 동안 다시 쫓지 않음');
+});

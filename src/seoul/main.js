@@ -7,7 +7,7 @@ import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
 import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint } from './layout.js';
 import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
-import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, extraSeal, onReward, talk, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, isSafe, npcsIn, FOLLOW } from './town.js';
+import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, extraSeal, onReward, talk, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
 import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../game.js';
 import { setupTouch } from '../touch.js';
@@ -161,7 +161,7 @@ const chasers = await Promise.all(arr.chasers.map(async c => {
   return ch;
 }));
 
-let hitGuard = 0, invuln = 0; const guardHud = makeGuardHud();
+let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
 // ---------- 진행 상태 ----------
 const warnEl = $('warn'); let warnT = 0;
 function warn(text, sec = 2.5) { warnEl.textContent = text; warnEl.style.opacity = 1; warnT = sec; }
@@ -500,6 +500,9 @@ function frame(now) {
   // 추격 (문제·대화 중 감지·피해 없음, 안전지대 제외, 출입 직후 보호)
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending) {
     const sheltered = ui.isOpen();
+    if (!wasSheltered && sheltered) for (const c of chasers) backOff(c, { place: town.place, x: P.x, z: P.z }, gridOf, rnd); // 문제·대화 창 열림 → 물러남
+    if (wasSheltered && !sheltered) { invuln = Math.max(invuln, PROTECT.afterUI); hitGuard = Math.max(hitGuard, PROTECT.afterUI); } // 닫은 뒤 3초 보호 (표시함)
+    wasSheltered = sheltered;
     if (!sheltered) { invuln = Math.max(0, invuln - dt); hitGuard = Math.max(0, hitGuard - dt); }
     if (!sheltered) for (const c of chasers) {
       const hit = stepChaser(c, { player: { place: town.place, x: P.x, z: P.z }, grid: gridOf, rnd, sheltered }, dt);
@@ -509,7 +512,7 @@ function frame(now) {
         [0, 0.55, 1.1].forEach((a, i) => setTimeout(() => sfx.step(0.35 + i * 0.2, 0), a * 1000));
       }
     }
-    guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤 보호만 표시 (출입·문제 창 직후의 짧은 보호는 표시 안 함)
+    guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시 (출입 직후의 짧은 보호는 표시 안 함)
   }
   if (outdoor.visible) {
     walkCat(active ? dt : 0,P);
