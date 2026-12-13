@@ -1,3 +1,4 @@
+import { installRooms } from './interiors.js';
 import { installFurniture } from './furniture.js';
 import { actor } from '../art/models.js';
 import * as THREE from 'three';
@@ -33,7 +34,7 @@ $('hud').textContent = `seed ${seed}`;
 const again = s => { const q = new URLSearchParams(location.search); s ? q.set('seed', s) : q.delete('seed'); return `${location.pathname}?${q}`; };
 
 // ---------- 장면 ----------
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !TOUCH });
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfd8e8);
@@ -58,8 +59,9 @@ for (const b of Wd.boxes) { // 구조물(바닥·벽·계단)과 단서 상자�
 }
 const dress = dressHouse(scene, Wd);
 await installFurniture(scene, dress.petDoor);
+const showFloor = await installRooms(scene,dress.petDoor);
 // 창문 (바깥벽에 밝은 판): 낮 분위기
-for (const [x, y, z, ry] of [[3, 1.2, 0.01, 0], [9, 1.3, 0.01, 0], [3, 4.0, 0.01, 0], [9.5, 4.0, 0.01, 0], [11.99, 4.0, 7, -Math.PI / 2], [0.01, 4.0, 2.2, Math.PI / 2], [9, 1.3, 8.99, Math.PI]]) {
+for (const [x, y, z, ry] of [[3,4,0.01,0],[.01,4,2.2,Math.PI/2]]) {
   const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.0), new THREE.MeshBasicMaterial({ color: 0xdff2ff }));
   w.position.set(x, y, z); w.rotation.y = ry; scene.add(w);
 }
@@ -118,7 +120,7 @@ await Promise.all(chasers.map(async c => {
   scene.add(c.g);
 }));
 const sawol = await actor('sawol', .42);
-sawol.position.set(1.22, PET_DOOR.y || 0, 7.96);
+sawol.position.set(1.19, 0.015, 6.74);
 scene.add(sawol);
 
 // ---------- 진행 상태 ----------
@@ -485,6 +487,7 @@ function frame(now) {
   { const under = body.y < -1, k = Math.min(1, dt * 2); hemi.intensity += ((under ? 0.8 : 1.6) - hemi.intensity) * k; sun.intensity += ((under ? 0.25 : 1.2) - sun.intensity) * k; }
   const pd = dress.petDoor.pivot.rotation; pd.z += (petSwing - pd.z) * Math.min(1, dt * 5);
   camera.position.set(body.x, body.y + eyeHeight(body) - dip + Math.sin(bob) * PHYS.shake, body.z);
+  showFloor(camera.position.y);
   near.position.copy(camera.position);
   // 추격자 · 피해 (창이 열린 동안은 감지·피해 없음, 닫은 뒤 잠깐 보호)
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {

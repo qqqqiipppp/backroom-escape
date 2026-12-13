@@ -158,7 +158,7 @@ function paintCheck() { if (_check) return _check; const c = document.createElem
 function wainscot(group, Wd) {
   const wallAt = (x, z, y) => Wd.solid.some(b => b.kind === 'wall' && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && y > b.y0 && y < b.y1);
   for (const r of ROOMS) {
-    const st = ROOM_STYLE[r.id]; if (!st || r.closed) continue;
+    const st = ROOM_STYLE[r.id]; if (!['myroom','boiler'].includes(r.id) || !st || r.closed) continue;
     const y = LEVELS[r.level], inset = 0.052, HW = st.tile ? 1.0 : 0.75;
     const band = st.tile ? mat('lam', 0xffffff, tileTex(st.wains, 0xe8e4d8, 8)) : mat('lam', 0xffffff, wallpaperTex(st.wains, null));
     const sides = [[r.x0, r.x1, r.z0 + inset, 'x', r.z0 - 0.06], [r.x0, r.x1, r.z1 - inset, 'x', r.z1 + 0.06], [r.z0, r.z1, r.x0 + inset, 'z', r.x0 - 0.06], [r.z0, r.z1, r.x1 - inset, 'z', r.x1 + 0.06]];
@@ -201,8 +201,8 @@ function tube(group, m, a, b, r) { const A = new T.Vector3(...a), Bv = new T.Vec
 function ridesDress(group) {
   const rope = RIDES.find(r => r.id === 'rope').path;
   tube(group, mat('lam', 0xffffff, fabricTex(0xc8a868, 'rope')), [rope[1][0], rope[1][1] + 0.6, rope[1][2]], rope[2], 0.012);
-  for (const [x0, x1, z0, z1] of [[8.82, 9.18, 0.82, 0.85], [8.82, 9.18, 1.15, 1.18], [8.82, 8.85, 0.85, 1.15], [9.15, 9.18, 0.85, 1.15]]) part(group, metal(0x8a8a8a), x1 - x0, 0.012, z1 - z0, (x0 + x1) / 2, G + 0.006, (z0 + z1) / 2, 0.003);
-  part(group, metal(0x8a8a8a), 0.012, 0.3, 0.012, 9.0, G + 0.15, 0.84, 0.004); // 줄을 묶은 고리 기둥
+  for (const [x0, x1, z0, z1] of [[8.82, 9.18, 1.97, 2.0], [8.82, 9.18, 2.3, 2.33], [8.82, 8.85, 2.0, 2.3], [9.15, 9.18, 2.0, 2.3]]) part(group, metal(0x8a8a8a), x1 - x0, 0.012, z1 - z0, (x0 + x1) / 2, G + 0.019, (z0 + z1) / 2, 0.003);
+  part(group, metal(0x8a8a8a), 0.012, 0.3, 0.012, 9.0, G + 0.15, 1.99, 0.004); // 줄을 묶은 고리 기둥
   const ch = RIDES.find(r => r.id === 'chute').path[1];
   part(group, metal(0xb8bcc0), 0.42, 0.02, 0.42, ch[0], U + 0.01, ch[2], 0.01); part(group, metal(0x8a8e92), 0.3, 0.012, 0.3, ch[0], U + 0.022, ch[2], 0.01); // 빨래 투입구 덮개
 }
@@ -238,16 +238,15 @@ function doorFrames(group, Wd) {
 // 생활 흔적·벽 장식 (상호작용 없음, 통행 영역 밖·벽에 붙임)
 function lifeDress(group) {
   const pic = (x, y, z, ry, c, ww = 0.5, hh = 0.4) => { const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; part(g, wood(0x8a6040), ww, hh, 0.03, 0, 0, 0, 0.008); part(g, lam(c), ww - 0.08, hh - 0.08, 0.005, 0, 0, 0.017, 0.002); group.add(g); };
-  pic(3.0, U + 1.6, 0.06, 0, PAL.mint); pic(7.9, U + 1.6, 0.06, 0, PAL.grape, 0.7, 0.5); pic(0.06, G + 1.5, 3.8, Math.PI / 2, PAL.coral); pic(11.94, G + 1.5, 8.2, -Math.PI / 2, PAL.mint, 0.6, 0.45);
+  pic(3.0, U + 1.6, 0.06, 0, PAL.mint);
   // 창문 틀과 커튼 (main의 밝은 창 판 위치와 같음)
-  for (const [x, y, z, ry, c] of [[3, 1.2, 0.01, 0, PAL.coral], [9, 1.3, 0.01, 0, PAL.mint], [3, 4.0, 0.01, 0, PAL.mint], [9.5, 4.0, 0.01, 0, PAL.grape], [11.99, 4.0, 7, -Math.PI / 2, PAL.mint], [0.01, 4.0, 2.2, Math.PI / 2, PAL.coral], [9, 1.3, 8.99, Math.PI, PAL.coral]]) {
+  for (const [x,y,z,ry,c] of [[3,4,0.01,0,PAL.mint],[0.01,4,2.2,Math.PI/2,PAL.coral]]) {
     const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; const fm = lam(0xfaf4e6);
     part(g, fm, 1.32, 0.06, 0.06, 0, 0.53, 0.03, 0.01); part(g, fm, 1.4, 0.06, 0.12, 0, -0.53, 0.06, 0.01); for (const s of [-1, 1]) part(g, fm, 0.06, 1.1, 0.06, s * 0.63, 0, 0.03, 0.01); part(g, fm, 0.03, 1.0, 0.03, 0, 0, 0.02, 0.005);
     for (const s of [-1, 1]) part(g, fab(c), 0.28, 1.25, 0.04, s * 0.78, -0.02, 0.08, 0.02); cyl(g, metal(0xc8b060), 0.012, 0.012, 1.9, 0, 0.66, 0.08, 8, [0, 0, Math.PI / 2]); group.add(g);
   }
-  // 1층 러그(가족실)·2층 러그 테두리 · 신발 · 지하 배관
-  cyl(group, metal(0xb08050), 0.03, 0.03, 5.6, 3.0, -0.35, 4.6, 10, [0, 0, Math.PI / 2]); cyl(group, metal(0x8a9aa0), 0.03, 0.03, 5.6, 9.0, -0.4, 6.0, 10, [0, 0, Math.PI / 2]); cyl(group, metal(0x8a9aa0), 0.025, 0.025, 8.6, 11.6, -0.45, 4.5, 10, [Math.PI / 2, 0, 0]);
-  for (const [x, z, c] of [[0.35, 6.2, PAL.coral], [0.35, 7.7, PAL.grape]]) { part(group, plas(c), 0.26, 0.1, 0.11, x, G + 0.05, z, 0.04); part(group, plas(c), 0.26, 0.1, 0.11, x + 0.02, G + 0.05, z + 0.14, 0.04); } // 현관 신발
+  cyl(group, metal(0xb08050), 0.03, 0.03, 5.6, 3.0, -0.35, 4.6, 10, [0, 0, Math.PI / 2]);
+
 }
 
 // 단서 상자(민트)·공구 상자(코랄): 충돌 상자 크기 그대로, 뚜껑·걸쇠
@@ -266,17 +265,19 @@ export function dressHouse(scene, Wd) {
     const fn = MODELS[f.id]; if (!f.boxes.length) continue;
     const k = bboxOf(f.boxes);
     const body = f.boxes[0]; const kk = { ...k, y0: body.y0, y1: body.y1, legY: Math.min(...f.boxes.map(b => b.y0)) };
+    if (f.room !== 'myroom' && f.room !== 'boiler' && !['cart','hutch'].includes(f.id)) continue;
     if (fitted.has(f.id)) continue;
     if (fn) fn(group, kk, f); else part(group, lam(body.color ?? 0x8a6a4e), w(kk), h(kk), d(kk), cx(kk), kk.y0 + h(kk) / 2, cz(kk), 0.01);
     contact(group, w(kk), d(kk), cx(kk), kk.legY, cz(kk), body.y0 - kk.legY > 0.2 ? 0.35 : 0.55);
   }
   for (const b of Wd.boxes) {
-    if (b.kind === 'deco' && b.floor) { const m = new T.Mesh(new T.BoxGeometry(b.x1 - b.x0, 0.006, b.z1 - b.z0), b.mu < 1 ? mat('plastic', 0xffffff, tileTex(0xe8f0ee, 0xc8d0cc, 10), [(b.x1 - b.x0) / 1.2, (b.z1 - b.z0) / 1.2]) : mat('lam', 0xffffff, fabricTex(b.color, 'rug'))); m.position.set((b.x0 + b.x1) / 2, b.y0 + 0.003, (b.z0 + b.z1) / 2); group.add(m);
+    if (b.kind === 'deco' && b.floor && b.y0 > 2 && b.x0 < 5) { const m = new T.Mesh(new T.BoxGeometry(b.x1 - b.x0, 0.006, b.z1 - b.z0), b.mu < 1 ? mat('plastic', 0xffffff, tileTex(0xe8f0ee, 0xc8d0cc, 10), [(b.x1 - b.x0) / 1.2, (b.z1 - b.z0) / 1.2]) : mat('lam', 0xffffff, fabricTex(b.color, 'rug'))); m.position.set((b.x0 + b.x1) / 2, b.y0 + 0.003, (b.z0 + b.z1) / 2); group.add(m);
       if (b.mu >= 1) for (const [ww, dd, x, z] of [[b.x1 - b.x0, 0.06, (b.x0 + b.x1) / 2, b.z0 + 0.03], [b.x1 - b.x0, 0.06, (b.x0 + b.x1) / 2, b.z1 - 0.03], [0.06, b.z1 - b.z0, b.x0 + 0.03, (b.z0 + b.z1) / 2], [0.06, b.z1 - b.z0, b.x1 - 0.03, (b.z0 + b.z1) / 2]]) part(group, lam(PAL.cream), ww, 0.008, dd, x, b.y0 + 0.006, z, 0.002); }
     if (b.kind === 'deco' && b.door) closedDoor(group, b);
     if (b.device) deviceBox(group, b);
   }
-  wainscot(group, Wd); doorFrames(group, Wd); stairsDress(group); ridesDress(group); lifeDress(group);
+  wainscot(group,Wd); lifeDress(group);
+  doorFrames(group, Wd); stairsDress(group); ridesDress(group);
   const pd = petDoor(group, Wd.boxes.find(b => b.kind === 'flap'));
   bakeStatic(group, o => o === pd.pivot || o === pd.lock); // 움직이지 않는 장식 합침 (펫도어 문짝·잠금 표시는 그대로)
   return { group, petDoor: pd };

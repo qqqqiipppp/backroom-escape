@@ -8,7 +8,7 @@ import { mixTargets, spatial, DUCK } from '../src/sound.js';
 
 const Wd = makeWorld(buildBoxes());
 // 바닥 한가운데: 러그(1.3) · 마루(1) · 욕실 타일(0.55)
-const SPOTS = { carpet: [2.75, 0, 2.1], wood: [3.0, 0, 6.6], tile: [8.6, 2.8, 6.9] };
+const SPOTS = { carpet: [2.75, 0, 2.7], wood: [3.0, 0, 6.6], tile: [8.6, 2.8, 6.9] };
 function brake(at) {
   const b = makeBody(...at);
   for (let i = 0; i < 60; i++) step(Wd, b, { mx: 1, mz: 0 }, 1 / 60); // 걷는 속도까지

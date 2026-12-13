@@ -155,14 +155,14 @@ test('추락 방지: 높은 가장자리에서 멈춤, 옆걸음·뒤로는 됨,
 
 test('작은 몸: 침대 아래는 서서, 소파 아래·쥐구멍은 웅크려서 · 책 더미는 자동, 침대는 기어오르기', () => {
   const Wd = world(1);
-  const sofa = makeBody(3.0, LEVELS.G, 3.1);
-  for (let i = 0; i < 60; i++) step(Wd, sofa, { mx: 0, mz: 1 }, 1 / 60);
-  assert.ok(sofa.z < 3.4, '서서는 소파 아래로 못 감');
-  const act = contextAction(Wd, sofa, [0, 1]); assert.equal(act?.type, 'crouch');
+  const sofa = makeBody(1.85, LEVELS.G, 2.2);
+  for (let i = 0; i < 60; i++) step(Wd, sofa, { mx: -1, mz: 0 }, 1 / 60);
+  assert.ok(sofa.x > 1.37, '서서는 소파 아래로 못 감');
+  const act = contextAction(Wd, sofa, [-1, 0]); assert.equal(act?.type, 'crouch');
   doContext(Wd, sofa, act);
-  for (let i = 0; i < 120; i++) step(Wd, sofa, { mx: 0, mz: 1 }, 1 / 60);
-  assert.ok(sofa.z > 3.6, '웅크리면 소파 아래로');
-  assert.equal(contextAction(Wd, sofa, [0, 1]), null, '소파 아래에서는 못 일어섬');
+  for (let i = 0; i < 70; i++) step(Wd, sofa, { mx: -1, mz: 0 }, 1 / 60);
+  assert.ok(sofa.x < 1.25, '웅크리면 소파 아래로');
+  assert.equal(contextAction(Wd, sofa, [-1, 0]), null, '소파 아래에서는 못 일어섬');
   const hole = makeBody(5.85, LEVELS.G, 4.11); hole.crouch = true;
   for (let i = 0; i < 90; i++) step(Wd, hole, { mx: 1, mz: 0 }, 1 / 60);
   assert.ok(hole.x > 6.1, '쥐구멍 통과');
@@ -274,4 +274,19 @@ test('0·음수 시간 간격에도 위치가 NaN이 되지 않음', () => {
   const Wd = world(1), b = makeBody(3, LEVELS.U, 3);
   step(Wd, b, { mx: 0, mz: 0 }, -0.01); step(Wd, b, { mx: 0, mz: 0 }, 0);
   assert.ok([b.x, b.y, b.z, b.vx, b.vz].every(Number.isFinite));
+});
+
+test('실내 모델 교체 후 각 방의 조사 위치와 이동 통로에 장애물이 없음', () => {
+  const Wd = makeWorld(buildBoxes());
+  for (const [x,z,y] of [[7,3.85,LEVELS.U],[7,7.35,LEVELS.U],[6,2.28,0],[6,7,0],
+    [5.45,5,0],[6,2,LEVELS.B],[6,7,LEVELS.B],[.4,7,0]]) {
+    assert.ok(!blocked(Wd,x,z,y,PHYS.height), 'door '+[x,z,y]);
+  }
+  for (let seed=1;seed<=30;seed++) {
+    for (const b of arrange(seed).spec) {
+      for (const o of [b.main,...b.subs]) {
+        assert.ok(!blocked(Wd,o.x,o.z,o.y,PHYS.height), o.name);
+      }
+    }
+  }
 });
