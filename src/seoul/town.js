@@ -2,6 +2,7 @@
 import { BUILDINGS, byId, INTERIORS, CLUE_ORDER, interiorSpawn, doorOutside, NPCS, CHASER_DEF } from './layout.js';
 import { reward, clues } from '../game.js';
 import { canMount, mountSpot, gridFlow, nearestCell, nextCell, cellPos } from './move.js';
+import { chaseDiff } from '../chase-tuning.js';
 
 export function makeTown() {
   return { place: 'home', entered: new Set(['home']), transit: false, bike: { owned: false, riding: false }, npc: {}, lastOut: null };
@@ -86,24 +87,49 @@ export function tryMount(town, boxes, x, z) {
 }
 export function dismount(town) { town.bike.riding = false; } // 내리면 바로 보관 (끌기·주차 없음)
 
-// 추격자: 같은 장소에서만 쫓음. 추격 중 플레이어가 건물(추격 가능)로 들어가거나 나오면 잠시 뒤 문으로 따라 들어옴
-export const FOLLOW = { delay: 2.5, gap: 1.6, protect: 1.5, leaveSafe: 15, hitPad: 0.15 };
-export function makeChaser(grid, at, opening=false) {
-  const c = nearestCell(grid, at[0], at[1], 3); const [x, z] = cellPos(grid, c);
-  return { opening, grace:0, place: 'out', x, z, cell: c, next: -1, mode: 'patrol', alertT: 0, follow: null, stunT: 0, goal: -1, dist: null, retargetT: 0, spawn: [x, z] };
+// 추격자: 같은 장소에서만 쫓음. 보여야(거리·건물에 가리지 않음) 쫓고, 놓치면 잠시 수색 뒤 순찰
+// 건물 진입: 플레이어가 들어간 순간 한 번만 판단 — 추격 중 · 가까움 · 보임 · 진입 쿨타임 · 난이도 확률. 따라오면 들어오기 전 발소리 예고
+// 실내: 문 바로 옆(플레이어 곁)에 나타나지 않음, 못 찾으면 문으로 걸어 나감. 안전지대(우리 집·병원·기차역)는 그대로
+export const FOLLOW = { delay: 4, warnAt: 2.5, gap: 3, waitMax: 6, protect: 1.5, protectExit: 3, leaveSafe: 15, hitPad: 0.15, enterRange: 12, cooldown: 45, indoorGiveUp: 8, search: 5 };
+export function makeChaser(grid, at, opening=false, diff='mid') {
+  const c = nearestCell(grid, at[0], at[1], 3); const [x, z] = cellPos(grid, c), t = chaseDiff(diff);
+  return { opening, grace:0, place: 'out', x, z, cell: c, next: -1, mode: 'patrol', alertT: 0, follow: null, stunT: 0, goal: -1, dist: null, retargetT: 0, spawn: [x, z],
+    speed: CHASER_DEF.speed * t.speed, sight: CHASER_DEF.sight * t.sight, giveUp: t.giveUp, enterChance: t.enterChance,
+    clock: 0, lastEnter: -1e9, searchT: 0, lostT: 0, enters: 0, skips: 0 };
 }
-// 플레이어가 장소를 옮긴 순간 (main에서 부름)
-export function onPlayerMoved(c, from, to) {
+// 격자 위 두 점 사이가 건물·벽에 막히지 않는지 (끝 0.6m는 벽에 붙어 서 있을 수 있어 봐줌)
+export function clearLine(g, ax, az, bx, bz) {
+  const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.25);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, s = t * d; if (s < 0.6 || d - s < 0.6) continue;
+    const x = ax + (bx - ax) * t, z = az + (bz - az) * t, ci = Math.floor(x / g.cell), cj = Math.floor(z / g.cell);
+    if (ci < 0 || cj < 0 || ci >= g.nx || cj >= g.nz || !g.pass[cj * g.nx + ci]) return false;
+  }
+  return true;
+}
+// 플레이어가 장소를 옮긴 순간 (main·QA에서 한 번 부름). ctx = { rnd, grid(place), at: 옮기기 전 플레이어 자리 }. 반환: 따라 들어오기로 했으면 true
+export function onPlayerMoved(c, from, to, ctx = {}) {
   if (c.opening && from==='home' && to==='out') {
     c.opening=false;
     c.grace=10;
   }
-  if (isSafe(to)) { c.mode = 'patrol'; c.follow = null; c.leaveDoor = to; c.alertT = 0; return; } // 안전지대: 추격 해제, 문 앞에서 기다리지 않음
-  if (c.place === from && c.mode === 'chase' && chaseable(to)) c.follow = { to, from, t: FOLLOW.delay };
+  if (isSafe(to)) { c.mode = 'patrol'; c.follow = null; c.leaveDoor = to; c.alertT = 0; c.dist = null; c.retargetT = 0; return false; } // 안전지대: 추격 해제, 문 앞에서 기다리지 않음
+  if (c.place !== from || c.mode !== 'chase' || !chaseable(to)) return false;
+  if (to === 'out') { c.follow = { to, from, t: FOLLOW.delay, wait: 0 }; return true; } // 실내에서 쫓다가 나가면 문으로 따라 나옴 (나간 직후 보호는 main)
+  const at = ctx.at || { x: c.x, z: c.z }, d = Math.hypot(at.x - c.x, at.z - c.z);
+  const seen = d < c.sight && (!ctx.grid || clearLine(ctx.grid(from), c.x, c.z, at.x, at.z));
+  const roll = (ctx.rnd || Math.random)(); // 진입 이벤트당 한 번만
+  if (seen && d < FOLLOW.enterRange && c.clock - c.lastEnter > FOLLOW.cooldown && roll < c.enterChance) {
+    c.follow = { to, from, t: FOLLOW.delay, wait: 0, told: false }; c.lastEnter = c.clock; return true;
+  }
+  c.skips++; c.mode = 'search'; c.searchT = FOLLOW.search * c.giveUp; c.dist = null; c.retargetT = 0; // 안 따라옴: 문 앞을 잠깐 둘러보다 순찰
+  if (ctx.grid) { const g = ctx.grid('out'), door = doorOutside(byId(to)); c.dist = gridFlow(g, nearestCell(g, door.x + (c.x - door.x) * 0.3, door.z + (c.z - door.z) * 0.3, 3)); }
+  return false;
 }
-// 한 프레임. ctx = { player: {place, x, z}, grid(place) → 격자, rnd, sheltered }. 반환: 닿았으면 true
+// 한 프레임. ctx = { player: {place, x, z}, grid(place) → 격자, rnd, sheltered }. 반환: 닿았으면 true (보호 시간은 부르는 쪽이 처리)
 export function stepChaser(c, ctx, dt) {
   if (c.opening) return false;
+  c.clock += dt;
   if (c.grace>0) {
     if (ctx.player.place==='out') c.grace=Math.max(0,c.grace-dt);
     return false;
@@ -114,27 +140,39 @@ export function stepChaser(c, ctx, dt) {
     if ((c.follow.t -= dt) > 0) return false;
     const spot = c.follow.to === 'out' ? doorOutside(byId(c.follow.from)) : interiorSpawn(c.follow.to);
     if (p.place !== c.follow.to) { c.follow = null; return false; }
-    if (Math.hypot(p.x - spot.x, p.z - spot.z) < FOLLOW.gap) return false; // 플레이어와 겹쳐 나타나지 않게 기다림
+    if (Math.hypot(p.x - spot.x, p.z - spot.z) < FOLLOW.gap) { // 플레이어 곁에 나타나지 않게 기다림 — 오래 문가에 있으면 포기
+      if ((c.follow.wait += dt) > FOLLOW.waitMax) { c.follow = null; c.mode = 'patrol'; c.dist = null; }
+      return false;
+    }
     const g = ctx.grid(c.follow.to), cell = nearestCell(g, spot.x, spot.z, 2);
-    [c.x, c.z] = cellPos(g, cell); c.cell = cell; c.next = -1; c.place = c.follow.to; c.follow = null; c.retargetT = 0;
+    [c.x, c.z] = cellPos(g, cell); c.cell = cell; c.next = -1; c.place = c.follow.to; c.follow = null; c.retargetT = 0; c.lostT = 0;
+    if (c.place !== 'out') { c.enters++; c.mode = 'search'; c.searchT = FOLLOW.indoorGiveUp * c.giveUp; }
   }
   const g = ctx.grid(c.place);
   const same = c.place === p.place && !ctx.sheltered && !isSafe(p.place);
-  const near = same && Math.hypot(p.x - c.x, p.z - c.z) < CHASER_DEF.sight;
+  const sees = same && Math.hypot(p.x - c.x, p.z - c.z) < c.sight && clearLine(g, c.x, c.z, p.x, p.z);
   c.alertT = Math.max(0, c.alertT - dt);
   if ((c.retargetT -= dt) <= 0) {
     c.retargetT = 0.5;
-    if (same && (near || c.alertT > 0)) { c.mode = 'chase'; c.dist = gridFlow(g, nearestCell(g, p.x, p.z)); }
+    if (same && (sees || c.alertT > 0)) { c.mode = 'chase'; c.dist = gridFlow(g, nearestCell(g, p.x, p.z)); c.searchT = (c.place === 'out' ? FOLLOW.search : FOLLOW.indoorGiveUp) * c.giveUp; }
     else {
-      if (c.mode === 'chase') c.mode = 'patrol';
+      if (c.mode === 'chase') c.mode = 'search'; // 마지막으로 본 쪽으로 가서 둘러봄
       if (c.place !== 'out' && c.place !== p.place) { // 실내에 남은 추격자는 바깥 제자리로 돌아감 (문 앞에 겹쳐 나타나지 않게)
         const og = ctx.grid('out'), oc = nearestCell(og, c.spawn[0], c.spawn[1], 3);
-        [c.x, c.z] = cellPos(og, oc); c.cell = oc; c.place = 'out'; c.next = -1; c.dist = null;
+        [c.x, c.z] = cellPos(og, oc); c.cell = oc; c.place = 'out'; c.next = -1; c.dist = null; c.mode = 'patrol';
       }
-      if (!c.dist || c.dist[c.cell] <= 0) patrol(c, ctx.grid(c.place), ctx.rnd);
+      if (c.mode === 'search' && (c.searchT -= 0.5) <= 0) {
+        if (c.place === 'out') { c.mode = 'patrol'; c.dist = null; }
+        else { c.mode = 'leave'; const door = interiorSpawn(c.place); c.dist = gridFlow(g, nearestCell(g, door.x, door.z, 2)); } // 실내에서 못 찾음 → 문으로 걸어 나감
+      }
+      if (c.mode === 'leave' && c.dist && c.dist[c.cell] === 0) {
+        const og = ctx.grid('out'), door = doorOutside(byId(c.place)), oc = nearestCell(og, door.x, door.z, 3);
+        [c.x, c.z] = cellPos(og, oc); c.cell = oc; c.place = 'out'; c.next = -1; c.dist = null; c.mode = 'patrol'; c.leaveDoor = null;
+      }
+      if (c.mode === 'patrol' && (!c.dist || c.dist[c.cell] <= 0)) patrol(c, ctx.grid(c.place), ctx.rnd);
     }
   }
-  if (c.dist) walkFlow(c, ctx.grid(c.place), dt, c.mode === 'chase' ? CHASER_DEF.speed : CHASER_DEF.speed * 0.5);
+  if (c.dist) walkFlow(c, ctx.grid(c.place), dt, c.mode === 'chase' ? c.speed : c.speed * 0.5);
   return same && Math.hypot(p.x - c.x, p.z - c.z) < CHASER_DEF.r + 0.3 + FOLLOW.hitPad;
 }
 function patrol(c, g, rnd) { // 갈 수 있는 아무 칸 (안전지대 문에서 먼 곳)
@@ -157,6 +195,6 @@ function walkFlow(c, g, dt, speed) {
   const [tx, tz] = cellPos(g, c.next), dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz), s = Math.min(d, speed * dt);
   if (d > 1e-6) { c.x += dx / d * s; c.z += dz / d * s; c.yaw = Math.atan2(dx, dz); }
 }
-export function sendBack(c, grid) { const cell = nearestCell(grid, c.spawn[0], c.spawn[1], 3); [c.x, c.z] = cellPos(grid, cell); Object.assign(c, { place: 'out', cell, next: -1, stunT: 3, mode: 'patrol', dist: null, follow: null, alertT: 0 }); }
+export function sendBack(c, grid) { const cell = nearestCell(grid, c.spawn[0], c.spawn[1], 3); [c.x, c.z] = cellPos(grid, cell); Object.assign(c, { place: 'out', cell, next: -1, stunT: 3, mode: 'patrol', dist: null, follow: null, alertT: 0 }); } // 붙잡은 뒤 바깥 제자리(멀리)로
 export const npcsIn = place => NPCS.filter(n => n.place === place);
 export { INTERIORS, BUILDINGS };

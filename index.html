@@ -108,6 +108,13 @@
   #hudp .hearts svg.full { fill: #e06a5a }
   #hudp .hearts svg.half { fill: url(#halfHeart) }
   #hudp .hearts svg.shield { width: 30px; fill: #6fb7d8; stroke: #e8f6ff; stroke-width: 1.5; margin-left: 6px }
+  /* 붙잡힌 뒤 보호 (쉴드 아이템과 다른 모양: 금색 테두리 + 남은 초) */
+  #guard { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 2px 10px 2px 6px; border: 2px solid #f0c77f; border-radius: 14px; font-size: 16px; color: #ffe8b8; background: rgba(0,0,0,.25) }
+  #guard[hidden] { display: none }
+  #guard svg { width: 20px; height: 20px; fill: none; stroke: #f0c77f; stroke-width: 2 }
+  /* 바퀴벌레가 아주 가까울 때 작은 글자 경고 (무음 플레이 대비, 그림 없음) */
+  #scuttle { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 4px 14px; border-radius: 12px; background: rgba(30,22,14,.72); color: #ffe8b8; font-size: 17px; pointer-events: none; opacity: 0; transition: opacity .25s }
+  #scuttle.on { opacity: 1 }
   #hudp .t { font-size: 20px; margin-top: 4px }
 
   /* 버튼 (오른손 엄지 쪽) */

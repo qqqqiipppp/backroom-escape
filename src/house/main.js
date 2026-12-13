@@ -8,7 +8,9 @@ import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
 import { buildBoxes, deviceBoxes, arrange, ROOMS, RIDES, NPCS, START, PET_DOOR, roomAt, levelOf, LEVELS, STAIRS, W, D } from './layout.js';
 import { PHYS, makeWorld, makeBody, step, contextAction, doContext, eyeHeight, removeBox, pathLength, pathPoint, stepRide, frictionAt } from './physics.js';
-import { makeChasers, stepChasers, alertNearest, sendBack } from './chaser.js';
+import { makeChasers, stepChasers, alertNearest, afterHit, canSee } from './chaser.js';
+import { PROTECT } from '../chase-tuning.js';
+import { makeGuardHud } from '../guard-hud.js';
 import { makeTilt } from './tilt.js';
 import { talk } from './npc.js';
 import { dressHouse, hiddenBox, structureMat } from './dress.js';
@@ -116,7 +118,7 @@ const npcs = await Promise.all(NPCS.map(async n => {
 }));
 
 // 길찾기와 모델 높이를 맞춘다.
-const chasers = makeChasers(Wd, arr.chasers, rnd);
+const chasers = makeChasers(Wd, arr.chasers, rnd, cfg.diff); // 난이도별 속도·감지 거리·포기 시간 (chase-tuning.js)
 await Promise.all(chasers.map(async c => {
   c.g = await actor(c.type === 'large' ? 'vicky' : 'american-roach', c.def.h);
   scene.add(c.g);
@@ -218,10 +220,10 @@ function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
 const canAct = () => (controls.isLocked || playing) && !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0;
 
 // ---------- 피해 ----------
-let invuln = 0, wasSheltered = false;
-const SAFE_AFTER_UI = 1.5;
+let hitGuard = 0, invuln = 0, wasSheltered = false;
+const SAFE_AFTER_UI = PROTECT.afterUI, guardHud = makeGuardHud();
 function takeHit(c) {
-  invuln = 2; sendBack(c);
+  invuln = hitGuard = PROTECT.afterHit; afterHit(c, body); // 5초 동안 모든 추격자 피해 막음, 붙잡은 추격자는 걸어서 멀어짐
   if (game.shield) { hurt(game, 1); updateStatus(); return warn('쉴드가 막아 줬어요! 쉴드가 사라졌어요.', 2.4); }
   sfx.hit();
   const left = hurt(game, 1);
@@ -439,6 +441,20 @@ function drawMap() {
   $('floorTag').textContent = { B: '지하', G: '1층', U: '2층' }[lv] + (roomAt(body.x, body.y, body.z) ? ` · ${roomAt(body.x, body.y, body.z).name}` : '');
 }
 
+// 바퀴벌레 접근 알림: 움직일 때만 사각사각(가까울수록 크게·좌우·벽/다른 층이면 작게), 아주 가까우면 작은 글자 (무음 대비)
+const scuttleEl = Object.assign(document.createElement('div'), { id: 'scuttle', textContent: '사각사각… 가까이에 바퀴벌레가 있어요' });
+document.body.append(scuttleEl);
+let scuttleSnd = null;
+function scuttleCue(dt) {
+  const c = chasers.find(c => c.type === 'small'); if (!c) return;
+  scuttleSnd ||= sound.addEmitter({ kind: 'scuttle', x: c.x, y: c.y, z: c.z, range: 2.5, vol: 0 });
+  const moving = c.stunT <= 0 && !!c.dist && c.next >= 0 && startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0;
+  const sameFloor = Math.abs(body.y - c.y) < 1.2, wall = !sameFloor || !canSee(c, body);
+  if (scuttleSnd) Object.assign(scuttleSnd, { x: c.x, y: c.y, z: c.z, vol: moving ? 1 : 0, blocked: wall });
+  const d = Math.hypot(body.x - c.x, body.z - c.z);
+  scuttleEl.classList.toggle('on', !!moving && sameFloor && d < 0.9);
+}
+
 // 발밑 재질 → 발소리 (욕실 타일 = 짧은 잔향, 러그 = 부드럽게)
 const surfaceAt = () => { const mu = frictionAt(Wd, body.x, body.z, body.y); return mu < 0.8 ? 'tile' : mu > 1.1 ? 'carpet' : 'wood'; };
 
@@ -497,12 +513,14 @@ function frame(now) {
     if (wasSheltered && !sheltered) invuln = Math.max(invuln, SAFE_AFTER_UI);
     wasSheltered = sheltered;
     if (!sheltered) {
-      invuln = Math.max(0, invuln - dt);
+      invuln = Math.max(0, invuln - dt); hitGuard = Math.max(0, hitGuard - dt);
       const room = roomAt(body.x, body.y, body.z);
       const hit = stepChasers(chasers, { x: body.x, y: body.y, z: body.z, hidden: !!ride || room?.safe }, dt);
       if (hit && invuln <= 0 && !ride && !room?.safe) takeHit(hit);
     }
+    guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤 보호만 표시 (출입·문제 창 직후의 짧은 보호는 표시 안 함)
   }
+  scuttleCue(dt);
   for (const n of npcs) {
     n.shape.tick(dt);
     n.g.rotation.y = Math.atan2(body.x-n.g.position.x, body.z-n.g.position.z);

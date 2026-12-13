@@ -124,11 +124,11 @@ test('안전지대: 들어가면 추격 해제·문 앞에서 기다리지 않�
   // 추격 가능 건물(오락실)
   const arc = doorOutside(byId('arcade')), d = makeChaser(og, [arc.x + 4, arc.z]), p2 = { place: 'out', x: arc.x, z: arc.z };
   for (let i = 0; i < 30; i++) stepChaser(d, { player: p2, grid, rnd }, 1 / 30);
-  onPlayerMoved(d, 'out', 'arcade'); const sp = interiorSpawn('arcade'); Object.assign(p2, { place: 'arcade', x: sp.x, z: sp.z });
-  assert.ok(d.follow);
+  onPlayerMoved(d, 'out', 'arcade', { rnd: () => 0, grid, at: arc }); const sp = interiorSpawn('arcade'); Object.assign(p2, { place: 'arcade', x: sp.x, z: sp.z });
+  assert.ok(d.follow, '추격 중·가까움·보임·쿨타임 지남·확률 통과 → 따라옴');
   for (let i = 0; i < 30 * 4; i++) stepChaser(d, { player: p2, grid, rnd }, 1 / 30);
   assert.equal(d.place, 'out', '플레이어가 문 바로 앞이면 기다림');
-  p2.x = sp.x - 2.3; p2.z = 3.7;
+  p2.x = sp.x - 3.2; p2.z = 3.0; // 문에서 3m 넘게 떨어져야 들어옴 (FOLLOW.gap)
   let hit = false; for (let i = 0; i < 30 * 6 && !hit; i++) hit = stepChaser(d, { player: p2, grid, rnd }, 1 / 30);
   assert.equal(d.place, 'arcade', '문으로 들어옴'); assert.ok(hit, '쫓아와 닿음');
   // 문제·대화 중(가림)이면 안 닿음

@@ -188,6 +188,10 @@ export function addEmitter(e) {
     if (e.kind === 'fridge') { osc2('sawtooth', 60, 0.02, src); loopNoise('lowpass', 180, 1, src); }
     else if (e.kind === 'washer') { const v = ctx.createGain(); v.gain.value = 0.05; loopNoise('lowpass', 90, 3, v); v.connect(src); const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 1.6; lg.gain.value = 0.04; l.connect(lg).connect(v.gain); l.start(); }
     else if (e.kind === 'fan') { const v = ctx.createGain(); v.gain.value = 0.03; loopNoise('bandpass', 900, 0.8, v); v.connect(src); }
+    else if (e.kind === 'scuttle') { // 바퀴벌레 사각사각: 높은 잡음을 불규칙하게 잘게 끊음 (움직일 때만 vol>0)
+      const v = ctx.createGain(); v.gain.value = 0.03; loopNoise('bandpass', 5200, 1.5, v); v.connect(src);
+      for (const [f, a] of [[11, 0.022], [17.3, 0.016]]) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.type = 'square'; l.frequency.value = f; lg.gain.value = a; l.connect(lg).connect(v.gain); l.start(); }
+    }
     else if (e.kind === 'train') { const v = ctx.createGain(); v.gain.value = 0.06; loopNoise('lowpass', 140, 1, v); v.connect(src); const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 2.2; lg.gain.value = 0.04; l.connect(lg).connect(v.gain); l.start(); }
     const em = { ...e, out, lp, pan, range: e.range || 8, vol: e.vol ?? 1 };
     emitters.push(em); return em;
@@ -222,7 +226,7 @@ export function update(st) {
   const L = st.listener;
   if (L) { // 가까운 소리만 계산 (멀면 0)
     for (const e of emitters) {
-      const s = spatial(L, { ...e, blocked: e.room && L.room !== e.room });
+      const s = spatial(L, { ...e, blocked: e.blocked ?? (e.room && L.room !== e.room) }); // blocked: 테마가 직접 정하면(벽·다른 층) 그 값
       e.out.gain.setTargetAtTime(s.gain * e.vol, t, 0.15); e.pan.pan.setTargetAtTime(s.pan, t, 0.15); e.lp.frequency.setTargetAtTime(s.cutoff, t, 0.15);
     }
   }

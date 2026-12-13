@@ -35,7 +35,8 @@ export function buildNav(Wd, agent) {
       if (i > 0) link(id - 1, id);
     }
     const lowL = LV.indexOf(levelName(s.yb)), highL = LV.indexOf(levelName(s.yb + s.n * s.rise));
-    const below = cellAt(lowL, s.xb - s.dir * 0.15, zc), above = cellAt(highL, s.xb + s.dir * (s.n * s.run + 0.15), zc);
+    const off = Math.max(0.15, agent.r + 0.06); // 몸이 큰 추격자는 첫 디딤판에 몸이 걸리지 않게 조금 더 떨어진 칸과 이음
+    const below = cellAt(lowL, s.xb - s.dir * off, zc), above = cellAt(highL, s.xb + s.dir * (s.n * s.run + off), zc);
     link(first, below); link(id - 1, above);
   }
   return { N, pass, px, py, pz, links, agent };
