@@ -154,15 +154,15 @@ export const RIDES = [
 export const NPCS = [
   { id: 'helper', role: 'tool', required: true, label: '도구 도우미', shape: 'capsule', color: 0x4f9d8f, at: [3.2, B, 7.4] },
   { id: 'guide', role: 'shortcut', label: '길 안내', shape: 'sphere', color: 0x7a8fd0, at: [6.0, U, 5.0] },
-  { id: 'finder', role: 'hint', label: '재료 힌트', shape: 'box', color: 0xd09a4f, at: [1.4, G, 6.9] },
+  { id: 'finder', role: 'hint', label: '재료 힌트', shape: 'box', color: 0xd09a4f, at: [1.15, G, 7.39] },
   { id: 'nurse', role: 'heal', label: '회복', shape: 'capsule', color: 0xd06a7a, at: [7.0, G, 8.3] },
 ];
 
 // 추격자 유형 (상호작용 캐릭터와 별개). 통과 가능 크기·계단·가구 위·비행을 데이터로 관리
 export const CHASER_TYPES = {
-  large: { label: '큰 추격자', r: 0.16, h: 0.34, speed: 0.55, stairs: true, onFurniture: false, fly: false, color: 0x8a3a3a },
+  large: { label: '큰 추격자', r: 0.20, h: 1.65, speed: 0.55, stairs: true, onFurniture: false, fly: false, color: 0x8a3a3a },
   medium: { label: '중간 추격자', r: 0.09, h: 0.18, speed: 0.6, stairs: true, onFurniture: true, fly: false, color: 0x8a6a3a }, // 가구 위 이동은 아직 미구현(데이터만)
-  small: { label: '작은 추격자', r: 0.05, h: 0.08, speed: 0.5, stairs: true, onFurniture: false, fly: false, color: 0x5a5a6a },
+  small: { label: '작은 추격자', r: 0.035, h: 0.016, speed: 0.5, stairs: true, onFurniture: false, fly: false, color: 0x5a5a6a },
   flyer: { label: '나는 추격자', r: 0.08, h: 0.1, speed: 0.7, stairs: false, onFurniture: false, fly: true, color: 0x3a5a8a }, // 비행은 아직 미구현(데이터만)
 };
 // 한 판에 나오는 추격자 (초기 검증용: 크기가 다른 두 더미). 수는 여기서 바꿈

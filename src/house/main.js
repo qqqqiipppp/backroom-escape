@@ -1,3 +1,4 @@
+import { housePetGrid, petMotion, animatePet } from '../art/pets.js';
 import { installRooms } from './interiors.js';
 import { installFurniture } from './furniture.js';
 import { actor } from '../art/models.js';
@@ -103,9 +104,10 @@ const npcState = {};
 const roles = { helper:'woody', guide:'wisp', finder:'lisa', nurse:'granny' };
 const npcs = await Promise.all(NPCS.map(async n => {
   const g = new THREE.Group();
-  const shape = await actor(roles[n.id], .238);
+  const h = {helper:.40, guide:.55, finder:1.22, nurse:1.48}[n.id];
+  const shape = await actor(roles[n.id], h);
   const tag = label(n.label, n.required ? '#ffe9a8' : '#fff3dc');
-  tag.position.y = .31;
+  tag.position.y = h+.08;
   g.add(shape,tag);
   g.position.set(...n.at);
   scene.add(g);
@@ -113,14 +115,14 @@ const npcs = await Promise.all(NPCS.map(async n => {
   return { ...n, g, shape };
 }));
 
-// 동일한 두 추격 경로와 판정 크기를 유지한다.
+// 길찾기와 모델 높이를 맞춘다.
 const chasers = makeChasers(Wd, arr.chasers, rnd);
 await Promise.all(chasers.map(async c => {
   c.g = await actor(c.type === 'large' ? 'vicky' : 'american-roach', c.def.h);
   scene.add(c.g);
 }));
-const sawol = await actor('sawol', .42);
-sawol.position.set(1.19, 0.015, 6.74);
+const sawol = await actor('sawol', .56);
+const walkDog = animatePet(sawol,petMotion(housePetGrid(Wd),true,makeRng(seed^31)),()=>.015);
 scene.add(sawol);
 
 // ---------- 진행 상태 ----------
@@ -505,8 +507,13 @@ function frame(now) {
     n.shape.tick(dt);
     n.g.rotation.y = Math.atan2(body.x-n.g.position.x, body.z-n.g.position.z);
   }
-  sawol.tick(dt,body);
-  for (const c of chasers) { c.g.tick(dt); c.g.position.set(c.x, c.y, c.z); if (c.yaw !== undefined) c.g.rotation.y = c.yaw; }
+  walkDog(active ? dt : 0, Math.abs(body.y)<.15 && !ride ? body : null);
+  for (const c of chasers) {
+    c.g.tick(dt);
+    // Lift the insect above the model's floor and rug, which sit above the physics plane.
+    const surface = Math.abs(c.y)<.01 || Math.abs(c.y-LEVELS.U)<.01 || Math.abs(c.y-LEVELS.B)<.01;
+    c.g.position.set(c.x, c.y + (surface && c.type==='small' ? .023 : 0), c.z); if (c.yaw !== undefined) c.g.rotation.y = c.yaw;
+  }
   // 표시: 기물 표지(가까운 것만), 버튼 글자
   const t = active && !ride ? lookTarget() : null;
   for (const o of game.objects) {

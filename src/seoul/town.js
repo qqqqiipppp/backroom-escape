@@ -88,17 +88,26 @@ export function dismount(town) { town.bike.riding = false; } // 내리면 바로
 
 // 추격자: 같은 장소에서만 쫓음. 추격 중 플레이어가 건물(추격 가능)로 들어가거나 나오면 잠시 뒤 문으로 따라 들어옴
 export const FOLLOW = { delay: 2.5, gap: 1.6, protect: 1.5, leaveSafe: 15, hitPad: 0.15 };
-export function makeChaser(grid, at) {
+export function makeChaser(grid, at, opening=false) {
   const c = nearestCell(grid, at[0], at[1], 3); const [x, z] = cellPos(grid, c);
-  return { place: 'out', x, z, cell: c, next: -1, mode: 'patrol', alertT: 0, follow: null, stunT: 0, goal: -1, dist: null, retargetT: 0, spawn: [x, z] };
+  return { opening, grace:0, place: 'out', x, z, cell: c, next: -1, mode: 'patrol', alertT: 0, follow: null, stunT: 0, goal: -1, dist: null, retargetT: 0, spawn: [x, z] };
 }
 // 플레이어가 장소를 옮긴 순간 (main에서 부름)
 export function onPlayerMoved(c, from, to) {
+  if (c.opening && from==='home' && to==='out') {
+    c.opening=false;
+    c.grace=10;
+  }
   if (isSafe(to)) { c.mode = 'patrol'; c.follow = null; c.leaveDoor = to; c.alertT = 0; return; } // 안전지대: 추격 해제, 문 앞에서 기다리지 않음
   if (c.place === from && c.mode === 'chase' && chaseable(to)) c.follow = { to, from, t: FOLLOW.delay };
 }
 // 한 프레임. ctx = { player: {place, x, z}, grid(place) → 격자, rnd, sheltered }. 반환: 닿았으면 true
 export function stepChaser(c, ctx, dt) {
+  if (c.opening) return false;
+  if (c.grace>0) {
+    if (ctx.player.place==='out') c.grace=Math.max(0,c.grace-dt);
+    return false;
+  }
   if (c.stunT > 0) { c.stunT -= dt; return false; }
   const p = ctx.player;
   if (c.follow) {

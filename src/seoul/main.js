@@ -1,3 +1,4 @@
+import { petMotion, animatePet } from '../art/pets.js';
 // 서울 1980년대 여름방학
 import { actor, loadModel } from '../art/models.js';
 import * as THREE from 'three';
@@ -75,7 +76,7 @@ const city = (await loadModel('seoul/seoul-town')).scene;
 city.position.set(TOWN.x,0,TOWN.z);
 outdoor.add(city);
 const neighbors = await Promise.all([
-  ['eve', .43, 28.6, 10.9], ['collector', 1.61, 23.45, 44.1], ['briquette', 1.56, 33.44, 16],
+  ['eve', .35, 28.6, 10.9], ['collector', 1.61, 23.45, 44.1], ['briquette', 1.56, 33.44, 16],
 ].map(async ([name,h,x,z]) => {
   const m = await actor(name,h);
   m.position.set(x,heightAt(x,z),z);
@@ -145,11 +146,12 @@ async function buildInterior(id) {
 }
 const outBoxes = outdoorBoxes();
 const grids = { out: buildGrid(outBoxes, TOWN.w, TOWN.d, 0.5, CHASER_DEF.r) };
+const walkCat = animatePet(neighbors[0],petMotion(grids.out,false,makeRng(seed^55)),heightAt);
 const gridOf = place => place === 'out' ? grids.out : (interiors[place].grid ||= buildGrid(interiors[place].boxes, interiors[place].w, interiors[place].d, 0.25, CHASER_DEF.r));
 const boxesHere = () => town.place === 'out' ? outBoxes : interiors[town.place].boxes;
 
 const chasers = await Promise.all(arr.chasers.map(async c => {
-  const ch = makeChaser(grids.out,c.at);
+  const ch = makeChaser(grids.out,c.at,true);
   ch.mesh = await actor('mangtae',1.85);
   scene.add(ch.mesh);
   return ch;
@@ -494,13 +496,16 @@ function frame(now) {
   // 추격 (문제·대화 중 감지·피해 없음, 안전지대 제외, 출입 직후 보호)
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending) {
     const sheltered = ui.isOpen();
-    invuln = Math.max(0, invuln - dt);
+    if (!sheltered) invuln = Math.max(0, invuln - dt);
     if (!sheltered) for (const c of chasers) {
       const hit = stepChaser(c, { player: { place: town.place, x: P.x, z: P.z }, grid: gridOf, rnd, sheltered }, dt);
       if (hit && invuln <= 0) takeHit(c);
     }
   }
-  if (outdoor.visible) for (const m of neighbors) m.tick(dt,P);
+  if (outdoor.visible) {
+    walkCat(active ? dt : 0,P);
+    for (let i=1;i<neighbors.length;i++) neighbors[i].tick(dt,P);
+  }
   for (const c of chasers) { c.mesh.visible = c.place === town.place && !c.follow && !ending; c.mesh.position.set(c.x, (c.place === 'out' ? heightAt(c.x, c.z) : 0), c.z); c.mesh.rotation.y = c.yaw || 0; c.mesh.tick(dt); }
   // 표시
   const t = active ? lookTarget() : null;
