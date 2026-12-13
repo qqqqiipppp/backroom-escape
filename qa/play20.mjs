@@ -130,6 +130,12 @@ function play(theme,seed,diff){
   occupy:Object.fromEntries(Object.entries(occupy).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>[k,Math.round(v)]))};
 }
 const SEEDS=[1,7,13,23,31,42,64,97];
+// RUN="house:501:easy,seoul:502:mid" → 그 판만 자세히 (피격 시각·추격자·장소)
+if(process.env.RUN){
+ const rs=process.env.RUN.split(',').map(x=>{const [t,s,d]=x.split(':');return play(t,+s,d)});
+ for(const r of rs)console.log([r.theme,r.seed,r.diff,r.result,r.seconds+'초','피격 '+r.hits,'8초 안 재피격 '+r.repeat8s,r.where,'진입 '+(r.enters??'-'),'안 따라옴 '+(r.skips??'-')].join(' | '));
+ process.exit(rs.some(r=>!['탈출','하트 소진'].includes(r.result))?1:0);
+}
 const rows=['attic','house','seoul'].flatMap(theme=>SEEDS.slice(0,theme==='attic'?4:8).map((s,i)=>play(theme,s,['easy','mid','hard'][i%3])));
 console.table(rows.map(({occupy,...r})=>r));
 if(process.env.OCC)for(const r of rows)if(r.theme!=='attic')console.log(r.theme,r.seed,JSON.stringify(r.occupy));
