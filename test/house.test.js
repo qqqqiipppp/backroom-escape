@@ -19,7 +19,6 @@ const sem1 = idx.units.filter(u => u.id.startsWith('m5-1-') && u.ready).map(u =>
 const right = q => q.type === 'multi' ? q.answer.map(String) : q.type === 'choice' || q.type === 'order' ? q.answer : String([].concat(q.answer)[0]);
 const world = seed => makeWorld([...buildBoxes(), ...deviceBoxes(arrange(seed).spec)]);
 const P_AGENT = { r: PHYS.radius, h: PHYS.height, stairs: true };
-const objPoint = o => (o.face ? [o.x + o.face[0] * 0.18, o.z + o.face[1] * 0.18] : [o.x, o.z]);
 
 // 길찾기 경로를 실제 이동 물리로 따라가기 (dt를 섞어 큰 프레임 지연도 포함)
 function walk(Wd, b, nav, path, maxT = 120) {
@@ -289,4 +288,22 @@ test('실내 모델 교체 후 각 방의 조사 위치와 이동 통로에 장�
       }
     }
   }
+});
+
+test('바닥 재료 26종은 방 안에서 가구와 상자를 피해 서서 주울 수 있다', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 30; seed++) {
+    const { spec } = arrange(seed);
+    const wd = makeWorld([...buildBoxes(), ...deviceBoxes(spec)]);
+    for (const { room, subs } of spec) for (const o of subs) {
+      seen.add(o.furnId);
+      assert.equal(roomAt(o.x, o.y, o.z)?.id, room);
+      assert.ok(!blocked(wd, o.x, o.z, o.y, PHYS.height, .09), o.item);
+      // A standing player must be able to see the whole item from within reach.
+      assert.ok(Array.from({ length: 8 }, (_, i) => i * Math.PI / 4).some(a =>
+        [.1, .2, .3, .4].every(d => !blocked(wd, o.x + d * Math.cos(a), o.z + d * Math.sin(a), o.y, PHYS.height))
+      ), o.item);
+    }
+  }
+  assert.equal(seen.size, 26);
 });

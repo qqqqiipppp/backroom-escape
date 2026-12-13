@@ -1,3 +1,4 @@
+import { floorItem } from './pickups.js';
 import { housePetGrid, petMotion, animatePet } from '../art/pets.js';
 import { installRooms } from './interiors.js';
 import { installFurniture } from './furniture.js';
@@ -102,14 +103,25 @@ function spotMark() {
 // ---------- 문제 기물 표시 ----------
 const markGeo = new THREE.OctahedronGeometry(0.03);
 const markers = {};
-const objPoint = o => (o.kind === 'furniture' ? [o.x + o.face[0] * 0.18, o.z + o.face[1] * 0.18] : [o.x, o.z]); // 바라볼 점
+const pickupRange = 1.35;
+// Measured finish heights above the collision floor, including rugs.
+const rugHeight = { wardrobe: .024, tub: .024, washer: .023, dryer: .023, towel: .013 };
 for (const o of game.objects) {
   const g = new THREE.Group();
-  const [px, pz] = objPoint(o);
+  const part = o.kind === 'furniture';
+  if (part) {
+    const model = floorItem(o.furnId);
+    const surface = rugHeight[o.furnId] ?? (o.room === 'dining' || o.room === 'boiler' ? 0 : .012);
+    model.position.y = surface + .007; // bottom of the enamel base touches the floor
+    model.rotation.y = Math.atan2(-o.face[0], -o.face[1]);
+    g.add(model);
+  }
   const gem = new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ color: 0x5fd0c4 }));
-  gem.position.y = o.kind === 'furniture' ? 0.16 : 0.26;
-  const tag = label(o.name); tag.position.y = gem.position.y + 0.07;
-  g.add(gem, tag); g.position.set(px, o.y, pz); scene.add(g);
+  gem.position.y = part ? .176 : .26;
+  const tag = label(part ? o.item : o.name);
+  tag.position.y = gem.position.y + .075;
+  tag.material.depthTest = true;
+  g.add(gem, tag); g.position.set(o.x, o.y, o.z); scene.add(g);
   markers[o.id] = { g, gem, tag };
 }
 // 펫도어 표지
@@ -174,9 +186,9 @@ function drawParts() { // 지금 있는 방의 묶음 재료 칸
 updateStatus();
 ui.setBoard(() => game.objects.filter(o => o.question).flatMap(o => {
   const row = {
-    room: o.kind === 'furniture' ? `${roomName(o.room)} ${o.name}` : o.kind === 'clue' ? `${roomName(o.room)} (단서 ${o.no})` : `${roomName(o.room)} 공구 상자`,
+    room: o.kind === 'furniture' ? `${roomName(o.room)} ${o.item}` : o.kind === 'clue' ? `${roomName(o.room)} (단서 ${o.no})` : `${roomName(o.room)} 공구 상자`,
     answer: answerText(o),
-    digit: !o.solved ? (o.baseDone ? '복습' : '?') : o.kind === 'furniture' ? (o.picked ? o.item : '열림') : o.kind === 'clue' ? String(o.digit) : '도구',
+    digit: !o.solved ? (o.baseDone ? '복습' : '?') : o.kind === 'furniture' ? (o.picked ? o.item : '줍기') : o.kind === 'clue' ? String(o.digit) : '도구',
   };
   if (!o.review) return [row];
   const rv = o.review;
@@ -264,8 +276,8 @@ function pickPart(f) {
 function investigate(o) {
   if (o.kind === 'furniture' && o.solved && !o.picked) return pickPart(o);
   openUI();
-  const title = `${roomName(o.room)} · ${o.name}`;
-  const rewardText = () => o.kind === 'furniture' ? (o.picked ? `${o.item}${josa(o.item)} 주웠어요.` : `안에 ${o.item}${josa(o.item, '이', '가')} 있어요. 재료 줍기를 눌러 주워요.`)
+  const title = `${roomName(o.room)} · ${o.kind === 'furniture' ? o.item : o.name}`;
+  const rewardText = () => o.kind === 'furniture' ? (o.picked ? `${o.item}${josa(o.item)} 주웠어요.` : `바닥에 있는 ${o.item}${josa(o.item)} 주울 수 있어요. 재료 줍기를 눌러요.`)
     : o.kind === 'clue' ? `단서를 얻었어요. 단서 ${o.no}번 숫자는 ${o.digit}${'2459'.includes(o.digit) ? '예요' : '이에요'}.` : '잠금 해제 도구를 얻었어요! 지하실 도우미에게 사용법을 물어봐요.';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   if (sealed(game, o)) {
@@ -384,7 +396,7 @@ function lookTarget() {
     const dx = x - body.x, dz = z - body.z, d = Math.hypot(dx, dz);
     if (d < range && d < bd && (d < 0.15 || (dx * fx + dz * fz) / d > 0.7)) { best = t; bd = d; }
   };
-  for (const o of game.objects) { if (o.kind === 'furniture' ? o.picked : o.solved) continue; const [px, pz] = objPoint(o); consider(o, px, o.y, pz, 0.55); }
+  for (const o of game.objects) { if (o.kind === 'furniture' ? o.picked : o.solved) continue; consider(o, o.x, o.y, o.z, 0.55); }
   for (const n of npcs) consider(n, n.at[0], n.at[1], n.at[2], 0.6);
   consider({ kind: 'pet' }, PET_DOOR.front[0], PET_DOOR.y, PET_DOOR.front[1], 0.5);
   return best;
@@ -569,9 +581,17 @@ function frame(now) {
     const mk = markers[o.id], done = o.kind === 'furniture' ? o.picked : o.solved;
     const d = Math.hypot(mk.g.position.x - body.x, mk.g.position.z - body.z);
     mk.g.visible = !done && Math.abs(o.y - body.y) < 1.2 && d < 4;
+    if (!mk.g.visible) continue;
+    const part = o.kind === 'furniture';
+    mk.gem.visible = !part || d < pickupRange;
+    if (part && mk.gem.visible) {
+      const pulse = Math.sin(now / 310 + o.id);
+      mk.gem.scale.setScalar(.74 + .18 * pulse);
+      mk.gem.position.y = .176 + .009 * pulse;
+    }
     mk.gem.material.color.setHex(o.kind === 'furniture' && o.solved ? 0xffd27a : sealed(game, o) ? 0x8a8a8a : 0x5fd0c4);
     mk.gem.rotation.y = now / 600;
-    mk.tag.visible = d < 1.6;
+    mk.tag.visible = part ? d < 1.05 && d > .2 : d < 1.6;
   }
   ctx = active ? currentContext() : null;
   let label = '조사하기';

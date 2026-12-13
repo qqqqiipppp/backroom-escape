@@ -8,7 +8,7 @@ const roomName = id => ROOMS.find(r => r.id === id)?.name || id;
 export function talk(npc, game, st) {
   const title = npc.label;
   if (npc.role === 'tool') { // 필수: 도구 얻기 전 힌트 → 얻은 뒤 한 번 대화로 사용법 등록
-    if (!game.items.has('tool')) return { title, text: '보일러실의 잠긴 공구 상자에 펫도어 잠금장치를 풀 도구가 있어요.\n공구 상자 옆 가구들에서 재료를 먼저 모아 봐요.' };
+    if (!game.items.has('tool')) return { title, text: '보일러실의 잠긴 공구 상자에 펫도어 잠금장치를 풀 도구가 있어요.\n가구 근처 바닥에서 재료를 먼저 모아 봐요.' };
     if (!game.flags.has('npc')) { game.flags.add('npc'); return { title, text: '그 도구로 펫도어 잠금장치를 풀 수 있어요!\n사용법을 알려 줄게요: 잠금장치에 끼워 돌린 다음, 단서 6개의 숫자를 순서대로 넣어요.\n(사용법을 배웠어요)' }; }
     return { title, text: '펫도어는 1층 복도 끝에 있어요. 단서 숫자 6개를 순서대로 넣으면 열려요.' };
   }
