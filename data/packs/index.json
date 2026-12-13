@@ -587,7 +587,7 @@
    "sem": 1,
    "subject": "사회",
    "title": "평화 통일을 위한 노력, 민주화와 산업화",
-   "ready": false
+   "ready": true
   },
   {
    "id": "c6-1-2",
@@ -595,7 +595,7 @@
    "sem": 1,
    "subject": "사회",
    "title": "민주주의와 시민 참여",
-   "ready": false
+   "ready": true
   },
   {
    "id": "c6-1-3",
@@ -603,7 +603,7 @@
    "sem": 1,
    "subject": "사회",
    "title": "지구, 대륙 그리고 국가들",
-   "ready": false
+   "ready": true
   },
   {
    "id": "c6-2-1",
@@ -611,7 +611,7 @@
    "sem": 2,
    "subject": "사회",
    "title": "세계의 자연환경",
-   "ready": false
+   "ready": true
   },
   {
    "id": "c6-2-2",
@@ -619,7 +619,7 @@
    "sem": 2,
    "subject": "사회",
    "title": "시장경제와 국가 간 거래",
-   "ready": false
+   "ready": true
   },
   {
    "id": "c6-2-3",
@@ -627,7 +627,7 @@
    "sem": 2,
    "subject": "사회",
    "title": "지구촌 사람들",
-   "ready": false
+   "ready": true
   }
  ]
 }
