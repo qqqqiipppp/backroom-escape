@@ -1,3 +1,4 @@
+import { fitted } from './furniture.js';
 // 6-A 작아진 우리 집 꾸미기: 미국 교외 만화풍. 충돌 상자(layout.js)는 그대로 두고 그 자리에 모형을 얹음
 // 크림 #F6E5B5 · 민트 #78C7B1 · 포도 #8663A3 · 코랄 #DE765F 를 방마다 두세 색씩. 큰 실루엣만 얇은 외곽선
 import * as T from 'three';
@@ -265,6 +266,7 @@ export function dressHouse(scene, Wd) {
     const fn = MODELS[f.id]; if (!f.boxes.length) continue;
     const k = bboxOf(f.boxes);
     const body = f.boxes[0]; const kk = { ...k, y0: body.y0, y1: body.y1, legY: Math.min(...f.boxes.map(b => b.y0)) };
+    if (fitted.has(f.id)) continue;
     if (fn) fn(group, kk, f); else part(group, lam(body.color ?? 0x8a6a4e), w(kk), h(kk), d(kk), cx(kk), kk.y0 + h(kk) / 2, cz(kk), 0.01);
     contact(group, w(kk), d(kk), cx(kk), kk.legY, cz(kk), body.y0 - kk.legY > 0.2 ? 0.35 : 0.55);
   }

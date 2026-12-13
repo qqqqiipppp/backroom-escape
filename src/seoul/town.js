@@ -56,7 +56,7 @@ export function talk(npc, game, town) {
       if (!game.flags.has('finalPrep')) return { title, text: '조각은 다 모았네요! 역 안의 승차 준비 서류함을 먼저 정리해 줄래요?' };
       if (!game.flags.has('npc')) { game.flags.add('npc'); return { title, text: '발권 완료! 기차표를 받았어요.\n승강장으로 가서 기차에 타요.' }; }
       return { title, text: '승강장 기차 문으로 가서 타면 돼요.' };
-    case 'guide': return { title, text: '동네 길을 알려 줄게요.\n· 큰길 동쪽 끝에 기차역이 있어요.\n· 큰길 남쪽에도 가게와 학교가 줄지어 있어요.\n· 문과 간판이 있는 건물만 들어갈 수 있어요.\n· 지도에서 ?는 아직 안 가 본 곳이에요.' };
+    case 'guide': return { title, text: '동네 길을 알려 줄게요.\n· 큰길 동쪽 끝에 기차역이 있어요.\n· 큰길 서쪽 끝에는 국민학교가 있어요.\n· 문과 간판이 있는 건물만 들어갈 수 있어요.\n· 지도에서 ?는 아직 안 가 본 곳이에요.' };
     case 'heal': {
       if (st.used) return { title, text: '오늘 치료는 끝났어요. 조심해서 다녀요!' };
       const r = reward(game); if (r) st.used = true;

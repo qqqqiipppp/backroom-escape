@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BUILDINGS, INTERIORS, NPCS, ROADS, CLUE_ORDER, TRAIN_DOOR, outdoorBoxes, interiorBoxes, arrange, doorOutside, interiorSpawn, byId, heightAt, MAIN_SIZE, START } from '../src/seoul/layout.js';
+import { BUILDINGS, INTERIORS, NPCS, ROADS, CLUE_ORDER, TRAIN_DOOR, outdoorBoxes, interiorBoxes, arrange, doorOutside, interiorSpawn, byId, heightAt, doorPoint, TOWN, START } from '../src/seoul/layout.js';
 import { WALK, BIKE, blocked, stepWalk, stepBike, hourAt, lightAt, buildGrid, nearestCell, gridFlow, cellPos, nextCell } from '../src/seoul/move.js';
 import { makeTown, beginTransit, enter, exit, status, mapName, pieces, extraSeal, onReward, talk, tryMount, makeChaser, onPlayerMoved, stepChaser, isSafe, FOLLOW } from '../src/seoul/town.js';
 import { setupGameFrom, answer, pick, tryExit, progress } from '../src/game.js';
@@ -17,7 +17,7 @@ const right = q => q.type === 'multi' ? q.answer.map(String) : q.type === 'choic
 const mk = (seed, pack = read('m5-1-1'), scope = 'unit') => setupGameFrom(arrange(seed).spec, pack, seed, 'mid', { gameTheme: 'seoul', scope });
 const solve = (g, o) => { let r = answer(g, o, right(o.question)); if (r?.next) r = answer(g, o, right(o.question)); if (r?.review) r = answer(g, o, right(o.review.question)); return r; };
 const OUT = outdoorBoxes();
-const inBoxes = (g, id) => [...interiorBoxes(id, g.objects.filter(o => o.room === id && o.kind === 'furniture')), ...g.objects.filter(o => o.room === id && o.kind !== 'furniture').map(o => ({ x0: o.x - MAIN_SIZE / 2, x1: o.x + MAIN_SIZE / 2, z0: o.z - MAIN_SIZE / 2, z1: o.z + MAIN_SIZE / 2 }))];
+const inBoxes = (_, id) => interiorBoxes(id);
 // 목표 둘레(range 안)에 서 있을 수 있는 칸까지 갈 수 있는지
 const reach = (grid, dist, x, z, range) => { for (let c = 0; c < dist.length; c++) if (dist[c] >= 0) { const [cx, cz] = cellPos(grid, c); if (Math.hypot(cx - x, cz - z) <= range) return c; } return -1; };
 
@@ -26,7 +26,7 @@ test('건물 20개 = 입장 10(기차역 포함, 문·간판) + 외관 10, 서�
   const enter = BUILDINGS.filter(b => b.enter);
   assert.equal(enter.length, 10);
   assert.deepEqual(enter.map(b => b.id).sort(), ['arcade', 'bath', 'chinese', 'home', 'hospital', 'photo', 'school', 'station', 'stationery', 'store']);
-  for (const b of enter) { assert.ok(b.door > b.x0 && b.door < b.x1 && INTERIORS[b.id], `${b.id} 문·실내`); }
+  for (const b of enter) { assert.ok(b.door >= b.x0-.01 && b.door <= b.x1+.01 && doorPoint(b).z >= b.z0-.01 && doorPoint(b).z <= b.z1+.01 && INTERIORS[b.id], `${b.id} 문·실내`); }
   for (const b of BUILDINGS.filter(b => !b.enter)) assert.ok(b.door === undefined && !INTERIORS[b.id], `${b.id} 외관`);
   for (const a of BUILDINGS) {
     for (const b of BUILDINGS) if (a !== b) assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.z1 <= b.z0 || b.z1 <= a.z0, `${a.id}·${b.id} 겹침`);
@@ -48,7 +48,7 @@ test('학습량: 단서 건물 8 × (메인 1 + 보조 2) + 기차역 3 = 단원
 });
 
 test('지도상 연결: 시드 30개, 바깥 문 10곳 + 실내 모든 기물·NPC·나가는 문·기차 문', () => {
-  const og = buildGrid(OUT, 90, 60, 0.25, WALK.r), home = doorOutside(byId('home')), od = gridFlow(og, nearestCell(og, home.x, home.z));
+  const og = buildGrid(OUT, TOWN.w, TOWN.d, 0.25, WALK.r), home = doorOutside(byId('home')), od = gridFlow(og, nearestCell(og, home.x, home.z));
   for (const b of BUILDINGS.filter(b => b.enter)) { const o = doorOutside(b); assert.ok(od[nearestCell(og, o.x, o.z, 0.3)] >= 0, `${b.id} 문 앞`); assert.ok(!blocked(OUT, o.x, o.z, WALK.r), `${b.id} 문 앞 빈자리`); }
   for (let seed = 1; seed <= 30; seed++) {
     const g = mk(seed);
@@ -64,7 +64,7 @@ test('지도상 연결: 시드 30개, 바깥 문 10곳 + 실내 모든 기물·N
 });
 
 test('실제 걸어서: 집 → 단서 건물 8곳 → 기차역 (걷기 물리, 큰 지연 포함) · 자전거 없이 완주 이동 시간', () => {
-  const og = buildGrid(OUT, 90, 60, 0.25, WALK.r);
+  const og = buildGrid(OUT, TOWN.w, TOWN.d, 0.25, WALK.r + .15);
   const p = { ...doorOutside(byId('home')), vx: 0, vz: 0 };
   let t = 0;
   for (const id of [...CLUE_ORDER, 'station']) {
@@ -91,17 +91,17 @@ test('출입 10곳 왕복: 들어온 자리·나간 자리 비어 있음, 전환
     assert.ok(!blocked(inBoxes(g, b.id), inn.x, inn.z, WALK.r), `${b.id} 실내 자리`);
     assert.ok(beginTransit(town)); const out = exit(town);
     assert.equal(town.place, 'out'); assert.ok(!blocked(OUT, out.x, out.z, WALK.r), `${b.id} 바깥 자리`);
-    assert.ok(Math.hypot(out.x - b.door, out.z - (b.front === 's' ? b.z0 : b.z1)) < 1.5, '들어온 문 앞');
+    assert.ok(Math.abs(Math.hypot(out.x - doorPoint(b).x, out.z - doorPoint(b).z) - 1.62) < 0.001, '들어온 문 앞');
   }
   assert.equal(town.entered.size, 10);
   assert.ok(f.solved && f.picked && town.bike.owned, '푼 문제·아이템 유지');
-  assert.throws(() => enter(town, 'f1'), '외관 건물은 못 들어감');
+  assert.throws(() => enter(town, 'house1'), '외관 건물은 못 들어감');
 });
 
 test('지도: 들어가기 전 이름 숨김, 들어가면 공개, 목표 끝나면 도장, 외관은 완료 없음', () => {
   const g = mk(3), town = makeTown();
   assert.equal(status(g, town, 'school'), 'unknown'); assert.equal(mapName(g, town, 'school'), '?');
-  assert.equal(status(g, town, 'f3'), 'facade'); assert.equal(mapName(g, town, 'f3'), '');
+  assert.equal(status(g, town, 'house3'), 'facade'); assert.equal(mapName(g, town, 'house3'), '');
   enter(town, 'school'); assert.equal(status(g, town, 'school'), 'entered'); assert.equal(mapName(g, town, 'school'), '국민학교');
   const b = g.bundles[0]; for (const id of b.subs) { solve(g, g.objects[id]); pick(g, g.objects[id]); } solve(g, g.objects[b.main]);
   assert.equal(status(g, town, 'school'), 'done');
@@ -109,7 +109,7 @@ test('지도: 들어가기 전 이름 숨김, 들어가면 공개, 목표 끝나
 });
 
 test('안전지대: 들어가면 추격 해제·문 앞에서 기다리지 않음 / 추격 가능 건물: 잠시 뒤 문으로 들어옴, 겹쳐 나타나지 않음', () => {
-  const og = buildGrid(OUT, 90, 60, 0.5, 0.4), rnd = makeRng(5);
+  const og = buildGrid(OUT, TOWN.w, TOWN.d, 0.5, 0.4), rnd = makeRng(5);
   const ig = {}; const grid = pl => pl === 'out' ? og : (ig[pl] ||= buildGrid(interiorBoxes(pl), INTERIORS[pl].w, INTERIORS[pl].d, 0.25, 0.4));
   const hosp = doorOutside(byId('hospital'));
   const c = makeChaser(og, [hosp.x + 5, hosp.z]);
@@ -128,7 +128,7 @@ test('안전지대: 들어가면 추격 해제·문 앞에서 기다리지 않�
   assert.ok(d.follow);
   for (let i = 0; i < 30 * 4; i++) stepChaser(d, { player: p2, grid, rnd }, 1 / 30);
   assert.equal(d.place, 'out', '플레이어가 문 바로 앞이면 기다림');
-  p2.x = sp.x + 3; p2.z = 4;
+  p2.x = sp.x - 2.3; p2.z = 3.7;
   let hit = false; for (let i = 0; i < 30 * 6 && !hit; i++) hit = stepChaser(d, { player: p2, grid, rnd }, 1 / 30);
   assert.equal(d.place, 'arcade', '문으로 들어옴'); assert.ok(hit, '쫓아와 닿음');
   // 문제·대화 중(가림)이면 안 닿음
@@ -139,27 +139,27 @@ test('안전지대: 들어가면 추격 해제·문 앞에서 기다리지 않�
 
 test('자전거: 한 번 얻음, 밖에서만·넓은 곳에서만 탐, 건물에 들어가면 자동 보관, 페달·마찰·경사·기울기', () => {
   const g = mk(1), town = makeTown(), grocer = NPCS.find(n => n.role === 'bike');
-  assert.equal(tryMount(town, OUT, 30, 30).reason, 'none');
+  assert.equal(tryMount(town, OUT, 30, 41).reason, 'none');
   talk(grocer, g, town); talk(grocer, g, town); assert.ok(town.bike.owned);
-  enter(town, 'store'); assert.equal(tryMount(town, OUT, 30, 30).reason, 'inside');
+  enter(town, 'store'); assert.equal(tryMount(town, OUT, 30, 41).reason, 'inside');
   exit(town);
-  const narrow = tryMount(town, OUT, 24.0, 35.6); assert.equal(narrow.reason, 'narrow'); assert.ok(narrow.spot && !blocked(OUT, narrow.spot.x, narrow.spot.z, BIKE.mountClear));
-  assert.ok(tryMount(town, OUT, 30, 30).ok); assert.ok(town.bike.riding);
+  const narrow = tryMount(town, OUT, 20.0, 36.43); assert.equal(narrow.reason, 'narrow'); assert.ok(narrow.spot && !blocked(OUT, narrow.spot.x, narrow.spot.z, BIKE.mountClear));
+  assert.ok(tryMount(town, OUT, 30, 41).ok); assert.ok(town.bike.riding);
   enter(town, 'arcade'); assert.equal(town.bike.riding, false, '들어가면 자동 보관');
-  const flat = { x: 10, z: 30, yaw: -Math.PI / 2, v: 0, lean: 0 };
+  const flat = { x: 14, z: 41, yaw: -Math.PI / 2, v: 0, lean: 0 };
   for (let i = 0; i < 90; i++) stepBike(OUT, flat, { pedal: 1, steer: 0 }, 1 / 30);
   assert.ok(flat.v > WALK.run, `페달로 걷기보다 빠름 ${flat.v.toFixed(1)}`);
   const v0 = flat.v; for (let i = 0; i < 30; i++) stepBike(OUT, flat, { pedal: 0, steer: 0 }, 1 / 30);
   assert.ok(flat.v < v0 && flat.v > 0, '손 떼면 서서히 느려짐');
   for (let i = 0; i < 30 * 30; i++) stepBike(OUT, flat, { pedal: 0, steer: 0 }, 1 / 30);
   assert.equal(flat.v, 0, '결국 멈춤');
-  const up = { x: 45, z: 45, yaw: Math.PI, v: 0, lean: 0 }, lv = { x: 20, z: 30, yaw: -Math.PI / 2, v: 0, lean: 0 }; // 언덕 북쪽(+z)으로 오르기 vs 평지
+  const up = { x: 35, z: 28, yaw: 0, v: 0, lean: 0 }, lv = { x: 20, z: 41, yaw: -Math.PI / 2, v: 0, lean: 0 }; // 언덕 북쪽(-z)으로 오르기 vs 평지
   for (let i = 0; i < 60; i++) { stepBike(OUT, up, { pedal: 1 }, 1 / 30, heightAt); stepBike(OUT, lv, { pedal: 1 }, 1 / 30, heightAt); }
   assert.ok(heightAt(up.x, up.z) > 0.2 && up.v < lv.v, `오르막이 더 느림 ${up.v.toFixed(2)} < ${lv.v.toFixed(2)}`);
-  const tr = { x: 30, z: 30, yaw: 0, v: 4, lean: 0 }; for (let i = 0; i < 20; i++) stepBike(OUT, tr, { pedal: 0.5, steer: 1 }, 1 / 30);
+  const tr = { x: 30, z: 41, yaw: 0, v: 4, lean: 0 }; for (let i = 0; i < 20; i++) stepBike(OUT, tr, { pedal: 0.5, steer: 1 }, 1 / 30);
   assert.ok(Math.abs(tr.lean) > 0.03 && Math.abs(tr.lean) <= BIKE.lean, '회전하면 가볍게 기울어짐');
-  const wall = { x: 9, z: 26, yaw: 0, v: 6, lean: 0 }; stepBike(OUT, wall, { pedal: 1 }, 1.0);
-  assert.ok(!blocked(OUT, wall.x, wall.z, BIKE.r) && wall.z > 24, '큰 지연에도 건물을 지나가지 않음');
+  const wall = { x: 20, z: 37, yaw: 0, v: 6, lean: 0 }; stepBike(OUT, wall, { pedal: 1 }, 1.0);
+  assert.ok(!blocked(OUT, wall.x, wall.z, BIKE.r) && wall.z > 35.6, '큰 지연에도 건물을 지나가지 않음');
 });
 
 test('시간대: 0·5·10·15·20분 → 오후 4·5·6·7시·초저녁, 그 뒤 유지 · 가로등·밝기', () => {
@@ -205,7 +205,7 @@ test('시작은 우리 집(안전지대) 안, 선택 NPC 없이도 완주 가능
 });
 
 test('0·음수 시간 간격에도 위치가 NaN이 되지 않음', () => {
-  const p = { x: 30, z: 30, vx: 0, vz: 0 }; stepWalk(OUT, p, { mx: 0, mz: 0 }, -0.01); stepWalk(OUT, p, { mx: 0, mz: 0 }, 0);
+  const p = { x: 30, z: 41, vx: 0, vz: 0 }; stepWalk(OUT, p, { mx: 0, mz: 0 }, -0.01); stepWalk(OUT, p, { mx: 0, mz: 0 }, 0);
   assert.ok(Number.isFinite(p.x) && Number.isFinite(p.vx));
-  const b = { x: 30, z: 30, yaw: 0, v: 0, lean: 0 }; stepBike(OUT, b, { pedal: 0 }, -0.01); assert.ok(Number.isFinite(b.x));
+  const b = { x: 30, z: 41, yaw: 0, v: 0, lean: 0 }; stepBike(OUT, b, { pedal: 0 }, -0.01); assert.ok(Number.isFinite(b.x));
 });

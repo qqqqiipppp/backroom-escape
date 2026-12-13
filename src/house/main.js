@@ -1,4 +1,5 @@
-// 작아진 우리 집 (house 테마): 단순한 입체 모형으로 이동·학습·탈출을 완성 (정교한 외형·소리는 추후)
+import { installFurniture } from './furniture.js';
+import { actor } from '../art/models.js';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { getConfig } from '../session-config.js';
@@ -53,6 +54,7 @@ for (const b of Wd.boxes) { // 구조물(바닥·벽·계단)과 단서 상자�
   scene.add(m);
 }
 const dress = dressHouse(scene, Wd);
+await installFurniture(scene, dress.petDoor);
 // 창문 (바깥벽에 밝은 판): 낮 분위기
 for (const [x, y, z, ry] of [[3, 1.2, 0.01, 0], [9, 1.3, 0.01, 0], [3, 4.0, 0.01, 0], [9.5, 4.0, 0.01, 0], [11.99, 4.0, 7, -Math.PI / 2], [0.01, 4.0, 2.2, Math.PI / 2], [9, 1.3, 8.99, Math.PI]]) {
   const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.0), new THREE.MeshBasicMaterial({ color: 0xdff2ff }));
@@ -91,30 +93,30 @@ for (const o of game.objects) {
 // 펫도어 표지
 const petTag = label('펫도어', '#ffe9a8'); petTag.position.set(0.1, 0.45, 7.0); scene.add(petTag);
 
-// ---------- 캐릭터 (캡슐·구·상자 + 역할 표지) ----------
+// ---------- 캐릭터와 역할 표지 ----------
 const npcState = {};
-const npcs = NPCS.map(n => {
+const roles = { helper:'woody', guide:'wisp', finder:'lisa', nurse:'granny' };
+const npcs = await Promise.all(NPCS.map(async n => {
   const g = new THREE.Group();
-  const m = mat(n.color);
-  const shape = n.shape === 'sphere' ? new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), m)
-    : n.shape === 'box' ? new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.18, 0.15), m)
-      : new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.12, 6, 12), m);
-  shape.position.y = 0.11;
-  const tag = label(n.label, n.required ? '#ffe9a8' : '#fff3dc'); tag.position.y = 0.3;
-  g.add(shape, tag); g.position.set(n.at[0], n.at[1], n.at[2]); scene.add(g);
+  const shape = await actor(roles[n.id], .238);
+  const tag = label(n.label, n.required ? '#ffe9a8' : '#fff3dc');
+  tag.position.y = .31;
+  g.add(shape,tag);
+  g.position.set(...n.at);
+  scene.add(g);
   npcState[n.id] = {};
   return { ...n, g, shape };
-});
+}));
 
-// ---------- 추격자 (크기가 다른 두 더미) ----------
+// 동일한 두 추격 경로와 판정 크기를 유지한다.
 const chasers = makeChasers(Wd, arr.chasers, rnd);
-for (const c of chasers) {
-  const g = new THREE.Group();
-  const bodyM = new THREE.Mesh(unit, mat(c.def.color)); bodyM.scale.set(c.def.r * 2, c.def.h, c.def.r * 2); bodyM.position.y = c.def.h / 2;
-  const eye = new THREE.MeshBasicMaterial({ color: 0xfff2a0 });
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(c.def.r * 0.18, 8, 6), eye); e.position.set(s * c.def.r * 0.45, c.def.h * 0.75, c.def.r * 1.01); g.add(e); }
-  g.add(bodyM); scene.add(g); c.g = g;
-}
+await Promise.all(chasers.map(async c => {
+  c.g = await actor(c.type === 'large' ? 'vicky' : 'american-roach', c.def.h);
+  scene.add(c.g);
+}));
+const sawol = await actor('sawol', .42);
+sawol.position.set(1.22, PET_DOOR.y || 0, 7.96);
+scene.add(sawol);
 
 // ---------- 진행 상태 ----------
 const roomName = id => ROOMS.find(r => r.id === id)?.name || id;
@@ -482,7 +484,12 @@ function frame(now) {
       if (hit && invuln <= 0 && !ride && !room?.safe) takeHit(hit);
     }
   }
-  for (const c of chasers) { c.g.position.set(c.x, c.y, c.z); if (c.yaw !== undefined) c.g.rotation.y = c.yaw; }
+  for (const n of npcs) {
+    n.shape.tick(dt);
+    n.g.rotation.y = Math.atan2(body.x-n.g.position.x, body.z-n.g.position.z);
+  }
+  sawol.tick(dt,body);
+  for (const c of chasers) { c.g.tick(dt); c.g.position.set(c.x, c.y, c.z); if (c.yaw !== undefined) c.g.rotation.y = c.yaw; }
   // 표시: 기물 표지(가까운 것만), 버튼 글자
   const t = active && !ride ? lookTarget() : null;
   for (const o of game.objects) {
@@ -517,7 +524,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 const NORENDER = params.has('debug') && params.has('norender');
-if (params.has('debug')) window.__h = { game, body, Wd, chasers, npcs, arr, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
+if (params.has('debug')) window.__h = { scene, renderer, game, body, Wd, chasers, npcs, arr, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 resize();
