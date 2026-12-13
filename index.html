@@ -130,8 +130,14 @@
     opacity: 0; transition: opacity .4s; pointer-events: none }
   /* 괴물 접근: 가장자리가 어두워짐 (투명도는 거리로 조절) */
   #near { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 28%, #0a0503 92%) }
-  #soundBtn { position: fixed; left: 364px; top: 24px; height: 48px; padding: 0 16px; font-size: 18px; color: var(--paper, #fff3dc); border-radius: 12px }
+  #soundBtn { position: fixed; left: 364px; top: 24px; height: 48px; padding: 0 16px; font-size: 18px; color: var(--paper, #fff3dc); border-radius: 12px; z-index: 5 } /* 멈춤 화면 위에서도 소리 설정 가능 */
   body:not(.started) #soundBtn { display: none }
+  #soundPanel { position: fixed; left: 364px; top: 80px; width: 300px; padding: 14px 18px; border-radius: 14px; z-index: 7; font-size: 18px; color: var(--paper, #fff3dc) }
+  #soundPanel[hidden], body:not(.started) #soundPanel { display: none }
+  #soundPanel .mute { width: 100%; height: 48px; font-size: 18px; border-radius: 10px; margin-bottom: 6px }
+  #soundPanel label { display: flex; align-items: center; gap: 12px; margin-top: 10px }
+  #soundPanel input { flex: 1; height: 32px; accent-color: #f0c77f }
+  #soundPanel.off label { opacity: .5 }
   #restartBtn { position: fixed; left: 364px; top: 84px; height: 48px; padding: 0 16px; font-size: 18px; color: var(--paper, #fff3dc); border-radius: 12px; z-index: 5 } /* 멈춤 화면(#start) 위에서도 누를 수 있게 */
   body:not(.started) #restartBtn { display: none }
   #hurt { position: fixed; inset: 0; border: 18px solid var(--bad); opacity: 0; pointer-events: none }

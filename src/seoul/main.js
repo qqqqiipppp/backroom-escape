@@ -12,6 +12,7 @@ import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, need
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
 import { sfx } from '../sound.js';
+import { initSoundPanel } from '../sound-panel.js';
 import * as ui from '../ui.js?v=armor';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -28,12 +29,30 @@ const town = makeTown();
 $('hud').textContent = `seed ${seed}`;
 const again = s => { const q = new URLSearchParams(location.search); s ? q.set('seed', s) : q.delete('seed'); return `${location.pathname}?${q}`; };
 const P = { x: START.x, z: START.z, vx: 0, vz: 0 }; // 플레이어 (지금 장소의 좌표)
+// 탄 자전거 (내려다보면 보임): 핸들·앞뒤 바퀴. 바퀴는 실제 이동 거리만큼 돎
+const BIKE_WHEEL_R = 0.33;
+const bikeG = (() => {
+  const g = new THREE.Group(), metal = new THREE.MeshPhongMaterial({ color: 0x2a6a9a, shininess: 90 }), rubber = new THREE.MeshLambertMaterial({ color: 0x222222 }), grip = new THREE.MeshLambertMaterial({ color: 0x5a3a2a });
+  const tube = (len, x, y, z, rx, rz = 0) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, len, 8), metal); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); g.add(m); };
+  g.wheels = [0.55, -0.5].map(z => {
+    const w = new THREE.Group(); w.position.set(0, BIKE_WHEEL_R, -z);
+    w.add(new THREE.Mesh(new THREE.TorusGeometry(BIKE_WHEEL_R - 0.02, 0.025, 8, 28).rotateY(Math.PI / 2), rubber));
+    for (let i = 0; i < 4; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.01, BIKE_WHEEL_R * 2 - 0.06, 0.01), metal); sp.rotation.x = i * Math.PI / 4; w.add(sp); }
+    g.add(w); return w;
+  });
+  tube(0.95, 0, 0.62, -0.02, Math.PI / 2 - 0.25); // 몸통
+  tube(0.75, 0, 0.75, -0.48, 0.3); // 앞 포크
+  tube(0.5, 0, 1.08, -0.42, 0, Math.PI / 2); // 핸들
+  for (const x of [-0.25, 0.25]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.1, 8), grip); m.position.set(x, 1.08, -0.42); m.rotation.z = Math.PI / 2; g.add(m); }
+  g.visible = false; return g;
+})();
 const bike = { x: 0, z: 0, yaw: 0, v: 0, lean: 0 };
 
 // ---------- 장면 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !TOUCH });
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2));
 const scene = new THREE.Scene();
+scene.add(bikeG);
 scene.fog = new THREE.Fog(0x9cc8ec, 30, 110);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 160) // near를 키워 태블릿 깊이 정밀도 확보 (먼 판 깜빡임 방지);
 camera.rotation.order = 'YXZ';
@@ -172,21 +191,21 @@ ui.setBoard(() => game.objects.filter(o => o.question).flatMap(o => {
   return [row, { room: `${row.room} · 복습`, answer: answerText({ question: rv.question, mode: rv.mode === 'keys' ? 'quiz' : rv.mode, answered: rv.answered }), digit: rv.answered ? '✓' : '?' }];
 }));
 $('boardBtn').addEventListener('click', () => ui.openBoard());
-const soundBtn = $('soundBtn'), soundLabel = () => (soundBtn.textContent = sound.isMuted() ? '🔇 소리 꺼짐' : '🔊 소리 켜짐');
-soundLabel(); soundBtn.addEventListener('click', e => { e.stopPropagation(); sound.toggleMute(); soundLabel(); });
+initSoundPanel();
 
 // ---------- 세션 ----------
 const controls = new PointerLockControls(camera, document.body);
 const MAX_PITCH = Math.PI / 4;
 controls.minPolarAngle = Math.PI / 2 - MAX_PITCH; controls.maxPolarAngle = Math.PI / 2 + MAX_PITCH;
-let playing = false, inUI = false, startTime = 0, pausedAt = 0, last = performance.now();
+let playing = false, inUI = false, startTime = 0, pausedAt = 0, last = performance.now(), trainHum = null;
 const keys = new Set();
 export const session = {
   onPause: null,
   isPlaying: () => !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0,
   start() {
     if (startTime) return;
-    sound.start(); startTime = performance.now(); document.body.classList.add('started');
+    sound.start('seoul'); startTime = performance.now(); document.body.classList.add('started');
+    if (!trainHum) { trainHum = sound.addEmitter({ kind: 'train', x: 88, y: 2, z: 43, room: 'out', range: 45, vol: 0 }); sound.addEmitter({ kind: 'fan', x: 3.2, y: 2.6, z: 3.5, room: 'chinese', range: 5 }); }
     if (!TOUCH) return controls.lock();
     playing = true;
     document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
@@ -309,7 +328,7 @@ let ending = null;
 function board() {
   const r = tryExit(game);
   if (r !== 'escaped') { openUI(); return ui.message('기차', (BOARD_TEXT[r] || (() => '아직 탈 수 없어요.'))(pieces(game)), '확인', closeUI); }
-  sfx.open();
+  sfx.open(); sfx.train(); // 문 닫힘 → 기적·출발 (한 번)
   ending = { t: 0, t0: performance.now() };
 }
 function endingStep(dt) { // 문이 닫히고 → 창밖 마을이 멀어짐
@@ -337,7 +356,7 @@ function toggleBike() {
   if (!canAct()) return;
   if (town.bike.riding) { dismount(town); P.x = bike.x; P.z = bike.z; P.vx = P.vz = 0; warn('자전거에서 내렸어요. (보관)', 1.6); return updateStatus(); }
   const r = tryMount(town, outBoxes, P.x, P.z);
-  if (r.ok) { Object.assign(bike, { x: P.x, z: P.z, yaw: camera.rotation.y, v: 0, lean: 0 }); warn('자전거를 탔어요! 앞으로 밀면 페달, 뒤로 당기면 브레이크', 2.4); return updateStatus(); }
+  if (r.ok) { Object.assign(bike, { x: P.x, z: P.z, yaw: camera.rotation.y, v: 0, lean: 0 }); sfx.bell(); warn('자전거를 탔어요! 앞으로 밀면 페달, 뒤로 당기면 브레이크', 2.4); return updateStatus(); }
   if (r.reason === 'inside') warn('자전거는 밖에서만 탈 수 있어요.', 1.8);
   else if (r.reason === 'narrow') warn(r.spot ? `여기는 좁아요. ${Math.round(Math.hypot(r.spot.x - P.x, r.spot.z - P.z) * 10) / 10}m쯤 넓은 곳에서 타요.` : '여기는 좁아서 탈 수 없어요.', 2.2);
 }
@@ -421,7 +440,7 @@ function applyLight(now) {
 
 // ---------- 루프 ----------
 const actBtn = $('act'), promptEl = $('prompt'), timeEl = $('timeText');
-let mapT = 0, bob = 0;
+let mapT = 0, bob = 0, chainD = 0;
 function frame(now) {
   const dt = Math.max(0, Math.min(WALK.maxDt, (now - last) / 1000)); last = now; // 계속하기 직후 rAF 시각이 더 이를 수 있음 → 음수 방지
   const active = canAct();
@@ -439,7 +458,11 @@ function frame(now) {
   if (pad.x || pad.y) { ix = pad.x; iz = -pad.y; run = pad.run; }
   if (ending) endingStep(dt);
   else if (active && riding) {
+    const bx = bike.x, bz = bike.z;
     stepBike(outBoxes, bike, { pedal: iz, steer: ix }, dt, heightAt);
+    const moved = Math.hypot(bike.x - bx, bike.z - bz) * Math.sign(bike.v || 1); // 실제 이동 거리 → 바퀴 회전 (둘레 2πr)
+    for (const w of bikeG.wheels) w.rotation.x -= moved / BIKE_WHEEL_R;
+    if (iz > 0 && (chainD += Math.abs(moved)) > 0.6) { chainD = 0; sfx.chain(); } // 페달 밟는 동안 체인 소리
     camera.rotation.y = bike.yaw; yawT = bike.yaw; camera.rotation.z = bike.lean;
     P.x = bike.x; P.z = bike.z;
   } else if (active) {
@@ -447,7 +470,20 @@ function frame(now) {
     const [fx, fz] = face(), rx = -fz, rz = fx;
     const mx = fx * iz + rx * ix, mz = fz * iz + rz * ix, m = Math.hypot(mx, mz);
     stepWalk(boxesHere(), P, { mx: m > 1 ? mx / m : mx, mz: m > 1 ? mz / m : mz, run }, dt);
-    bob += Math.hypot(P.vx, P.vz) * dt * 5;
+    const was = Math.floor(bob / Math.PI);
+    bob += Math.hypot(P.vx, P.vz) * dt * 5; // 실제 속도(막히면 0)만큼 흔들림·발소리
+    if (Math.floor(bob / Math.PI) !== was) sfx.footstep(town.place === 'out' ? 'ground' : town.place === 'bath' ? 'tile' : 'wood', run ? 0.8 : 0.55);
+  }
+  bikeG.visible = riding && !ending;
+  if (bikeG.visible) { bikeG.position.set(bike.x, heightAt(bike.x, bike.z), bike.z); bikeG.rotation.set(0, bike.yaw, bike.lean, 'YXZ'); }
+  {
+    const hr = hourAt(playMinutes(now)), evening = Math.max(0, Math.min(1, (hr - 17.5) / 1.75)); // 오후 5시 반부터 저녁 소리로
+    if (trainHum) trainHum.vol = 0.3 + 0.7 * evening;
+    sound.update({
+      phase: !startTime ? 'idle' : game.escaped || game.hearts <= 0 || ending ? 'ended' : pausedAt ? 'paused' : 'play',
+      ui: ui.isOpen(), chase: chasers.some(c => c.mode === 'chase' && c.place === town.place), evening,
+      listener: { x: P.x, y: 1.5, z: P.z, yaw: camera.rotation.y, room: town.place },
+    });
   }
   if (!ending) {
     const y = town.place === 'out' ? heightAt(P.x, P.z) : 0;

@@ -3,11 +3,11 @@
 export const PHYS = {
   radius: 0.07, height: 0.25, crouchHeight: 0.14, eye: 0.22, crouchEye: 0.11,
   walk: 0.7, run: 1.4, crouchSpeed: 0.32, // m/s
-  accel: 7, decel: 10, airControl: 0.35, // 가속·감속(m/s²에 바닥 마찰 곱함)
+  accel: 4.5, decel: 10, airControl: 0.35, // 가속·감속(m/s²에 바닥 마찰 곱함): 걷기 시작 약 0.16초(마루)·0.28초(타일), 제동 거리 러그 < 마루 < 타일 (6-B)
   turnSmooth: 14, // 시점 회전 관성 (클수록 바로 따라옴)
   gravity: 9.8, jumpHeight: 0.34, jumpDist: 0.3,
   step: 0.03, // 이만큼 낮은 턱은 그냥 넘음
-  climbAuto: 0.21, climbAutoTime: 0.2, // 계단 한 칸(0.2m)은 이동 방향이 맞으면 자동으로 기어오름
+  climbAuto: 0.21, climbAutoTime: 0.15, // 계단 한 칸(0.2m)은 이동 방향이 맞으면 자동으로 기어오름
   climbHigh: 0.52, climbTime: 0.6, // '기어오르기' 버튼 (침대 등)
   climbDownMax: 0.8, // '내려가기' 버튼
   dropMax: 0.22, // 이보다 높은 가장자리에서는 떨어지지 않고 멈춤

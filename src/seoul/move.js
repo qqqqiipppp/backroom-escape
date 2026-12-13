@@ -55,7 +55,7 @@ export function stepBike(boxes, bk, inp, dt, height = () => 0) {
     const turn = (inp.steer || 0) * BIKE.turn / (1 + BIKE.turnAtSpeed * Math.abs(bk.v) / 3) * Math.min(1, Math.abs(bk.v) / 0.6 + 0.15);
     bk.yaw -= turn * Math.sign(bk.v || 1) * h;
     const leanT = Math.max(-BIKE.lean, Math.min(BIKE.lean, -turn * Math.abs(bk.v) * 0.12)); // 회전 시 가볍게 기울임
-    bk.lean += (leanT - bk.lean) * Math.min(1, h * 6);
+    bk.lean += (leanT - bk.lean) * Math.min(1, h * (Math.abs(bk.v) < 0.3 ? 20 : 6)); // 멈추면 차체가 바로 섬
     const r = move2(boxes, bk.x, bk.z, fx * bk.v * h, fz * bk.v * h, BIKE.r);
     if (r.hitX || r.hitZ) bk.v *= 0.3; // 부딪히면 거의 멈춤
     bk.x = r.x; bk.z = r.z;

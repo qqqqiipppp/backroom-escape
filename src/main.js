@@ -17,6 +17,7 @@ import { corridorSight, pickCorridorSpawns } from './corridor-stroll.js';
 import { makeArmor, makeBaton } from './armor.js';
 import { armorPosition, armorQuestions } from './armor-challenge.js';
 import * as sound from './sound.js';
+import { initSoundPanel } from './sound-panel.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
 import { getConfig } from './session-config.js';
@@ -32,6 +33,7 @@ import { makeRabbitDoll } from './doll-rabbit.js';
 import { makeFairyDoll } from './doll-fairy.js';
 
 const EYE = 1.6, WALK = 3, RUN = 5.5;
+const ACCEL = 15, DECEL = 30; // m/s²: 걷기 시작 약 0.2초, 놓으면 0.1초 안에 멈춤 (6-B)
 const REPEL_RANGE = 3.4, BATON_COOLDOWN = 3000, BATON_THRUST = 360;
 // 경사 지붕: z 방향으로 ROOF_P(m)마다 처마(ROOF_LOW)→용마루(ROOF_HIGH)→처마 반복
 const ROOF_LOW = 3, ROOF_HIGH = 4.2, ROOF_P = 12;
@@ -408,10 +410,7 @@ function nearSignal(dt) {
   const dx = best.x - camera.position.x, dz = best.z - camera.position.z, len = Math.hypot(dx, dz) || 1;
   sfx.step(level, Math.max(-1, Math.min(1, (dx * -fwd.z + dz * fwd.x) / len))); // 오른쪽 = (-앞.z, 앞.x)
 }
-const soundBtn = document.getElementById('soundBtn');
-const soundLabel = () => (soundBtn.textContent = sound.isMuted() ? '🔇 소리 꺼짐' : '🔊 소리 켜짐');
-soundLabel();
-soundBtn.addEventListener('click', e => { e.stopPropagation(); sound.toggleMute(); soundLabel(); });
+initSoundPanel();
 // 피격 공통: 하트 감소, 빨간 테두리, 0이면 다시 도전
 function takeHit(amount, text) {
   invuln = 2;
@@ -754,7 +753,7 @@ export const session = {
   isPlaying: () => !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0, // 창이 열린 중엔 목표 안내를 겹쳐 띄우지 않음
   start() { // '확인하고 시작하기' 클릭 안에서 불림: 이때부터 입력·시간·괴물이 움직임
     if (startTime) return;
-    sound.start();
+    sound.start('attic');
     startTime = performance.now();
     document.body.classList.add('started');
     if (!TOUCH) return controls.lock();
@@ -1037,6 +1036,7 @@ function drawMap() {
 
 // ---------- 루프 ----------
 let last = performance.now(), bob = 0, flicker = 0;
+const vel = { x: 0, z: 0 }; // 걷기 속도 (가속·감속)
 const timeEl = document.getElementById('timeText');
 let mapT = 0;
 function frame(now) {
@@ -1056,15 +1056,26 @@ function frame(now) {
     let iz = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown'));
     let mag = Math.hypot(ix, iz), run = keys.has('ShiftLeft') || keys.has('ShiftRight');
     if (pad.x || pad.y) { ix = pad.x; iz = -pad.y; mag = 1; run = pad.run; } // 조이스틱: 민 만큼 속도
+    let wx = 0, wz = 0;
     if (ix || iz) {
       camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
       side.crossVectors(fwd, camera.up);
-      const speed = (run ? RUN : WALK) * (inWeb ? WEB_SLOW : 1) * dt / mag;
-      const dx = (fwd.x * iz + side.x * ix) * speed, dz = (fwd.z * iz + side.z * ix) * speed;
-      [camera.position.x, camera.position.z] = move(lv, camera.position.x, camera.position.z, dx, dz);
-      bob += speed * 2.2;
+      const speed = (run ? RUN : WALK) * (inWeb ? WEB_SLOW : 1) / mag;
+      wx = (fwd.x * iz + side.x * ix) * speed; wz = (fwd.z * iz + side.z * ix) * speed;
     }
-  }
+    const a = ((wx || wz) ? ACCEL : DECEL) * dt, dvx = wx - vel.x, dvz = wz - vel.z, dl = Math.hypot(dvx, dvz);
+    if (dl > a) { vel.x += dvx / dl * a; vel.z += dvz / dl * a; } else { vel.x = wx; vel.z = wz; }
+    if (vel.x || vel.z) {
+      const ox = camera.position.x, oz = camera.position.z;
+      [camera.position.x, camera.position.z] = move(lv, ox, oz, vel.x * dt, vel.z * dt);
+      const mx = camera.position.x - ox, mz = camera.position.z - oz; // 실제로 움직인 만큼만 흔들림·발소리 (벽에 막히면 멈춤)
+      if (Math.abs(mx) < Math.abs(vel.x * dt) * 0.5) vel.x = 0;
+      if (Math.abs(mz) < Math.abs(vel.z * dt) * 0.5) vel.z = 0;
+      const was = Math.floor(bob / Math.PI);
+      bob += Math.hypot(mx, mz) * 2.2;
+      if (Math.floor(bob / Math.PI) !== was) sfx.footstep('wood', run ? 1 : 0.7);
+    }
+  } else vel.x = vel.z = 0;
   camera.position.y = EYE + Math.sin(bob) * 0.04;
 
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
@@ -1079,6 +1090,12 @@ function frame(now) {
   showBogusDialogue(now, camera, active);
   showArmorDialogue(active, dt);
   if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
+  camera.getWorldDirection(fwd);
+  sound.update({ // 소리 섞기: 목표 확인 전·멈춤·종료·문제/대화·추격·탐험
+    phase: !startTime ? 'idle' : game.escaped || game.hearts <= 0 ? 'ended' : pausedAt ? 'paused' : 'play',
+    ui: ui.isOpen() || ui.isArmorQuizOpen(), chase: monsters.some(e => e.m.state === 'chase'),
+    listener: { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: Math.atan2(-fwd.x, -fwd.z) },
+  });
 
   // 조사할 수 있는 오브젝트 표시
   const t = active ? interactionTarget(now) : null;

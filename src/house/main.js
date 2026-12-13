@@ -5,7 +5,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
 import { buildBoxes, deviceBoxes, arrange, ROOMS, RIDES, NPCS, START, PET_DOOR, roomAt, levelOf, LEVELS, STAIRS, W, D } from './layout.js';
-import { PHYS, makeWorld, makeBody, step, contextAction, doContext, eyeHeight, removeBox, pathLength, pathPoint, stepRide } from './physics.js';
+import { PHYS, makeWorld, makeBody, step, contextAction, doContext, eyeHeight, removeBox, pathLength, pathPoint, stepRide, frictionAt } from './physics.js';
 import { makeChasers, stepChasers, alertNearest, sendBack } from './chaser.js';
 import { makeTilt } from './tilt.js';
 import { talk } from './npc.js';
@@ -14,6 +14,7 @@ import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, need
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
 import { sfx } from '../sound.js';
+import { initSoundPanel } from '../sound-panel.js';
 import * as ui from '../ui.js?v=armor';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -39,7 +40,9 @@ scene.background = new THREE.Color(0xbfd8e8);
 const camera = new THREE.PerspectiveCamera(75, 1, 0.01, 40);
 camera.rotation.order = 'YXZ';
 camera.rotation.y = START.yaw;
-scene.add(new THREE.HemisphereLight(0xfff6e6, 0x8a7a66, 1.6));
+const hemi = new THREE.HemisphereLight(0xfff6e6, 0x8a7a66, 1.6); scene.add(hemi);
+// 지하: 창이 없어 낮빛을 줄이고 천장 전구 두 개로 국소 조명 (보일러실·세탁실) — 6-B
+for (const [x, z] of [[3, 2.5], [9, 4.5]]) { const l = new THREE.PointLight(0xffd9a0, 1.4, 6, 1.6); l.position.set(x, -0.45, z); scene.add(l); }
 const sun = new THREE.DirectionalLight(0xfff1d6, 1.2); sun.position.set(-4, 10, -3); scene.add(sun);
 const near = new THREE.PointLight(0xfff0d8, 0.6, 3, 1.5); scene.add(near); // 몸 둘레를 조금 밝게 (가구 아래가 너무 어둡지 않게)
 const mats = new Map(), mat = c => { if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: c })); return mats.get(c); };
@@ -159,15 +162,13 @@ ui.setBoard(() => game.objects.filter(o => o.question).flatMap(o => {
   return [row, { room: `${row.room} · 복습`, answer: answerText({ question: rv.question, mode: rv.mode === 'keys' ? 'quiz' : rv.mode, answered: rv.answered }), digit: rv.answered ? '✓' : '?' }];
 }));
 $('boardBtn').addEventListener('click', () => ui.openBoard());
-const soundBtn = $('soundBtn'), soundLabel = () => (soundBtn.textContent = sound.isMuted() ? '🔇 소리 꺼짐' : '🔊 소리 켜짐');
-soundLabel();
-soundBtn.addEventListener('click', e => { e.stopPropagation(); sound.toggleMute(); soundLabel(); });
+initSoundPanel();
 
 // ---------- 세션 (launcher.js 계약: start · pause · resume · isPlaying · onPause) ----------
 const controls = new PointerLockControls(camera, document.body);
 const MAX_PITCH = Math.PI / 3; // 작은 몸: 위를 올려다볼 일이 많아 ±60°
 controls.minPolarAngle = Math.PI / 2 - MAX_PITCH; controls.maxPolarAngle = Math.PI / 2 + MAX_PITCH;
-let playing = false, inUI = false, startTime = 0, pausedAt = 0, last = performance.now();
+let playing = false, inUI = false, startTime = 0, pausedAt = 0, last = performance.now(), fridgeHum = null;
 const keys = new Set();
 const tilt = makeTilt(reason => { rideTouch(reason === 'denied' ? '기울기 권한이 없어 터치로 조작해요.' : '기울기 센서를 쓸 수 없어 터치로 조작해요.'); });
 export const session = {
@@ -175,7 +176,8 @@ export const session = {
   isPlaying: () => !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0,
   start() {
     if (startTime) return;
-    sound.start();
+    sound.start('house');
+    if (!fridgeHum) { fridgeHum = sound.addEmitter({ kind: 'fridge', x: 11.55, y: 1, z: 1.2, room: 'kitchen', range: 6 }); sound.addEmitter({ kind: 'washer', x: 11.55, y: -2.2, z: 3.35, room: 'laundry', range: 7 }); }
     startTime = performance.now();
     document.body.classList.add('started');
     if (!TOUCH) return controls.lock();
@@ -300,14 +302,14 @@ function petDoor() {
     return null;
   }, closeUI);
 }
-let clearAnim = null;
+let clearAnim = null, petSwing = 0;
 function escape() {
   tilt.stop();
-  removeBox(Wd, boxMesh.flap.b); dress.petDoor.pivot.rotation.z = -1.3; dress.petDoor.lock.material.color.setHex(0x5fd07a); // 위쪽 경첩으로 열림
+  removeBox(Wd, boxMesh.flap.b); petSwing = -1.3; dress.petDoor.lock.material.color.setHex(0x5fd07a); // 위쪽 경첩으로 열림 (루프에서 부드럽게)
   yard.visible = true;
   const t = Math.round((performance.now() - startTime) / 1000);
   clearAnim = { t: 0, from: { x: body.x, z: body.z } };
-  sfx.open();
+  sfx.hinge();
   setTimeout(() => ui.result('win', '작아진 우리 집을 탈출했어요!', '펫도어를 지나 뒷마당으로 나왔어요.', [['걸린 시간', `${Math.floor(t / 60)}분 ${t % 60}초`], ['틀린 횟수', `${game.wrong}회`]], '다시 하기', () => (location.href = again())), 2200);
 }
 
@@ -433,10 +435,13 @@ function drawMap() {
   $('floorTag').textContent = { B: '지하', G: '1층', U: '2층' }[lv] + (roomAt(body.x, body.y, body.z) ? ` · ${roomAt(body.x, body.y, body.z).name}` : '');
 }
 
+// 발밑 재질 → 발소리 (욕실 타일 = 짧은 잔향, 러그 = 부드럽게)
+const surfaceAt = () => { const mu = frictionAt(Wd, body.x, body.z, body.y); return mu < 0.8 ? 'tile' : mu > 1.1 ? 'carpet' : 'wood'; };
+
 // ---------- 루프 ----------
 const actBtn = $('act'), ctxBtn = $('ctxBtn'), promptEl = $('prompt');
 const timeEl = $('timeText');
-let mapT = 0, bob = 0;
+let mapT = 0, bob = 0, dip = 0, ropeT = 0; // dip: 착지 직후 시점이 잠깐 낮아짐
 function frame(now) {
   const dt = Math.max(0, Math.min(PHYS.maxDt, (now - last) / 1000)); last = now; // 계속하기 직후 rAF 시각이 더 이를 수 있음 → 음수 방지
   const active = canAct();
@@ -456,6 +461,7 @@ function frame(now) {
     const res = stepRide(ride, ride.def.tilt ? leanValue() : 0, dt);
     const p = pathPoint(ride.def.path, ride.s);
     body.x = p[0]; body.y = p[1]; body.z = p[2];
+    if (ride?.kind === 'rope' && Math.abs(ride.v) > 0.05 && (ropeT -= dt) <= 0) { ropeT = 0.35; sfx.rope(); } // 줄 마찰
     if (res === 'end') rideEnd(false); else if (res === 'start') rideEnd(true);
   } else if (active) {
     let ix = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft'));
@@ -467,10 +473,18 @@ function frame(now) {
     const ev = step(Wd, body, { mx: m > 1 ? mx / m : mx, mz: m > 1 ? mz / m : mz, run, jump: jumpReq, face: [fx, fz] }, dt);
     if (ev.includes('jump-low')) warn('머리 위가 낮아서 뛸 수 없어요.', 1.4);
     if (ev.includes('recovered')) warn('안전한 곳으로 돌아왔어요.', 1.6);
-    bob += body.moving * dt * 12;
+    if (ev.includes('landed')) { dip = 0.03; sfx.footstep(surfaceAt(), 0.8); }
+    if (body.ground && !body.climb) { // 실제 속도(벽에 막히면 0)만큼 흔들림·발소리
+      const was = Math.floor(bob / Math.PI);
+      bob += body.moving * dt * 12;
+      if (Math.floor(bob / Math.PI) !== was) sfx.footstep(surfaceAt(), run ? 0.7 : 0.45);
+    }
   }
   jumpReq = false;
-  camera.position.set(body.x, body.y + eyeHeight(body) + Math.sin(bob) * PHYS.shake, body.z);
+  dip *= Math.exp(-8 * dt);
+  { const under = body.y < -1, k = Math.min(1, dt * 2); hemi.intensity += ((under ? 0.8 : 1.6) - hemi.intensity) * k; sun.intensity += ((under ? 0.25 : 1.2) - sun.intensity) * k; }
+  const pd = dress.petDoor.pivot.rotation; pd.z += (petSwing - pd.z) * Math.min(1, dt * 5);
+  camera.position.set(body.x, body.y + eyeHeight(body) - dip + Math.sin(bob) * PHYS.shake, body.z);
   near.position.copy(camera.position);
   // 추격자 · 피해 (창이 열린 동안은 감지·피해 없음, 닫은 뒤 잠깐 보호)
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
@@ -511,6 +525,11 @@ function frame(now) {
   const hint = [t && `E · ${label}`, ctx && `Q · ${ctx.label}`].filter(Boolean).join('   ');
   promptEl.textContent = hint; promptEl.style.display = hint && !TOUCH ? 'block' : 'none';
   if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
+  sound.update({
+    phase: !startTime ? 'idle' : game.escaped || game.hearts <= 0 ? 'ended' : pausedAt ? 'paused' : 'play',
+    ui: ui.isOpen(), chase: chasers.some(c => c.mode === 'chase'),
+    listener: { x: body.x, y: body.y + 0.2, z: body.z, yaw: camera.rotation.y, room: roomAt(body.x, body.y, body.z)?.id },
+  });
   if (startTime && (mapT -= dt) <= 0) {
     mapT = 0.1; drawMap();
     const r = roomAt(body.x, body.y, body.z)?.id ?? null;
