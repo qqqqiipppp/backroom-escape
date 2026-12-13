@@ -1,6 +1,7 @@
 import { housePetGrid, petMotion, animatePet } from '../art/pets.js';
 import { installRooms } from './interiors.js';
 import { installFurniture } from './furniture.js';
+import { bakeStatic } from '../art/kit.js';
 import { actor } from '../art/models.js';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -19,6 +20,7 @@ import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
 import { sfx } from '../sound.js';
 import { initSoundPanel } from '../sound-panel.js';
+import { attachFpsHud } from '../fps-hud.js';
 import * as ui from '../ui.js?v=armor';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -38,6 +40,7 @@ const again = s => { const q = new URLSearchParams(location.search); s ? q.set('
 
 // ---------- 장면 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+attachFpsHud(renderer); // &fps=1 일 때만 성능 표시
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfd8e8);
@@ -53,13 +56,15 @@ const mats = new Map(), mat = c => { if (!mats.has(c)) mats.set(c, new THREE.Mes
 const unit = new THREE.BoxGeometry(1, 1, 1);
 const DEFAULT_COLOR = { slab: 0xa47b52, wall: 0xe6d7bd, stair: 0xb38a5e, rail: 0x6e5440, furn: 0x8a6a4e, flap: 0x6a4a32, deco: 0xcccccc };
 const boxMesh = {};
+const structure = new THREE.Group(); structure.name = 'houseStructure'; scene.add(structure);
 for (const b of Wd.boxes) { // 구조물(바닥·벽·계단)과 단서 상자만 상자로 그림, 가구·난간·펫도어는 6-A 모형(dress.js)
   if (b.kind === 'flap') boxMesh.flap = { b };
   if (hiddenBox(b)) continue;
   const m = new THREE.Mesh(new THREE.BoxGeometry(b.x1 - b.x0, Math.max(0.004, b.y1 - b.y0), b.z1 - b.z0), structureMat(b) || mat(b.color ?? DEFAULT_COLOR[b.kind]));
   m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
-  scene.add(m);
+  structure.add(m);
 }
+bakeStatic(structure); // 움직이지 않는 상자를 재질별로 합침 (그리기 호출 줄이기, 모양은 그대로)
 const dress = dressHouse(scene, Wd);
 await installFurniture(scene, dress.petDoor);
 const showFloor = await installRooms(scene,dress.petDoor);
@@ -456,6 +461,14 @@ function scuttleCue(dt) {
   scuttleEl.classList.toggle('on', !!moving && sameFloor && d < 0.9);
 }
 
+// 계단·줄 구멍 가까이면 구멍 너머 다른 층 방이 보임 → 그 방만 함께 그림 (빨래 투입구는 막힌 통로라 제외)
+const box = (xs, zs, ys, m) => ({ x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, z0: Math.min(...zs) - m, z1: Math.max(...zs) + m, y0: Math.min(...ys) - 0.3, y1: Math.max(...ys) + 0.3 });
+const OPENINGS = [
+  ...STAIRS.map(st => ({ ...box([st.xb, st.xb + st.dir * st.n * st.run], [st.z0, st.z1], [st.yb, st.yb + st.n * st.rise], 1.2), show: st.id === 'up' ? ['entry', 'family'] : ['entry'] })),
+  ...RIDES.filter(r => r.id !== 'chute').map(r => ({ ...box(r.path.map(p => p[0]), r.path.map(p => p[2]), r.path.map(p => p[1]), 1), show: r.id === 'rope' ? ['kitchen', 'laundry'] : ['entry', 'family'] })),
+];
+const seenRooms = p => OPENINGS.filter(o => p.x > o.x0 && p.x < o.x1 && p.z > o.z0 && p.z < o.z1 && p.y > o.y0 && p.y < o.y1).flatMap(o => o.show);
+
 // 발밑 재질 → 발소리 (욕실 타일 = 짧은 잔향, 러그 = 부드럽게)
 const surfaceAt = () => { const mu = frictionAt(Wd, body.x, body.z, body.y); return mu < 0.8 ? 'tile' : mu > 1.1 ? 'carpet' : 'wood'; };
 
@@ -507,7 +520,7 @@ function frame(now) {
   { const under = body.y < -1, k = Math.min(1, dt * 2); hemi.intensity += ((under ? 0.8 : 1.6) - hemi.intensity) * k; sun.intensity += ((under ? 0.25 : 1.2) - sun.intensity) * k; }
   const pd = dress.petDoor.pivot.rotation; pd.z += (petSwing - pd.z) * Math.min(1, dt * 5);
   camera.position.set(body.x, body.y + eyeHeight(body) - dip + Math.sin(bob) * PHYS.shake, body.z);
-  showFloor(camera.position.y);
+  showFloor(camera.position.y, seenRooms(body));
   near.position.copy(camera.position);
   // 추격자 · 피해 (창이 열린 동안은 감지·피해 없음, 닫은 뒤 잠깐 보호)
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {

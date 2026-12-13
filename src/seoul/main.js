@@ -16,6 +16,7 @@ import { sfx } from '../sound.js';
 import { PROTECT } from '../chase-tuning.js';
 import { makeGuardHud } from '../guard-hud.js';
 import { initSoundPanel } from '../sound-panel.js';
+import { attachFpsHud } from '../fps-hud.js';
 import * as ui from '../ui.js?v=armor';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -53,6 +54,7 @@ const bike = { x: 0, z: 0, yaw: 0, v: 0, lean: 0 };
 
 // ---------- 장면 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !TOUCH });
+attachFpsHud(renderer); // &fps=1 일 때만 성능 표시
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2));
 const scene = new THREE.Scene();
 scene.add(bikeG);

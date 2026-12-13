@@ -64,10 +64,10 @@ export async function installRooms(scene,door) {
   }));
   door.pivot.position.x=.115;
   door.lock.position.x=.18;
-  // Keep both landings visible while riding the rope or crossing stairs.
-  return eye => {
+  // 지금 층의 방만 그림 + 계단·줄 구멍으로 실제로 보이는 다른 층 방(also) (6-C: 2층에서 1층 방까지 그리던 것 정리)
+  return (eye, also = []) => {
     for (const {room,y,id} of rooms) {
-      room.visible = eye >= y-.5 && eye <= y+bounds[id][5]+.5;
+      room.visible = (eye >= y-.1 && eye <= y+bounds[id][5]+.1) || also.includes(id);
     }
   };
 }

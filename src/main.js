@@ -18,6 +18,7 @@ import { makeArmor, makeBaton } from './armor.js';
 import { armorPosition, armorQuestions } from './armor-challenge.js';
 import * as sound from './sound.js';
 import { initSoundPanel } from './sound-panel.js';
+import { attachFpsHud } from './fps-hud.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
 import { getConfig } from './session-config.js';
@@ -63,6 +64,7 @@ const dollIcon = doll.id ? `doll-${doll.id}` : 'doll';
 
 // ---------- 렌더러 · 씬 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
+attachFpsHud(renderer); // &fps=1 일 때만 성능 표시
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2)); // 태블릿은 해상도를 낮춰 프레임 확보
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2c221b);
