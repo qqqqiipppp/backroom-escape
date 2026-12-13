@@ -58,3 +58,20 @@ test('공간 소리: 오른쪽이면 오른쪽, 멀수록 작게, 벽 너머는 
   const wall = spatial(L, { x: 0, z: -1, range: 8, blocked: true });
   assert.ok(wall.gain < near.gain && wall.cutoff < near.cutoff);
 });
+
+test('난간 미끄럼길: 내려가는 동안 점점 빨라짐 · 눈높이 경로가 벽·바닥·난간 속을 지나지 않음 · 브레이크면 느리게', async () => {
+  const { RIDES, buildBoxes } = await import('../src/house/layout.js');
+  const { pathLength, pathPoint, stepRide, RIDE } = await import('../src/house/physics.js');
+  const def = RIDES.find(r => r.id === 'slide'), L = pathLength(def.path);
+  const run = lean => { const r = { def, kind: 'slide', L, s: 0, v: 0, oneWay: true }, vs = []; let t = 0, res = null; while (!res && t < 30) { res = stepRide(r, lean, 1 / 30); t += 1 / 30; vs.push(r.v); } return { t, vs }; };
+  const n = run(0), fast = run(1), slow = run(-1);
+  const down = n.vs.slice(n.vs.findIndex(v => v < RIDE.mount)); // 올라탄 뒤 내려가는 구간
+  for (let i = 1; i < down.length; i++) assert.ok(down[i] >= down[i - 1] - 1e-9, '내려가며 속도가 줄지 않음');
+  assert.ok(down.at(-1) > down[0] * 3, `처음 ${down[0]} → 끝 ${down.at(-1).toFixed(2)} m/s`);
+  assert.ok(fast.t < n.t && n.t < slow.t, `빠르게 ${fast.t.toFixed(1)} < 보통 ${n.t.toFixed(1)} < 천천히 ${slow.t.toFixed(1)}초`);
+  const solid = buildBoxes().filter(b => ['wall', 'rail', 'slab', 'stair'].includes(b.kind));
+  for (let s = 0; s <= L; s += 0.02) {
+    const [x, y, z] = pathPoint(def.path, s), ey = y + 0.22;
+    assert.ok(!solid.some(b => x > b.x0 - 0.05 && x < b.x1 + 0.05 && z > b.z0 - 0.05 && z < b.z1 + 0.05 && ey > b.y0 && ey < b.y1 + 0.02), `s=${s.toFixed(2)} 눈이 상자 속`);
+  }
+});

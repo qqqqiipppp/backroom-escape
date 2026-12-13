@@ -321,6 +321,7 @@ function escape() {
 
 // ---------- 지름길 (기울기·터치·방향키) ----------
 let ride = null;
+const chuteEl = Object.assign(document.createElement('div'), { id: 'chuteDark' }); document.body.append(chuteEl);
 const lean = { l: 0, r: 0 };
 const tiltBox = $('tiltBox');
 function rideStart(def, fromEnd) {
@@ -345,7 +346,7 @@ function rideTouch(msg) { // 센서 대신 터치 (언제든 바꿀 수 있음, 
 function rideEnd(atStart) {
   const p = atStart ? ride.def.path[0] : ride.def.path[ride.def.path.length - 1];
   Object.assign(body, { x: p[0], y: p[1], z: p[2], vx: 0, vz: 0, vy: 0, ground: true, climb: null, lastSafe: { x: p[0], y: p[1], z: p[2] } });
-  ride = null; tilt.stop(); tiltBox.classList.remove('on', 'touchmode', 'pc');
+  ride = null; tilt.stop(); tiltBox.classList.remove('on', 'touchmode', 'pc'); chuteEl.classList.remove('on');
 }
 $('tiltTouch').addEventListener('click', e => { e.stopPropagation(); rideTouch(); });
 for (const [id, k] of [['leanL', 'l'], ['leanR', 'r']]) {
@@ -481,6 +482,7 @@ function frame(now) {
     const res = stepRide(ride, ride.def.tilt ? leanValue() : 0, dt);
     const p = pathPoint(ride.def.path, ride.s);
     body.x = p[0]; body.y = p[1]; body.z = p[2];
+    if (ride.kind === 'chute') { const P = ride.def.path, a = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]), b = a + Math.abs(P[2][1] - P[1][1]); chuteEl.classList.toggle('on', ride.s > a + 0.05 && ride.s < b - 0.05); } // 투입구 안(층 사이)은 어둡게: 바닥 속을 보이지 않게
     if (ride?.kind === 'rope' && Math.abs(ride.v) > 0.05 && (ropeT -= dt) <= 0) { ropeT = 0.35; sfx.rope(); } // 줄 마찰
     if (res === 'end') rideEnd(false); else if (res === 'start') rideEnd(true);
   } else if (active) {

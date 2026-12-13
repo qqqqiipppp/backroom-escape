@@ -143,7 +143,7 @@ export const BUNDLES = [
 // tilt: 태블릿 기울기(또는 터치·방향키)로 속도 조절 · oneWay: 거꾸로 못 감
 export const RIDES = [
   { id: 'slide', name: '난간 미끄럼길', label: '난간 미끄럼 타기', tilt: true, oneWay: true,
-    path: [[5.7, U, 7.75], [5.55, U + 0.95, 8.0], [1.75, G + 1.05, 8.0], [1.1, G, 7.4]] },
+    path: [[5.7, U, 7.75], [5.55, U + 0.95, 8.25], [1.75, G + 1.05, 8.25], [1.35, G + 0.55, 8.25], [1.1, G, 7.4]] }, // 난간 안쪽(계단 구멍 위, z 8.25)을 따라 감: 바닥 모서리·난간 기둥 속을 지나지 않게
   { id: 'rope', name: '늘어진 줄', label: '줄 잡기', tilt: true, oneWay: false,
     path: [[9, G, 2.6], [9, G + 0.05, 2.15], [9, B + 0.05, 2.15], [9, B, 2.6]] },
   { id: 'chute', name: '빨래 투입구', label: '빨래 투입구로 내려가기', tilt: false, oneWay: true,

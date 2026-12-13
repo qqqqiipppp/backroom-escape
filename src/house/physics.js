@@ -240,12 +240,29 @@ export function pathPoint(path, s) {
   }
   return path[path.length - 1];
 }
-// 지름길 진행 한 프레임: lean(-1~1, 기울기·터치·방향키를 합친 값)으로 속도가 점점 바뀜
-export const RIDE = { slideBase: 0.5, slideLean: 0.9, slideMin: 0.2, rope: 0.6, chute: 2.2, response: 3 };
+// 지름길 진행 한 프레임: lean(-1~1, 기울기·터치·방향키를 합친 값)
+// 미끄럼길: 오르는 구간(난간에 올라타기)은 일정한 속도, 내려가는 구간은 경사(중력)로 점점 빨라짐. lean은 마찰을 바꿈 (◀ 천천히 = 브레이크, 빠르게 ▶)
+export const RIDE = { mount: 1.2, slideStart: 0.4, slideMu: 0.58, slideMuLean: 0.12, slideMin: 0.3, slideMax: 2.8, gravity: 9.8, rope: 0.6, chute: 2.2, response: 3 };
+export function segmentAt(path, s) { // 지금 구간의 기울기: sin(아래로 +), cos
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], c = path[i], l = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    if (s < l || i === path.length - 1) return { sin: (a[1] - c[1]) / l, cos: Math.hypot(c[0] - a[0], c[2] - a[2]) / l };
+    s -= l;
+  }
+}
 export function stepRide(ride, lean, dt) {
-  const target = ride.kind === 'slide' ? Math.max(RIDE.slideMin, RIDE.slideBase + lean * RIDE.slideLean)
-    : ride.kind === 'rope' ? lean * RIDE.rope : RIDE.chute;
-  ride.v += (target - ride.v) * Math.min(1, dt * RIDE.response);
+  if (ride.kind === 'slide') {
+    const g = segmentAt(ride.def.path, ride.s);
+    if (g.sin <= 0) { ride.v = RIDE.mount; ride.mounted = true; } // 난간에 올라타는 짧은 오르막
+    else {
+      if (ride.mounted) { ride.mounted = false; ride.v = RIDE.slideStart; } // 올라탄 뒤 천천히 출발해서 점점 빨라짐
+      const mu = RIDE.slideMu - lean * RIDE.slideMuLean;
+      ride.v = Math.max(RIDE.slideMin, Math.min(RIDE.slideMax, ride.v + RIDE.gravity * (g.sin - mu * g.cos) * dt));
+    }
+  } else {
+    const target = ride.kind === 'rope' ? lean * RIDE.rope : RIDE.chute;
+    ride.v += (target - ride.v) * Math.min(1, dt * RIDE.response);
+  }
   if (ride.oneWay) ride.v = Math.max(0, ride.v);
   ride.s = Math.max(0, Math.min(ride.L, ride.s + ride.v * dt));
   return ride.s >= ride.L && ride.v > 0 ? 'end' : ride.s <= 0 && ride.v < 0 ? 'start' : null; // 움직이는 방향의 끝에 닿았을 때만

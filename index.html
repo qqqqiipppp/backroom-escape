@@ -115,6 +115,8 @@
   /* 바퀴벌레가 아주 가까울 때 작은 글자 경고 (무음 플레이 대비, 그림 없음) */
   #scuttle { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 4px 14px; border-radius: 12px; background: rgba(30,22,14,.72); color: #ffe8b8; font-size: 17px; pointer-events: none; opacity: 0; transition: opacity .25s }
   #scuttle.on { opacity: 1 }
+  #chuteDark { position: fixed; inset: 0; background: radial-gradient(circle, #2a1e14 0%, #0d0906 70%); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 2 }
+  #chuteDark.on { opacity: 1 }
   #hudp .t { font-size: 20px; margin-top: 4px }
 
   /* 버튼 (오른손 엄지 쪽) */
