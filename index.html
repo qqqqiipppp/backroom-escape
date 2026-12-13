@@ -63,6 +63,12 @@
   #unitBox button.opt:disabled { opacity: .45; cursor: not-allowed }
   #unitBox select:disabled { opacity: .5 }
   #unitBox .small { font-size: 15px }
+  /* 1단계(단원 고르기)는 크게: 아이들이 단원을 놓치지 않도록 */
+  #start.stepUnit #unitBox { width: 540px; top: 96px !important; padding: 26px 30px; border: 3px solid #f0c77f }
+  #start.stepUnit #unitBox .hd { font-size: 32px; margin-bottom: 10px }
+  #start.stepUnit #unitBox label { font-size: 24px; font-weight: bold; gap: 16px; margin: 12px 0 }
+  #start.stepUnit #unitBox select { height: 64px; font-size: 24px; padding: 0 12px }
+  #start.stepUnit #unitBox .openUnit.next { height: 72px; font-size: 26px; margin-top: 18px }
   #brief { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 640px; padding: 30px 36px; border-radius: 20px; z-index: 6; font-size: 22px }
   #brief[hidden] { display: none }
   #brief .bt { font-size: 32px; font-weight: 900; margin-bottom: 6px }

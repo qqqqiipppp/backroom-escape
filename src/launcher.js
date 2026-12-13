@@ -74,19 +74,16 @@ function render() {
   } else {
     const U = ctx.catalog.units, selUnit = U.find(u => u.id === sel.unit);
     if (step === 'unit') { // ① 단원 고르기
-      if (fixed) h += `<div class="step">1 / 2</div><div class="hd">선생님이 고른 단원</div><div class="now">${esc(unitLabel(U.find(u => u.id === fixed)))}</div>`;
-      else {
-        h += '<div class="step">1 / 2</div><div class="hd">어떤 단원 문제를 풀까요?</div>';
-        h += selectHtml('grade', '학년', gradeOptions(U).map(g => [g, `${g}학년`]), sel.grade, false);
-        h += selectHtml('sem', '학기', sel.grade ? semOptions(U, sel.grade).map(s => [s, s ? `${s}학기` : '1·2학기 통합']) : [], sel.sem, !sel.grade);
-        h += selectHtml('subject', '과목', sel.sem != null ? subjectOptions(U, sel.grade, sel.sem).map(x => [x, x]) : [], sel.subject, sel.sem == null);
-        h += selectHtml('unit', '단원', sel.subject ? unitOptions(U, sel.grade, sel.sem, sel.subject).map(u => [u.id, u.ready ? u.title : `${u.title} (준비 중)`, !u.ready]) : [], sel.unit, !sel.subject);
-      }
+      // QR 링크(?pack=)로 들어와도 같은 선택 화면: 링크의 단원이 미리 골라져 있고 그 자리에서 바꿀 수 있음
+      h += '<div class="step">1 / 2</div><div class="hd">어떤 단원 문제를 풀까요?</div>';
+      h += selectHtml('grade', '학년', gradeOptions(U).map(g => [g, `${g}학년`]), sel.grade, false);
+      h += selectHtml('sem', '학기', sel.grade ? semOptions(U, sel.grade).map(s => [s, s ? `${s}학기` : '1·2학기 통합']) : [], sel.sem, !sel.grade);
+      h += selectHtml('subject', '과목', sel.sem != null ? subjectOptions(U, sel.grade, sel.sem).map(x => [x, x]) : [], sel.subject, sel.sem == null);
+      h += selectHtml('unit', '단원', sel.subject ? unitOptions(U, sel.grade, sel.sem, sel.subject).map(u => [u.id, u.ready ? u.title : `${u.title} (준비 중)`, !u.ready]) : [], sel.unit, !sel.subject);
       if (ctx.loading) h += '<div class="now small">문제를 불러오는 중…</div>';
-      if (ctx.packError && ctx.packFor === sel.unit) h += `<div class="warn">이 단원 문제를 불러오지 못했어요.</div><button class="openUnit" data-act="retryPack">다시 시도</button>${fixed ? '<a href="?">단원 직접 고르기</a>' : ''}`;
+      if (ctx.packError && ctx.packFor === sel.unit) h += `<div class="warn">이 단원 문제를 불러오지 못했어요.</div><button class="openUnit" data-act="retryPack">다시 시도</button>`;
       const vu = validateUnit(sel, ctx);
       h += `<button class="openUnit next" data-act="confirmUnit"${vu.ok ? '' : ' disabled'}>이 단원으로 정하기 ▶</button>`;
-      if (fixed) h += '<a href="?">다른 단원 고르기</a>';
       h += '<a href="teacher.html">선생님: 단원 QR 만들기</a>';
     } else { // ② 테마·난이도
       h += `<div class="step">2 / 2</div><div class="picked"><span>고른 단원</span><b>${esc(unitLabel(selUnit))}</b><a href="#" data-act="back">단원 바꾸기</a></div>`;
