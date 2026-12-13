@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // 모델 꼭짓점은 meshopt로 압축해 둠 (tools/compress-glb.mjs)
 const cache = new Map();
 export function loadModel(path) {
   if (!cache.has(path)) {

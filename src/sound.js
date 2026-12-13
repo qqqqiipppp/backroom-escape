@@ -304,6 +304,7 @@ export const sfx = {
   rope: () => noise(0.25, 1600, 0.06),                                    // 줄 마찰
   chain: () => { noise(0.03, 3500, 0.05); tone(2200, 0.02, { type: 'square', vol: 0.015 }); }, // 자전거 체인 딸깍
   bell: () => { tone(2100, 0.6, { vol: 0.06 }); tone(2650, 0.5, { vol: 0.04 }); tone(2100, 0.6, { vol: 0.06, at: 0.18 }); tone(2650, 0.5, { vol: 0.04, at: 0.18 }); }, // 따르릉
+  spotted: () => { tone(880, 0.1, { type: 'triangle', vol: 0.09 }); tone(1320, 0.16, { type: 'triangle', vol: 0.09, at: 0.09 }); }, // 비키가 발견함 (짧고 밝게, 무섭지 않게)
   doorBell: () => { tone(1500, 0.5, { vol: 0.05 }); tone(1900, 0.5, { vol: 0.04, at: 0.12 }); },
   train: () => { [0, 0.5].forEach(a => tone(520, 0.45, { type: 'triangle', vol: 0.08, at: a })); noise(1.5, 200, 0.2, 0.6); }, // 출발 기적 + 덜컹
 };

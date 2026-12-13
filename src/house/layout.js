@@ -160,7 +160,7 @@ export const NPCS = [
 
 // 추격자 유형 (상호작용 캐릭터와 별개). 통과 가능 크기·계단·가구 위·비행을 데이터로 관리
 export const CHASER_TYPES = {
-  large: { label: '누나', r: 0.20, h: 1.65, speed: 0.55, stairs: true, onFurniture: false, fly: false, color: 0x8a3a3a },
+  large: { label: '비키', r: 0.20, h: 1.65, speed: 0.55, stairs: true, onFurniture: false, fly: false, color: 0x8a3a3a },
   medium: { label: '중간 추격자', r: 0.09, h: 0.18, speed: 0.6, stairs: true, onFurniture: true, fly: false, color: 0x8a6a3a }, // 가구 위 이동은 아직 미구현(데이터만)
   small: { label: '바퀴벌레', r: 0.035, h: 0.016, speed: 0.5, stairs: true, onFurniture: false, fly: false, color: 0x5a5a6a },
   flyer: { label: '나는 추격자', r: 0.08, h: 0.1, speed: 0.7, stairs: false, onFurniture: false, fly: true, color: 0x3a5a8a }, // 비행은 아직 미구현(데이터만)

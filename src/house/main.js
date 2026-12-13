@@ -90,6 +90,15 @@ function label(text, color = '#fff3dc', bg = 'rgba(40,30,22,.85)') {
   return s;
 }
 
+// 비키가 학생을 발견하면 머리 위에 잠깐 느낌표 (멈춰 바라본 뒤 쫓아온다는 신호)
+function spotMark() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.fillStyle = '#ffd34d'; g.strokeStyle = '#5a3a10'; g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 27, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = '#5a3a10'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 32, 35);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+  s.scale.set(0.3, 0.3, 1); s.visible = false; return s;
+}
+
 // ---------- 문제 기물 표시 ----------
 const markGeo = new THREE.OctahedronGeometry(0.03);
 const markers = {};
@@ -127,6 +136,7 @@ const chasers = makeChasers(Wd, arr.chasers, rnd, cfg.diff); // 난이도별 속
 await Promise.all(chasers.map(async c => {
   c.g = await actor(c.type === 'large' ? 'vicky' : 'american-roach', c.def.h);
   scene.add(c.g);
+  if (c.type === 'large') { c.mark = spotMark(); c.mark.position.y = new THREE.Box3().setFromObject(c.g).max.y - c.g.position.y + 0.14; c.g.add(c.mark); c.spotT = 0; c.lastMode = c.mode; } // 발견 신호 (느낌표)
 }));
 const sawol = await actor('sawol', .56);
 const walkDog = animatePet(sawol,petMotion(housePetGrid(Wd),true,makeRng(seed^31)),()=>.015);
@@ -547,6 +557,11 @@ function frame(now) {
     // Lift the insect above the model's floor and rug, which sit above the physics plane.
     const surface = Math.abs(c.y)<.01 || Math.abs(c.y-LEVELS.U)<.01 || Math.abs(c.y-LEVELS.B)<.01;
     c.g.position.set(c.x, c.y + (surface && c.type==='small' ? .023 : 0), c.z); if (c.yaw !== undefined) c.g.rotation.y = c.yaw;
+    if (c.mark) {
+      if (c.mode === 'chase' && c.lastMode !== 'chase') { c.spotT = 1.6; if (Math.abs(c.y - body.y) < 1.2) sfx.spotted(); }
+      c.lastMode = c.mode; c.spotT = Math.max(0, c.spotT - dt);
+      c.mark.visible = c.noticeT > 0 || c.spotT > 0;
+    }
   }
   // 표시: 기물 표지(가까운 것만), 버튼 글자
   const t = active && !ride ? lookTarget() : null;
