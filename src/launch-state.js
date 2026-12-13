@@ -38,7 +38,8 @@ export const packUsable = p => !!p && Array.isArray(p.main) && Array.isArray(p.s
 
 // 시작해도 되는지 한곳에서 검사. ctx = { catalog, catalogError, packFor, pack, packError, loading, themes }
 // → { ok, reason } (reason: 화면에 보여 줄 다음 할 일)
-export function validate(sel, ctx) {
+// 1단계(단원 확정) 조건: 단원이 있고 준비됐고 문제를 불러왔음
+export function validateUnit(sel, ctx) {
   if (ctx.catalogError) return { ok: false, reason: '단원 목록을 불러오지 못했어요.' };
   if (!ctx.catalog) return { ok: false, reason: '단원 목록을 불러오는 중이에요.' };
   const unit = ctx.catalog.units.find(u => u.id === sel.unit);
@@ -48,6 +49,13 @@ export function validate(sel, ctx) {
   if (ctx.loading) return { ok: false, reason: '문제를 불러오는 중이에요.' };
   if (ctx.packError || ctx.packFor !== sel.unit) return { ok: false, reason: '문제를 불러오지 못했어요.' };
   if (!packUsable(ctx.pack)) return { ok: false, reason: '이 단원 문제 자료가 비어 있어요.' };
+  return { ok: true, reason: '' };
+}
+// 2단계(게임 시작) 조건: 단원 조건 + 테마·문항 수·난이도
+export function validate(sel, ctx) {
+  const u = validateUnit(sel, ctx);
+  if (!u.ok) return u;
+  const unit = ctx.catalog.units.find(x => x.id === sel.unit);
   const theme = ctx.themes.find(t => t.id === sel.theme);
   if (!sel.theme) return { ok: false, reason: '테마를 골라 주세요.' };
   if (!theme || !theme.ready) return { ok: false, reason: '아직 준비 중인 테마예요.' };

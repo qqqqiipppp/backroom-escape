@@ -53,3 +53,15 @@ test('고를 수 있는 값은 준비된 단원 기준', () => {
   assert.equal(packUsable(null), false);
   assert.equal(packUsable(pack), true);
 });
+
+test('두 단계 시작: 단원 조건(validateUnit)은 테마·난이도와 무관, 게임 시작은 둘 다 필요', async () => {
+  const { validateUnit, validate } = await import('../src/launch-state.js');
+  const catalog = { units: [{ id: 'u1', ready: true, grade: 4, sem: 1, subject: '수학' }] };
+  const pack = { main: Array(20).fill({}), sub: Array(40).fill({}) };
+  const ctx = { catalog, pack, packFor: 'u1', themes: [{ id: 'attic', ready: true }] };
+  const none = { unit: 'u1', theme: null, diff: null };
+  assert.equal(validateUnit(none, ctx).ok, true, '단원만 골라도 1단계 통과');
+  assert.equal(validate(none, ctx).ok, false, '테마·난이도 없으면 시작 못 함');
+  assert.equal(validateUnit({ unit: null }, ctx).ok, false);
+  assert.equal(validateUnit(none, { ...ctx, loading: true }).ok, false, '문제 불러오는 중에는 확정 못 함');
+});
