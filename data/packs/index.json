@@ -363,7 +363,7 @@
    "sem": 1,
    "subject": "과학",
    "title": "지층과 화석",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s5-1-2",
@@ -371,7 +371,7 @@
    "sem": 1,
    "subject": "과학",
    "title": "빛의 성질",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s5-1-3",
@@ -379,7 +379,7 @@
    "sem": 1,
    "subject": "과학",
    "title": "용해와 용액",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s5-1-4",
@@ -387,7 +387,7 @@
    "sem": 1,
    "subject": "과학",
    "title": "우리 몸의 구조와 기능",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s5-2-1",
@@ -395,7 +395,7 @@
    "sem": 2,
    "subject": "과학",
    "title": "혼합물의 분리",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s5-2-2",
@@ -403,7 +403,7 @@
    "sem": 2,
    "subject": "과학",
    "title": "날씨와 우리 생활",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s5-2-3",
@@ -411,7 +411,7 @@
    "sem": 2,
    "subject": "과학",
    "title": "열과 우리 생활",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s5-2-4",
@@ -419,7 +419,7 @@
    "sem": 2,
    "subject": "과학",
    "title": "자원과 에너지",
-   "ready": false
+   "ready": true
   },
   {
    "id": "s6-1-1",
@@ -532,6 +532,102 @@
    "subject": "사회",
    "title": "다양한 환경과 삶의 모습",
    "ready": true
+  },
+  {
+   "id": "c5-1-1",
+   "grade": 5,
+   "sem": 1,
+   "subject": "사회",
+   "title": "우리나라 국토 여행",
+   "ready": false
+  },
+  {
+   "id": "c5-1-2",
+   "grade": 5,
+   "sem": 1,
+   "subject": "사회",
+   "title": "우리나라 지리 탐구",
+   "ready": false
+  },
+  {
+   "id": "c5-1-3",
+   "grade": 5,
+   "sem": 1,
+   "subject": "사회",
+   "title": "법과 인권의 보장",
+   "ready": false
+  },
+  {
+   "id": "c5-2-1",
+   "grade": 5,
+   "sem": 2,
+   "subject": "사회",
+   "title": "유적과 유물로 살펴본 옛 사람들의 생활",
+   "ready": false
+  },
+  {
+   "id": "c5-2-2",
+   "grade": 5,
+   "sem": 2,
+   "subject": "사회",
+   "title": "달라지는 시대, 변화하는 생활 모습",
+   "ready": false
+  },
+  {
+   "id": "c5-2-3",
+   "grade": 5,
+   "sem": 2,
+   "subject": "사회",
+   "title": "식민 통치와 저항, 전쟁이 바꾼 사회와 생활",
+   "ready": false
+  },
+  {
+   "id": "c6-1-1",
+   "grade": 6,
+   "sem": 1,
+   "subject": "사회",
+   "title": "평화 통일을 위한 노력, 민주화와 산업화",
+   "ready": false
+  },
+  {
+   "id": "c6-1-2",
+   "grade": 6,
+   "sem": 1,
+   "subject": "사회",
+   "title": "민주주의와 시민 참여",
+   "ready": false
+  },
+  {
+   "id": "c6-1-3",
+   "grade": 6,
+   "sem": 1,
+   "subject": "사회",
+   "title": "지구, 대륙 그리고 국가들",
+   "ready": false
+  },
+  {
+   "id": "c6-2-1",
+   "grade": 6,
+   "sem": 2,
+   "subject": "사회",
+   "title": "세계의 자연환경",
+   "ready": false
+  },
+  {
+   "id": "c6-2-2",
+   "grade": 6,
+   "sem": 2,
+   "subject": "사회",
+   "title": "시장경제와 국가 간 거래",
+   "ready": false
+  },
+  {
+   "id": "c6-2-3",
+   "grade": 6,
+   "sem": 2,
+   "subject": "사회",
+   "title": "지구촌 사람들",
+   "ready": false
   }
  ]
 }
