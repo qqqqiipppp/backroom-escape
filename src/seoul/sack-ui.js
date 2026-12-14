@@ -15,6 +15,9 @@ export function createSackUI({ touch, makeTilt, sfx, onEnd }) {
       #sack .sk{margin-top:29vh;background:linear-gradient(#422619fa,#261610fa);border:3px solid #ffcd76;box-shadow:0 0 0 6px #351808,0 12px 30px #180900aa;border-radius:26px}
       #sack .st{letter-spacing:-1px;color:#fff0c8}
       #sack .st:before,#sack .st:after{content:' ✦ ';color:#efa345}
+      #sack .bar{position:relative}
+      #sack .bar:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(100% - 3px),#533218 0) 0 0 / calc(100% / ${SACK.swings}) 100%}
+      #sack .time.urgent{color:#ff9973}
       #sack .bar i{background:repeating-linear-gradient(115deg,#3cb89c 0 14px,#60d3ac 14px 28px)}
       #sack .tb button,#sack .choose button{border:2px solid #ffc877;background:#69391d;box-shadow:0 5px #140c08}
       #sack .choose .main,#sack:has(.l.go) .bl,#sack:has(.r.go) .br{background:#ffcb66;color:#321909;font-weight:bold}
@@ -22,7 +25,7 @@ export function createSackUI({ touch, makeTilt, sfx, onEnd }) {
       @media(max-height:460px){#sack .sk{margin-top:14vh;padding:10px 18px}}
     </style><canvas></canvas><div class="sk wood">
       <div class="st">망태할배에게 붙잡혔어요!</div>
-      <div class="ss">7초 안에 망태를 좌우로 흔들어 빠져나가요!</div>
+      <div class="ss">${SACK.time}초 안에 좌우로 번갈아 ${SACK.swings}번 흔들어요!</div>
       <div class="choose"></div>
       <div class="play">
         <div class="dirs"><b class="l">◀</b><div class="bar"><i></i></div><b class="r">▶</b></div>
@@ -120,7 +123,8 @@ export function createSackUI({ touch, makeTilt, sfx, onEnd }) {
     const tiltOn = mode === 'tilt';
     root.classList.toggle('sk-tilt', tiltOn);
     $('.bar i').style.width = `${Math.round(s.gauge * 100)}%`;
-    $('.time').textContent = phase === 'wait' || s.paused ? '센서를 준비하고 있어요…' : `남은 시간 ${Math.ceil(s.t)}초`;
+    $('.time').textContent = phase === 'wait' || s.paused ? '센서를 준비하고 있어요…' : `흔들기 ${s.swings}/${SACK.swings}　·　남은 시간 ${Math.ceil(s.t)}초`;
+    $('.time').classList.toggle('urgent', s.t <= 2 && !s.paused);
     const want = nextSide(s);
     $('.l').classList.toggle('go', want <= 0); $('.r').classList.toggle('go', want >= 0);
     if (shownT < 0) $('.guide').textContent = tiltOn ? '태블릿을 좌우로 기울여 탈출하세요!' : touch ? '◀ ▶ 버튼을 번갈아 눌러 탈출하세요!' : 'A·D 키나 ← → 키를 번갈아 눌러 탈출하세요!';

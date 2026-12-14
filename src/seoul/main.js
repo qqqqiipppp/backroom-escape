@@ -736,7 +736,12 @@ function frame(now) {
     const rv = wisp.mode === 'reveal', k = rv ? Math.min(1, wisp.t / 0.6) : 0;
     for (const m of wispMats) m.opacity = wisp.alpha;
     wispFx.piece.material.opacity = wisp.alpha * (1 - k); wispFx.piece.scale.set(0.44 * (1 - 0.6 * k), 0.22 * (1 - 0.6 * k), 1); // 정체를 드러내면 조각이 타 없어짐
-    wispFx.halo.material.opacity = wisp.alpha * (0.55 + 0.2 * Math.sin(now * 0.006)) * (rv ? 1.6 : 1); wispFx.halo.scale.setScalar(rv ? 1.3 + 0.9 * k : 1.3);
+    wispFx.halo.material.opacity = wisp.alpha * (0.32 + 0.1 * Math.sin(now * 0.006)) * (rv ? 1.5 : 1); wispFx.halo.scale.setScalar(rv ? 1.3 + 0.9 * k : 1.3);
+    const flash = rv ? Math.min(1, wisp.t / 1.25) : 0;
+    wispFx.burst.visible = flash > 0 && flash < 1;
+    wispFx.burst.material.opacity = Math.sin(Math.PI * flash);
+    wispFx.burst.material.rotation = flash * 1.4;
+    wispFx.burst.scale.setScalar(.62 + flash * 1.35);
     wispMesh.tick(active ? dt : 0);
   }
   if (active) tickTiffin(town.tiffin, dt);

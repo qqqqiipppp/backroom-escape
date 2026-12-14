@@ -76,6 +76,24 @@ export function wispLure(char = '울') {
   const glow = canvasTex(64, 64, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(150,210,255,.9)'); r.addColorStop(0.4, 'rgba(70,140,255,.35)'); r.addColorStop(1, 'rgba(40,80,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); });
   const halo = new T.Sprite(new T.SpriteMaterial({ map: glow, blending: T.AdditiveBlending, transparent: true, depthWrite: false }));
   halo.scale.setScalar(1.3); g.add(halo); g.halo = halo;
+  halo.position.y = .28;
+  // The false ticket breaks into two curved trails and scattered stars.
+  const flare = canvasTex(256,256,c=>{
+    c.translate(128,128);
+    for(let i=0;i<12;i++){
+      c.rotate(Math.PI/6);
+      const r=i%3===0?15:6, y=-(i%2?88:108);
+      c.fillStyle=i%3===0?'#fff4ab':'#83fff6';
+      c.beginPath(); c.moveTo(0,y-r); c.lineTo(r*.32,y);
+      c.lineTo(0,y+r); c.lineTo(-r*.32,y); c.fill();
+      if(i%6===0){
+        c.strokeStyle='#afffff'; c.lineWidth=3;
+        c.beginPath(); c.arc(0,0,92,.12,1.43); c.stroke();
+      }
+    }
+  });
+  const burst = new T.Sprite(new T.SpriteMaterial({map:flare,transparent:true,depthWrite:false}));
+  burst.position.y=.33; g.add(burst); g.burst=burst;
   // Eight rising embers share a single draw call and follow the reveal flare.
   const positions=new T.BufferAttribute(new Float32Array(24),3);
   const sparks=new T.Points(new T.BufferGeometry().setAttribute('position',positions),

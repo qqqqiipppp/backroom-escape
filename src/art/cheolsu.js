@@ -61,6 +61,7 @@ export function makeCheolsu() {
   const arms = [-1, 1].map(s => {
     const arm = new T.Group(); arm.name = s < 0 ? 'ArmL' : 'ArmR'; arm.position.set(s * 0.175, 0.82, 0); root.add(arm);
     const sl = mesh(new T.CylinderGeometry(0.058, 0.064, 0.11, 12), shirt, 0, -0.045, 0, arm); sl.rotation.z = s * 0.08;
+    mesh(new T.CylinderGeometry(.065,.065,.016,12),shorts,s*.004,-.093,0,arm).rotation.z=s*.08;
     cap(0.038, 0.17, skin, s * 0.008, -0.2, 0, arm);
     mesh(new T.SphereGeometry(0.046, 12, 10), skin, s * 0.01, -0.33, 0.005, arm);
     arm.rotation.z = s * 0.12;
@@ -79,6 +80,22 @@ export function makeCheolsu() {
     fringe.scale.set(.83,1.27,.72);
     fringe.rotation.set(-.48,0,i<2?-.49:.35);
   }
+  // 동네 야구단 모자. 앞머리를 살짝 덮도록 챙을 올린다.
+  const hat = new T.Group(); head.add(hat);
+  hat.position.y = .081; hat.rotation.set(-.13, -.13, -.065);
+  const red = std(0xc33e2a);
+  const crown = mesh(new T.SphereGeometry(.222,28,10,0,Math.PI*2,0,Math.PI/2),red,0,0,0,hat);
+  crown.scale.y = .72;
+  const bill = mesh(new T.SphereGeometry(1,24,8),shorts,0,.007,.18,hat);
+  bill.scale.set(.188,.015,.134);
+  mesh(new T.SphereGeometry(.019,10,6),sock,0,.16,0,hat);
+  const star = new T.Shape();
+  for(let i=0;i<10;i++){
+    const a=i*Math.PI/5, r=i%2?.023:.048;
+    star[i?'lineTo':'moveTo'](Math.sin(a)*r,Math.cos(a)*r);
+  }
+  star.closePath();
+  mesh(new T.ShapeGeometry(star),sock,0,.073,.204,hat).rotation.x=-.58;
   // Canvas satchel with a contrasting flap and brass clasp.
   const bag=std(0xa32f22), flap=std(0xd35031), brass=std(0xf5b642);
   mesh(new RoundedBoxGeometry(.286,.274,.128,2,.032),bag,0,.732,-.145,body);
@@ -103,6 +120,7 @@ export function makeCheolsu() {
     arms[0].rotation.x = -swing * 0.8; arms[0].rotation.z = -0.12;
     arms[1].rotation.x = swing * 0.8 * (1 - wave); arms[1].rotation.z = 0.12 + wave * (2.5 + 0.35 * Math.sin(t * 12)); // 오른손을 들어 흔듦
     const lookYaw = f.state === 'look' ? Math.sin(f.look * 1.6) * 0.6 : 0; // 멈추면 고개를 좌우로 둘러봄
+    head.rotation.x = .12*wave*Math.sin(t*5) + (f.state === 'talk' ? .075*Math.sin(t*6) : 0);
     head.rotation.y = T.MathUtils.damp(head.rotation.y, lookYaw, 5, dt);
     head.rotation.z = f.state === 'talk' || f.state === 'watch' ? Math.sin(t * 1.5) * 0.05 : 0;
   }
