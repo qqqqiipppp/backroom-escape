@@ -355,6 +355,27 @@
   body.seoul #items .wipe { right: 328px } body.seoul #items .wipe .ico { font-size: 28px }
   #trainWindow { display: none }
   #trainWindow.on { display: block; position: fixed; inset: 0; border: 70px solid #3a5a4a; border-radius: 40px; box-shadow: inset 0 0 0 10px #2a3a32; pointer-events: none; z-index: 3 }
+  /* Three in-game photographs. The overlapping clips leave no hairline on scaled tablets. */
+  #start { isolation:isolate; background:#211610 }
+  #start .panorama, #start .panorama i, #start .panorama:after { position:absolute;inset:0;pointer-events:none }
+  #start .panorama { z-index:-1;overflow:hidden;background:#f9d597 }
+  #start .panorama i { background:center/cover no-repeat }
+  #start .panorama i:first-child {right:61%;background-image:url("./assets/title/attic.webp");clip-path:polygon(0 0,100% 0,73% 100%,0 100%);filter:brightness(1.48)}
+  #start .panorama i:nth-child(2) {left:28.65%;right:27.65%;background-image:url("./assets/title/house.webp");clip-path:polygon(24.15% 0,100% 0,75.85% 100%,0 100%)}
+  #start .panorama i:last-child {left:62%;background-position:96% top;background-image:url("./assets/title/seoul.webp");clip-path:polygon(27.75% 0,100% 0,100% 100%,0 100%)}
+  #start .panorama:after {content:"";background:linear-gradient(0deg,#160e09e6,transparent 48%),linear-gradient(90deg,#160e0966,transparent 45%),linear-gradient(180deg,#170c0659,transparent 28%)}
+  #start h1 {top:9%;left:5%;font-size:94px;letter-spacing:-.065em;transform:rotate(-4deg);color:#fff1cb;text-shadow:0 5px #aa541f,0 9px #402210,0 12px 22px #130b07}
+  #start #startHelp {top:auto;bottom:19%;left:5%;font-size:21px;max-width:38%;word-break:keep-all;text-shadow:0 2px 5px black,0 0 10px black}
+  #start #startWhy {top:auto;bottom:9%;left:5%;max-width:42%;word-break:keep-all;text-shadow:0 2px 4px black}
+  #start:not(.stepUnit) #startHelp { bottom:29% }
+  #start #startBtn { top:auto;bottom:16%;left:5% }
+  #start #unitBox {right:3%;background:rgba(35,23,16,.75);box-shadow:0 1px 0 #ffe1a34d inset,0 12px 32px #170b064d;top:auto!important;bottom:7%;max-height:86%}
+  #start.stepUnit #unitBox {width:min(36%,480px);padding:22px 25px;top:auto!important}
+  #start.stepUnit #unitBox .hd {font-size:26px}
+  #start.stepUnit #unitBox select {height:56px;font-size:21px;min-width:0;background:#251912d9}
+  #start.stepUnit #unitBox label {font-size:21px}
+  #start.stepUnit #unitBox .openUnit.next {height:62px;font-size:23px}
+  @media(max-aspect-ratio: 4/3){#start.stepUnit #unitBox{width:43%} #start h1{font-size:74px}}
 </style>
 <script type="importmap">
 { "imports": {
@@ -395,6 +416,7 @@
 <div id="trainWindow"></div>
 <div id="tiltBox"><div class="tt"></div><div class="tb"><button id="leanL">◀</button><button id="tiltTouch">터치로 조작하기</button><button id="leanR">▶</button></div></div>
 <div id="start">
+  <div class="panorama" aria-hidden="true"><i></i><i></i><i></i></div>
   <h1>대탈출!</h1>
   <p id="startHelp">화면 왼쪽을 밀어 걷고, 끝까지 밀면 달려요. 오른쪽을 밀어 둘러봐요.<br>물건 앞에서는 조사하기를 눌러요.</p>
   <button id="startBtn" disabled>게임 시작</button>
