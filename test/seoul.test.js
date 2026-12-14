@@ -211,18 +211,6 @@ test('0·음수 시간 간격에도 위치가 NaN이 되지 않음', () => {
 });
 
 import {neighborsOutside, dropPoint} from '../src/seoul/street.js';
-test('거리 자전거 지급은 가게와 공유하며 배달 힌트는 두고 온 물건 우선',()=>{
-  const game=mk(1), town=makeTown(), [collector,delivery]=neighborsOutside;
-  assert.match(talk(collector,game,town).text,/빌려/);
-  assert.equal(town.bike.owned,true);
-  assert.doesNotMatch(talk(NPCS.find(n=>n.role==='bike'),game,town).text,/빌려/);
-  const o=game.objects.find(o=>o.kind==='furniture'&&o.room==='stationery');
-  o.solved=true;
-  assert.ok(talk(delivery,game,town).text.includes(o.item));
-  o.picked=true;
-  assert.ok(!talk(delivery,game,town).text.includes(o.item));
-});
-
 test('만물 문구상 공책은 진열대 바깥의 손 닿는 바닥에 나온다',()=>{
   const o=mk(123).objects.find(o=>o.name==='공책 진열대');
   const player={x:6.06,z:3.31}, boxes=interiorBoxes('stationery');

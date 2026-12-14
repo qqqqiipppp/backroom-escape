@@ -64,17 +64,9 @@ export function talk(npc, game, town) {
       const r = reward(game); if (r) st.used = true;
       return { title, text: r === 'heart' ? '하트를 1개 채워 줄게요.' : r === 'shield' ? '하트가 가득하네요. 쉴드를 하나 줄게요.' : '하트도 쉴드도 가득해요!' };
     }
-    case 'delivery': {
-      const loose=game.objects.find(o=>o.kind==='furniture' && o.solved && !o.picked);
-      if(loose)return {title,text:byId(loose.room).name+'에 두고 온 게 있구나! '+loose.name+' 앞에서 '+loose.item+'부터 챙기렴.'};
-      const next=CLUE_ORDER.find(id=>town.entered.has(id)&&!mainOf(game,id)?.solved)
-        ?? CLUE_ORDER.find(id=>!mainOf(game,id)?.solved);
-      if(!next)return {title,text:'조각을 다 모았구나! 큰길 동쪽 기차역으로 가 보렴.'};
-      return {title,text:'오늘은 '+byId(next).name+'에 연탄을 배달했단다. 거기 기차표 조각이 남아 있어. 가구 두 곳에서 재료를 챙기렴.'};
-    }
     case 'bike':
       if (!town.bike.owned) { town.bike.owned = true; return { title, text: '자전거를 빌려 줄게요! 이번 판 내내 써도 돼요.\n밖에서 자전거 버튼(B)으로 타고 내려요. 건물에 들어가면 자동으로 보관돼요.' }; }
-      if(npc.id==='collector')return {title,text:n===CLUE_ORDER.length?'기차역은 큰길 동쪽 끝이란다. 역 앞에서 자전거를 내리렴.':'넓은 길에서 자전거를 타렴. 아직 못 찾은 조각은 '+(CLUE_ORDER.length-n)+'개야. 연탄 배달 아저씨에게 길을 물어봐!'};
+      if(npc.id==='collector')return {title,text:n===CLUE_ORDER.length?'기차역은 큰길 동쪽 끝이란다. 역 앞에서 자전거를 내리렴.':'넓은 길에서 자전거를 타렴. 아직 못 찾은 조각은 '+(CLUE_ORDER.length-n)+'개야. 만물 문구상 주인에게 길을 물어봐!'};
       return { title, text: '자전거는 잘 타고 있지요? 밖에서 타요.' };
     case 'hint': {
       const left = CLUE_ORDER.filter(id => !mainOf(game, id)?.solved);

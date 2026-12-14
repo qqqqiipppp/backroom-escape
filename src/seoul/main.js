@@ -26,6 +26,9 @@ import * as ui from '../ui.js?v=armor';
 import { rollSack } from './sack.js'; // [12-14] 망태 탈출 미니게임
 import { createSackUI } from './sack-ui.js';
 import { makeTilt } from '../house/tilt.js';
+import { createBriquette } from './briquette.js'; // [12-14] 연탄 괴물 · 검댕
+import { createSootUI } from './soot-ui.js';
+import { isEvening } from './night.js';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 if (TOUCH) document.body.classList.add('touch');
@@ -207,6 +210,10 @@ const heart = petHeart();
 neighbors[0].add(heart);
 const walkCat = animatePet(neighbors[0], eve, heightAt);
 for (const c of chasers) trackMotion(c, 'mangtae', c.mesh, { maxSpeed: c.speed });
+// [12-14] 연탄 괴물: 낮에만 골목을 돌아다님, 부딪히면 검댕 (체력 피해 없음). 모형은 assets/cast/briquette.glb 그대로
+const briq = createBriquette(grids.out, makeRng(seed ^ 0xb71c));
+const briqMesh = await actor('briquette', 1.35); outdoor.add(briqMesh);
+const briqMats = []; briqMesh.traverse(m => { if (m.isMesh) briqMats.push(m.material); });
 trackMotion(eve, 'eve', neighbors[0], { maxSpeed: 2.6 });
 
 let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
@@ -215,6 +222,10 @@ const sackRnd = makeRng(seed ^ 0x5ac4); // 망태할배 피격 분기 (시드 �
 const warnEl = $('warn'); let warnT = 0;
 function warn(text, sec = 2.5) { warnEl.textContent = text; warnEl.style.opacity = 1; warnT = sec; }
 const sack = createSackUI({ touch: TOUCH, makeTilt, sfx, onEnd: endSack });
+let wipeMode = false; // PC: 검댕 닦기 모드 (마우스 커서로 문지름, 이동은 그대로)
+const soot = createSootUI({ view: $('view'), rnd: makeRng(seed ^ 0x5007), sfx, busy: () => ui.isOpen() || sack.active || !!pausedAt || !startTime,
+  onWipeMode: on => { wipeMode = on; document.body.classList.toggle('wiping', on); if (on) { if (!TOUCH) controls.unlock(); warn('마우스로 검댕을 문질러 닦아요. 다 닦거나 Q를 다시 누르면 돌아와요.', 2.6); } else if (!TOUCH && !inUI && !pausedAt && startTime) controls.lock(); updateStatus(); },
+  onClear: () => { warn('검댕을 깨끗이 닦았어요!', 1.8); updateStatus(); } });
 const josa = (w, a = '을', b = '를') => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b);
 const placeName = id => id === 'out' ? '동네' : byId(id).name;
 function updateStatus() {
@@ -228,6 +239,7 @@ function updateStatus() {
   if (game.shield) hearts.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="shield"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>');
   $('items').innerHTML = '';
   if (town.bike.owned) { const b = document.createElement('button'); b.className = 'bike' + (town.bike.riding ? ' on' : ''); b.innerHTML = `<span class="ico">🚲</span><span>${town.bike.riding ? '내리기' : '자전거'}<small class="hotkey"> (B)</small></span>`; b.onclick = e => { e.stopPropagation(); toggleBike(); }; $('items').append(b); }
+  if (soot.active && !TOUCH) { const b = document.createElement('button'); b.className = 'wipe' + (wipeMode ? ' on' : ''); b.innerHTML = `<span class="ico">🧽</span><span>${wipeMode ? '그만' : '닦기'}<small class="hotkey"> (Q)</small></span>`; b.onclick = e => { e.stopPropagation(); soot.togglePc(); }; $('items').append(b); }
   drawParts();
 }
 function drawParts() {
@@ -278,7 +290,7 @@ export const session = {
     if (!TOUCH) controls.lock(); else playing = true;
   },
 };
-controls.addEventListener('unlock', () => { if (!inUI) session.pause(); });
+controls.addEventListener('unlock', () => { if (!inUI && !wipeMode) session.pause(); });
 document.addEventListener('pointerlockerror', () => { if (startTime && !pausedAt) { pausedAt = performance.now(); session.onPause?.(); } });
 $('restartBtn').addEventListener('click', e => {
   e.stopPropagation();
@@ -288,7 +300,7 @@ $('restartBtn').addEventListener('click', e => {
 });
 function openUI() { inUI = true; keys.clear(); if (!TOUCH) controls.unlock(); }
 function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
-const canAct = () => (controls.isLocked || playing) && !!startTime && !pausedAt && !ui.isOpen() && !sack.active && !game.escaped && game.hearts > 0 && !town.transit && !ending;
+const canAct = () => (controls.isLocked || playing || wipeMode) && !!startTime && !pausedAt && !ui.isOpen() && !sack.active && !game.escaped && game.hearts > 0 && !town.transit && !ending;
 const playMinutes = now => startTime ? ((pausedAt || now) - startTime) / 60000 : 0;
 
 // ---------- 출입 (문 움직임 + 0.4초 전환) ----------
@@ -486,6 +498,9 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE' && !e.repeat) interact();
   if (e.code === 'KeyB' && !e.repeat) toggleBike();
 });
+addEventListener('keydown', e => { // Q: 검댕 닦기 모드 (마우스 잠금이 풀린 상태에서도 받음)
+  if (e.code === 'KeyQ' && !e.repeat && !TOUCH && soot.active && startTime && !pausedAt && !ui.isOpen() && !sack.active) soot.togglePc();
+});
 addEventListener('keyup', e => keys.delete(e.code));
 const pad = setupTouch(renderer.domElement, $('stick'), $('knob'));
 let yawT = START.yaw, pitchT = 0;
@@ -601,10 +616,21 @@ function frame(now) {
       }
     }
     if (outdoor.visible && active) eve.step(dt, contacts);
+    if (!sheltered && briq.step(dt, { x: P.x, z: P.z, place: town.place }, !isEvening(hourAt(playMinutes(now))))) { // 연탄 괴물: 검댕만 (하트 그대로)
+      soot.splat(); sfx.soot(); updateStatus();
+      warn(TOUCH ? '연탄 괴물과 부딪혀 검댕이 묻었어요! 손가락으로 문질러 닦아요.' : '연탄 괴물과 부딪혀 검댕이 묻었어요! Q를 누르고 마우스로 문질러 닦아요.', 3);
+    }
     for (const c of contacts) if (invuln <= 0 && !c.distractT && !sack.active) takeHit(c); // 이브 보호(시선 분산) → 보호 시간 → 한 번에 한 명만
     guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시 (출입 직후의 짧은 보호는 표시 안 함)
   }
 
+  soot.step(dt);
+  briqMesh.visible = town.place === 'out' && !briq.gone && !ending;
+  if (briqMesh.visible) {
+    briqMesh.position.set(briq.x, heightAt(briq.x, briq.z), briq.z); briqMesh.rotation.y = briq.yaw;
+    const fading = briq.alpha < 1; for (const m of briqMats) { m.transparent = fading; m.opacity = briq.alpha; }
+    briqMesh.tick(active ? dt * (briq.state === 'idle' ? 0.5 : 1) : 0);
+  }
   updateMotionStates(active ? dt : 0);
   if (outdoor.visible) {
     walkCat(active ? dt : 0,getMotionState(eve));
@@ -668,4 +694,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};

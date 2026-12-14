@@ -3,7 +3,6 @@ import {sameSpace} from './layout.js';
 
 export const neighborsOutside = [
   {id:'collector', label:'리어카 아저씨', role:'bike', at:[23.45,44.1], height:1.61},
-  {id:'briquette', label:'연탄 배달 아저씨', role:'delivery', at:[33.44,16], height:1.56},
 ];
 
 // Prefer the face of the furniture the player solved the puzzle from.
