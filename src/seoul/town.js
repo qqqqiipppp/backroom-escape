@@ -6,7 +6,7 @@ import { chaseDiff, PROTECT } from '../chase-tuning.js';
 import { motionAction } from '../motion-state.js';
 
 export function makeTown() {
-  return { place: 'home', entered: new Set(['home']), transit: false, bike: { owned: false, riding: false }, tiffin: { owned: false, at: null, lost: false, cooldownT: 0 }, npc: {}, lastOut: null };
+  return { place: 'home', entered: new Set(['home']), transit: false, bike: { owned: false, riding: false }, tiffin: { owned: false, at: null, cooldownT: 0 }, npc: {}, lastOut: null };
 }
 export const isSafe = place => place !== 'out' && !!byId(place)?.safe;
 export const chaseable = place => place === 'out' || (byId(place)?.enter && !byId(place).safe);
@@ -119,7 +119,6 @@ export function talk(npc, game, town) {
     case 'tiffin': { // 중국집 배달원: 철가방을 빌려줌 (한 판 하나, 중복 지급 없음)
       const t = town.tiffin;
       if (!t.owned) { t.owned = true; t.at = null; return { title, text: '철가방 하나 빌려줄게!\n바닥에 내려놓으면(철가방 버튼, PC는 G) 쨍그랑 소리가 나서 근처 망태할배가 그쪽으로 가 본대.\n다시 가까이 가서 주우면 또 쓸 수 있어.' }; }
-      if (t.at && t.lost) { t.at = null; t.lost = false; return { title, text: '철가방이 손 닿지 않는 데 들어갔다고? 내가 찾아 왔어. 다시 가져가!' }; }
       if (t.at) return { title, text: `철가방은 ${t.at.place === 'out' ? '동네 길' : byId(t.at.place).name}에 내려놓았구나. 가서 주우면 다시 쓸 수 있어.` };
       return { title, text: '철가방은 잘 쓰고 있지? 망태할배가 다가오면 내려놓고 다른 쪽으로 피해!' };
     }
@@ -190,7 +189,7 @@ export function stepChaser(c, ctx, dt) {
   if (c.distractT > 0) { // 이브에게 시선 분산: 이브 쪽으로 천천히 걸어감, 이 동안 플레이어에게 피해 없음
     const g = ctx.grid(c.place);
     if ((c.retargetT -= dt) <= 0 && c.lure) { c.retargetT = 0.5; c.lureAt = { x: c.lure.x, z: c.lure.z }; c.dist = gridFlow(g, nearestCell(g, c.lure.x, c.lure.z, 3)); }
-    if (c.dist) walkFlow(c, g, dt, c.speed * 0.5);
+    if (c.dist) walkFlow(c, g, dt, c.speed * (c.lureK || 0.5)); // 이브 0.5, 철가방·도깨비불 소리 0.9
     if ((c.distractT -= dt) <= 0) { // 끝: 플레이어 위치를 알아내지 않고, 이브가 있던 쪽을 잠깐 수색한 뒤 순찰
       c.distractT = 0; c.lure = null; c.mode = 'search'; c.searchT = FOLLOW.search * c.giveUp; c.calmT = 1.5; c.alertT = 0; c.retargetT = 0.5;
       const at = c.lureAt || { x: c.x, z: c.z }; c.dist = gridFlow(g, nearestCell(g, at.x, at.z, 3));
@@ -272,7 +271,14 @@ export function backOff(c, p, grid, rnd) {
 export const DISTRACT = { time: 5 };
 export function distract(c, lure, contact = false) {
   if (c.place !== 'out' || (!contact && c.mode !== 'chase') || c.follow || c.stunT > 0 || c.opening || c.distractT > 0) return false;
-  Object.assign(c, { mode: 'distract', distractT: DISTRACT.time, lure, retargetT: 0, next: -1, alertT: 0 }); // mode가 chase가 아니므로 건물 따라 들어가기·추격 음악도 멈춤
+  Object.assign(c, { mode: 'distract', distractT: DISTRACT.time, lure, lureK: 0.5, retargetT: 0, next: -1, alertT: 0 }); // mode가 chase가 아니므로 건물 따라 들어가기·추격 음악도 멈춤
+  return true;
+}
+// 소리로 부름 (철가방·도깨비불): 같은 장소 · 따라오는 중/등장 전/기절/이미 유인 중(이브 포함)이 아닐 때. spot = {place, x, z}
+// 이브의 시선 분산과 같은 distract 상태를 씀 → 이 동안 피해 없음, 끝나면 그 자리를 잠깐 수색한 뒤 순찰
+export function lureTo(c, spot, time, k = 0.5) {
+  if (c.place !== spot.place || c.follow || c.opening || c.grace > 0 || c.stunT > 0 || c.distractT > 0) return false;
+  Object.assign(c, { mode: 'distract', distractT: time, lure: { x: spot.x, z: spot.z }, lureK: k, retargetT: 0, next: -1, alertT: 0 });
   return true;
 }
 export function sendBack(c, grid) { motionAction(c, 'attack'); const cell = nearestCell(grid, c.spawn[0], c.spawn[1], 3); [c.x, c.z] = cellPos(grid, cell); Object.assign(c, { place: 'out', cell, next: -1, stunT: 3, mode: 'patrol', dist: null, follow: null, alertT: 0, distractT: 0, lure: null }); c.hits = (c.hits || 0) + 1; } // 붙잡은 뒤 바깥 제자리(멀리)로

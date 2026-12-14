@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
-import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint } from './layout.js';
+import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
 import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
 import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, bonusQuestion, bikeAnswer, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
@@ -30,6 +30,8 @@ import { makeTilt } from '../house/tilt.js';
 import { createBriquette } from './briquette.js'; // [12-14] 연탄 괴물 · 검댕
 import { createSootUI } from './soot-ui.js';
 import { isEvening } from './night.js';
+import { TIFFIN, canDrop, placeSpot, dropTiffin, nearTiffin, pickTiffin, tickTiffin, keepReachable } from './tiffin.js'; // [12-14] 철가방
+import { tiffinModel } from './props.js';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 if (TOUCH) document.body.classList.add('touch');
@@ -215,6 +217,7 @@ for (const c of chasers) trackMotion(c, 'mangtae', c.mesh, { maxSpeed: c.speed }
 const briq = createBriquette(grids.out, makeRng(seed ^ 0xb71c));
 const briqMesh = await actor('briquette', 1.35); outdoor.add(briqMesh);
 const briqMats = []; briqMesh.traverse(m => { if (m.isMesh) briqMats.push(m.material); });
+const tiffinMesh = tiffinModel(); tiffinMesh.visible = false; scene.add(tiffinMesh);
 trackMotion(eve, 'eve', neighbors[0], { maxSpeed: 2.6 });
 
 let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
@@ -240,6 +243,8 @@ function updateStatus() {
   if (game.shield) hearts.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="shield"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>');
   $('items').innerHTML = '';
   if (town.bike.owned) { const b = document.createElement('button'); b.className = 'bike' + (town.bike.riding ? ' on' : ''); b.innerHTML = `<span class="ico">🚲</span><span>${town.bike.riding ? '내리기' : '자전거'}<small class="hotkey"> (B)</small></span>`; b.onclick = e => { e.stopPropagation(); toggleBike(); }; $('items').append(b); }
+  const tf = town.tiffin;
+  if (tf.owned) { const b = document.createElement('button'); b.className = 'tiffin' + (tf.at ? ' away' : ''); b.innerHTML = `<span class="ico"><svg viewBox="0 0 32 32" width="34" height="34"><path d="M9 9a7 6 0 0 1 14 0" fill="none" stroke="#c9ced3" stroke-width="3"/><rect x="4" y="10" width="24" height="18" rx="2" fill="#b9bec3" stroke="#6b7075" stroke-width="2"/><rect x="7" y="13" width="18" height="12" rx="1" fill="none" stroke="#7d8287" stroke-width="1.5"/><rect x="21" y="17" width="3" height="4" fill="#c9a24a"/></svg></span><span>${tf.at ? '놓아둠' : '철가방'}<small class="hotkey"> (G)</small></span>`; b.onclick = e => { e.stopPropagation(); useTiffin(); }; $('items').append(b); }
   if (soot.active && !TOUCH) { const b = document.createElement('button'); b.className = 'wipe' + (wipeMode ? ' on' : ''); b.innerHTML = `<span class="ico">🧽</span><span>${wipeMode ? '그만' : '닦기'}<small class="hotkey"> (Q)</small></span>`; b.onclick = e => { e.stopPropagation(); soot.togglePc(); }; $('items').append(b); }
   drawParts();
 }
@@ -314,6 +319,7 @@ function showPlace() {
   if (outdoor.visible) applyLight(performance.now());
   else scene.background = new THREE.Color(0x2a2420);
   scene.fog.far = town.place === 'out' ? 110 : 60;
+  const at = town.tiffin.at; if (at && (at.place === 'out' || interiors[at.place])) keepReachable(town.tiffin, pl => pl === 'out' ? outBoxes : interiors[pl].boxes, entrance, pl => pl === 'out' ? TOWN : INTERIORS[pl]); // 손 닿지 않는 곳이면 입구로
 }
 function go(to) { // to = 건물 id(들어가기) 또는 'out'(나가기)
   if (!beginTransit(town)) return; // 전환 중 중복 입력 막음
@@ -466,6 +472,7 @@ function lookTarget() {
     for (const b of BUILDINGS) if (b.enter) { const p = doorPoint(b); consider({ kind: 'door', b }, p.x, p.z, 2.0); }
     for (const n of neighborsOutside) consider(n,...n.at,2.1);
     if (eve.canPet()) consider({ kind: 'eve' }, eve.x, eve.z, EVE.petRange); // [6-D] 쓰다듬기 (문보다 가까우면 우선)
+    if (town.tiffin.at?.place === 'out') consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);
     return best;
   }
   const I = INTERIORS[town.place];
@@ -478,6 +485,7 @@ function lookTarget() {
   }
   for (const o of game.objects) if (o.room === town.place && !(o.kind === 'furniture' ? o.picked : o.solved)) consider(o, o.x, o.z, o.kind === 'furniture' ? 1.4 + Math.max(o.size[0], o.size[1]) / 2 : 1.4);
   for (const n of npcsIn(town.place)) consider(n, n.at[0], n.at[1], 2.0);
+  if (town.tiffin.at?.place === town.place) consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);
   if (I.train && P.x > I.split) consider({ kind: 'train' }, TRAIN_DOOR.x, TRAIN_DOOR.z, 1.6);
   return best;
 }
@@ -510,6 +518,7 @@ function interact() {
   if (!canAct()) return;
   const t = lookTarget(); if (!t) return;
   if (t.kind === 'eve') return eve.pet(); // [6-D]
+  if (t.kind === 'tiffin') return takeTiffin();
   if (t.kind === 'door') return go(t.b.id);
   if (t.kind === 'exit') return go('out');
   if (t.kind === 'train') return board();
@@ -523,6 +532,24 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE' && !e.repeat) interact();
   if (e.code === 'KeyB' && !e.repeat) toggleBike();
 });
+// ---------- 철가방 ----------
+const entrance = place => place === 'out' ? doorOutside(byId('chinese')) : interiorSpawn(place);
+function useTiffin() {
+  if (!canAct()) return;
+  const t = town.tiffin;
+  if (!t.owned) return;
+  if (t.at) return warn(t.at.place === town.place ? '철가방은 내려놓았어요. 가까이 가서 주우면 다시 쓸 수 있어요.' : `철가방은 ${t.at.place === 'out' ? '동네 길' : byId(t.at.place).name}에 두었어요.`, 2.2);
+  if (town.bike.riding) return warn('자전거에서 내린 뒤 내려놓아요.', 1.8);
+  if (!canDrop(t)) return warn(`철가방은 ${Math.ceil(t.cooldownT)}초 뒤에 다시 쓸 수 있어요.`, 1.6);
+  const [fx, fz] = face(), I = INTERIORS[town.place];
+  const spot = placeSpot(boxesHere(), P, fx, fz, (x, z) => sameSpace(I, P, x, z));
+  const n = dropTiffin(t, town.place, spot, chasers.filter(c => c.place === town.place));
+  t.at.yaw = camera.rotation.y; // 앞문이 플레이어 쪽 (표시만)
+  sfx.tiffin(); updateStatus();
+  warn(n ? '쨍그랑! 망태할배가 소리를 듣고 철가방 쪽으로 가요.' : '쨍그랑! 철가방을 내려놓았어요.', 2.4);
+}
+function takeTiffin() { if (pickTiffin(town.tiffin, town.place, P)) { sfx.pick(); updateStatus(); warn('철가방을 주웠어요. 다시 쓸 수 있어요.', 1.8); } }
+addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && controls.isLocked) useTiffin(); });
 addEventListener('keydown', e => { // Q: 검댕 닦기 모드 (마우스 잠금이 풀린 상태에서도 받음)
   if (e.code === 'KeyQ' && !e.repeat && !TOUCH && soot.active && startTime && !pausedAt && !ui.isOpen() && !sack.active) soot.togglePc();
 });
@@ -650,6 +677,8 @@ function frame(now) {
   }
 
   soot.step(dt);
+  if (active) tickTiffin(town.tiffin, dt);
+  { const at = town.tiffin.at; tiffinMesh.visible = !!at && at.place === town.place && !town.transit && !ending; if (tiffinMesh.visible) { tiffinMesh.position.set(at.x, at.place === 'out' ? heightAt(at.x, at.z) : 0, at.z); tiffinMesh.rotation.y = at.yaw || 0; } }
   briqMesh.visible = town.place === 'out' && !briq.gone && !ending;
   if (briqMesh.visible) {
     briqMesh.position.set(briq.x, heightAt(briq.x, briq.z), briq.z); briqMesh.rotation.y = briq.yaw;
@@ -673,7 +702,7 @@ function frame(now) {
   updateMarkers(now);
   let label = '조사하기';
   if (neighborsOutside.includes(t)) label = t.label+' · 말 걸기';
-  else if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = t.item+' 줍기';
+  else if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'tiffin') label = '철가방 줍기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = t.item+' 줍기';
   actBtn.textContent = label; actBtn.style.display = t && TOUCH ? 'block' : 'none';
   const hint = t ? `E · ${label}${t.kind === 'door' ? ` (${t.b.name})` : ''}` : '';
   promptEl.textContent = hint; promptEl.style.display = hint && !TOUCH ? 'block' : 'none';
@@ -719,4 +748,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
