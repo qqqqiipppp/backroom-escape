@@ -1,4 +1,4 @@
-import {stationery,stationeryFront,market,marketFront} from './shops.js';
+import {stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
 import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
 import { poseChaser } from '../art/motion.js';
@@ -137,6 +137,7 @@ async function buildInterior(id) {
   if (id==='chinese') asawon(room,true);
   if(id==='stationery') stationery(room);
   if(id==='store') market(room);
+  const updateArcade=id==="arcade" ? arcade(room) : null;
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   const prop = room.getObjectByName(I.action);
@@ -148,6 +149,7 @@ async function buildInterior(id) {
   for (const o of game.objects.filter(o => o.room === id)) { // 문제 기물 표지
     const mk = new THREE.Group(); mk.position.set(o.x, 0, o.z);
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.12), new THREE.MeshBasicMaterial({ color: 0x5fd0c4 })); gem.position.y = (o.kind === 'furniture' ? o.size[2] : id === 'bath' ? 1.48 : 1.03) + 0.35;
+    if(id==='arcade' && o.kind==='clue') gem.position.y=1.62;
     const tag = label(o.name); tag.position.y = gem.position.y + 0.3;
     mk.add(gem, tag); g.add(mk); markers[o.id] = { g: mk, gem, tag };
     if (id === 'photo' && o.kind === 'clue') { // 인화지: 정답 뒤 조각이 서서히 나타남
@@ -169,6 +171,7 @@ async function buildInterior(id) {
   const goal = mainOf(game,id);
   let phase = 0;
   function animate(dt) {
+    updateArcade?.(dt);
     actors.forEach((m,i) => {
       m.tick(dt,P);
       labels[i].visible = sameSpace(I,P,m.position.x,m.position.z);

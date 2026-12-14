@@ -97,10 +97,10 @@ function monitor(g,x,y,z,mode){
   const c=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
   const screen=new T.Mesh(new T.PlaneGeometry(.68,.49),new T.MeshBasicMaterial({map}));
-  screen.position.set(x,y,z);g.add(screen);
+  screen.userData.animated=true;screen.position.set(x,y,z);g.add(screen);
   let frame=-1;
   const update=t=>{
-    const k=Math.floor(t*8);if(k===frame)return;frame=k;
+    const k=Math.floor(t*8)+mode*11;if(k===frame)return;frame=k;
     const rect=(s,x,y,w,h)=>{c.fillStyle=s;c.fillRect(x|0,y|0,w,h)};
     rect('#141235',0,0,160,116);
     for(let j=0;j<50;j++)rect('#b5ebff',j*43%160,(j*67+k)%116,1,1);
@@ -124,6 +124,21 @@ function monitor(g,x,y,z,mode){
       const car=70+Math.sin(k*.21)*20;
       rect('#161327',car-3,89,31,19);rect('#ef3432',car,83,25,22);rect('#8ffaff',car+4,85,17,8);
       for(const dx of [2,17])rect('#ffd453',car+dx,98,6,4);
+    }
+    // Alternate attract screens
+    if(mode%3===2){
+      rect('#15264c',0,0,160,116);
+      for(let j=0;j<5;j++)for(let i=0;i<9;i++){
+        if((i+j+mode)%5===0)continue;
+        rect(['#ee5456','#ffce45','#9fd45f','#47c7db','#b689fa'][j],8+i*16,17+j*8,14,6);
+        rect('#ffffff77',8+i*16,17+j*8,14,1);
+      }
+      const x=80+Math.sin(k*.19)*53;
+      rect('#6dedf6',x-16,105,32,5);
+      rect('#fff',x-2,98-Math.abs(Math.sin(k*.39))*44,5,5);
+    }
+    if(mode>2){
+      c.fillStyle=['#5a25a43b','#ff682b38','#008a892d'][mode%3];c.fillRect(0,0,160,116);
     }
     c.font='bold 9px monospace';c.fillStyle='#ffcc44';c.fillText('1P 00'+(120+mode*10)+'     HI  08600',10,10);
     for(let j=0;j<116;j+=3)rect('#06092344',0,j,160,1);
@@ -315,4 +330,59 @@ function windowDisplay(g,food){
     sign(pane,'쌀 · 연탄 배달',-.01,1.81,.11,1.24,.45,'#f9e6ae','#b12a1c');
     sign(g,'우유',-2.91,1.5,.25,.9,.61,'#2670ab');
   }else sign(pane,'준비물',1.39,1.55,.112,.85,.43,'#ecb324','#5a2921');
+}
+
+export function arcade(room){
+  const shell=room.getObjectByName('Arcade');
+  // Keep the original exchange booth, wall lettering and independently moving coin drawer.
+  clearDisplay(shell,(x,y,z)=>y<2.1&&(z< -1.05||(x< -2.07&&z>-.65)));
+  room.getObjectByName('Interior').traverse(m=>{
+    if(!m.isMesh)return;
+    m.material=m.material.clone();m.material.color.multiply(new T.Color(.47,.51,.68));
+  });
+  const g=group(room,0,0,0),ticks=[];
+  const titles=['은하편대','폭풍도로','벽돌왕','수 리 중','별빛질주','보석탑','혜성특급','고속도로','무지개성','우주방어'];
+  const brass=0xc0a379,white=0xf5eed9;
+  for(let i=0;i<10;i++){
+    const a=i<7?group(g,(i-3)*1.012,0,-2.472):group(g,-3.48,0,-.08+(i-7)*1.04,Math.PI/2);
+    const band=[0x1e6573,0xa93534,0x244c85,0x222333][i%4];
+    block(a,dark,0,.073,-.024,.835,.146,.723);
+    block(a,white,0,.49,-.05,.912,.822,.77,.034);
+    block(a,white,0,1.25,-.159,.9,.98,.494,.033);
+    const crt=group(a,0,1.32,.181);crt.rotation.x=-.268;
+    block(crt,white,0,0,0,.928,.844,.347,.055);
+    block(crt,dark,0,0,.155,.829,.693,.109,.04);
+    block(crt,0x090d17,0,0,.209,.733,.555,.019);
+    if(i===3)sign(crt,'수 리 중',0,0,.227,.553,.184);
+    else ticks.push(monitor(crt,0,0,.222,i));
+    block(a,white,0,1.856,.027,.91,.268,.476,.032);
+    sign(a,titles[i],0,1.875,.27,.59,.15,['#146776','#b13836','#254886','#323048'][i%4]);
+    for(const s of [-1,1])for(let j=0;j<5;j++)block(a,dark,s*.375,1.828+j*.022,.269,.103,.009,.01);
+    block(a,white,0,.884,.392,.945,.157,.487,.038);
+    block(a,band,0,.97,.421,.889,.022,.354);
+    block(a,band,0,.85,.631,.88,.027,.012);
+    for(const s of [-1,1]){
+      const stick=s*.215-.115;
+      cyl(a,mat('lam',dark),.055,.068,.025,stick,.993,.44);
+      cyl(a,mat('metal',steel),.017,.017,.134,stick,1.054,.44);
+      sphere(a,s>0?0x258362:0xda2525,stick,1.129,.44,.054);
+      for(let j=0;j<3;j++)cyl(a,mat('plastic',palette[[0,2,1][j]]),.037,.037,.033,stick+.131+.086*j,.993,.482-.04*(j%2),12);
+    }
+    if(i===3)continue;
+    block(a,0xb7afa3,0,.475,.342,.737,.543,.024);
+    block(a,white,0,.478,.361,.705,.51,.024);
+    block(a,dark,.18,.563,.38,.149,.191,.038);
+    block(a,brass,.18,.585,.401,.028,.096,.011);
+    sign(a,'100원',-.145,.55,.38,.23,.092,'#174570');
+    const seat=group(a,.039*Math.sin(i*5),0,1.124+.046*Math.cos(i*3),i*.28);
+    for(const s of [-1,1])for(const t of [-1,1])
+      cyl(seat,mat('metal',dark),.019,.021,.45,s*.127,.225,t*.127,8);
+    ring(seat,steel,0,.165,0,.177,.014).rotation.x=Math.PI/2;
+    cyl(seat,mat('metal',dark),.219,.203,.051,0,.449,0,24);
+    cyl(seat,mat('plastic',i%4===0?0x2c2630:0xd62726),.21,.221,.069,0,.503,0,24);
+    ring(seat,0xf9b689,0,.48,0,.217,.005).rotation.x=Math.PI/2;
+  }
+  bakeStatic(g,m=>m.userData.animated);
+  let time=0;
+  return dt=>{time+=dt;for(const tick of ticks)tick(time)};
 }
