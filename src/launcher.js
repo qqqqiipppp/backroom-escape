@@ -29,6 +29,7 @@ function syncUrl() { // 고른 값을 주소에 남김 (새로고침해도 고�
   if (sel.theme) q.set('theme', sel.theme);
   if (sel.diff) q.set('diff', sel.diff);
   if (url.seed && sel.unit === url.pack) q.set('seed', url.seed);
+  for (const k of ['fps', 'debug']) if (new URLSearchParams(location.search).has(k)) q.set(k, '1'); // 성능 표시·디버그 표시는 주소에 남김 (12-14: 지우면 &fps=1이 동작하지 않았음)
   history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
 }
 
