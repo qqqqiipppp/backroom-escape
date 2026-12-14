@@ -167,6 +167,7 @@ export function createEve(grid, random, ctx) {
   function returnToPlayer(p) {
     if (eve.mode === 'distract' && (!dist || eve.modeT > 1.4)) {
       eve.mode = 'escape'; eve.modeT = 0; plan = 0; dist = null;
+      if (eve.lureTarget?.lure === eve) eve.lureTarget.lure = { x: eve.x, z: eve.z }; // 검수 12-14: 이브가 돌아가도 망태할배는 가로지른 자리만 확인 (이브를 따라 플레이어 곁까지 오지 않게)
     }
     if (eve.mode === 'escape') {
       if (dTo(p) < EVE.near || eve.modeT > 3) {

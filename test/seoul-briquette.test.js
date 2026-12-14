@@ -89,3 +89,32 @@ test('검댕 닦기: 문지른 경로만 지워지고, 한 번 누르기로 다 
   assert.ok(f.cleared, '자동 정리'); assert.equal(remaining(f), 0);
   assert.ok(strokes >= 10, `여러 번 문질러야 함 (${strokes}번)`);
 });
+
+import { claimTouch } from '../src/seoul/soot.js';
+test('검수: 얼룩 가장자리에서 시작한 손가락도 닦기(시점 안 돎), 조이스틱 자리는 이동 우선, 깨끗한 곳은 시점', () => {
+  for (const s of [1, 8, 42]) {
+    const f = makeSoot(makeRng(s), 1.6);
+    for (const b of f.blobs) {
+      const ex = b.x - b.r * 0.95 / f.aspect, ey = b.y; // 덩어리 왼쪽 가장자리
+      if (ex < 0.5 && ey > 0.45) continue;
+      assert.ok(claimTouch(f, ex, ey), `가장자리 ${ex.toFixed(2)},${ey.toFixed(2)}`);
+    }
+    assert.equal(claimTouch(f, 0.2, 0.8), false, '조이스틱 자리');
+    assert.equal(claimTouch(f, 0.05, 0.05), false, '깨끗한 곳');
+  }
+});
+test('검수: 조이스틱 자리(왼쪽 아래)로 얼룩이 번지지 않아 손가락으로 끝까지 닦을 수 있음', () => {
+  for (const s of [1, 2, 3, 7, 8, 11, 42, 99, 123, 4242]) {
+    const f = makeSoot(makeRng(s), 1.6);
+    let inZone = 0; for (let j = 0; j < SOOT.gh; j++) for (let i = 0; i < SOOT.gw; i++) { const x = (i + 0.5) / SOOT.gw, y = (j + 0.5) / SOOT.gh; if (x < SOOT.stickZone.x1 && y > SOOT.stickZone.y0) inZone += f.grid[j * SOOT.gw + i]; }
+    assert.ok(inZone / f.total < 0.02, `seed ${s}: 조이스틱 자리 진하기 ${(inZone / f.total * 100).toFixed(1)}%`);
+    let n = 0; // 닦기로 잡히는 곳만 골라 문지름 (실제 손가락처럼 얼룩에서 시작)
+    while (!f.cleared && n < 300) {
+      let best = -1, bv = 0; for (let k = 0; k < f.grid.length; k++) { const x = ((k % SOOT.gw) + 0.5) / SOOT.gw, y = (Math.floor(k / SOOT.gw) + 0.5) / SOOT.gh; if (f.grid[k] > bv && claimTouch(f, x, y)) { bv = f.grid[k]; best = k; } }
+      if (best < 0) break;
+      const x = ((best % SOOT.gw) + 0.5) / SOOT.gw, y = (Math.floor(best / SOOT.gw) + 0.5) / SOOT.gh;
+      wipeSoot(f, x - 0.04, y, x + 0.04, y); n++;
+    }
+    assert.ok(f.cleared, `seed ${s}: 손가락으로 다 닦임 (${n}번)`);
+  }
+});

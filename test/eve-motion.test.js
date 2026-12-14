@@ -198,3 +198,21 @@ test('이브와 멀리 떨어지면 자동 보호가 발동하지 않는다',()=
   w.chasers.push(c); c.mode='chase'; w.eve.step(DT,[c]);
   assert.equal(w.eve.guardT,0);
 });
+test('검수: 이브가 끈 망태할배는 이브를 따라 플레이어 곁까지 오지 않고, 가로지른 자리에서 확인 → 7초 뒤 다시 오면 이브가 또 막음 (곁에 있는데 먼저 피격 없음)', () => {
+  const w = world(), rnd = makeRng(3);
+  const [cx, cz] = cellPos(og, nearestCell(og, w.P.x + 7, w.P.z, 3));
+  const c = makeChaser(og, [cx, cz], false); w.chasers.push(c); c.mode = 'chase';
+  let hits = 0, saves = 0, minD = Infinity, inv = 0;
+  for (let t = 0; t < 30; t += DT) {
+    inv = Math.max(0, inv - DT);
+    const was = c.distractT;
+    const hit = stepChaser(c, { player: w.P, grid, rnd }, DT);
+    w.eve.step(DT, hit ? [c] : []);
+    if (!was && c.distractT) saves++;
+    if (was > 0 && !c.distractT) minD = Math.min(minD, Math.hypot(c.x - w.P.x, c.z - w.P.z)); // 유인이 끝난 순간 거리
+    if (hit && !c.distractT && inv <= 0) { hits++; inv = 5; c.stunT = 3; }
+  }
+  assert.ok(saves >= 2, `이브 보호 ${saves}번`);
+  assert.ok(minD > 1.5, `유인이 끝난 순간 플레이어와 거리 ${minD.toFixed(2)}m`);
+  assert.equal(hits, 0, '이브 곁에서는 7초마다 막아 줌');
+});
