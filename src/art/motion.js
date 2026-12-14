@@ -23,13 +23,13 @@ function tilt(p,angle,hipY,hipZ,dy=0,dz=0){
 function seek(p,x,y=0,z=0){
   p.n.rotation.set(x,y,z);
 }
-function petPose(j,w,t,a,move,fast,cat){
+function petPose(j,w,t,a,move,fast,cat,jump){
   const sit=cat?w.sit:0, tuck=w.loaf+w.nap, groom=w.groom;
-  const lift=w.hiss, stretch=w.stretch, rub=w.pet, play=w.chaseRoach;
+  const lift=max(w.hiss,jump), stretch=w.stretch, rub=w.pet, play=w.chaseRoach;
   const beat=sin(t*17), blink=max(0,1-abs((t%3.85)-3.5)*12);
   const bark=w.bark*(.5+.5*beat);
   const lean=-1.22*sit-.39*groom + .36*stretch + .13*play + .035*fast*sin(2*a);
-  const drop=-(cat? .072:.15)*tuck-.10*sit-.073*groom+.012*lift
+  const drop=.21*jump-(cat? .072:.15)*tuck-.10*sit-.073*groom+.012*lift
     +.009*abs(sin(a))*move+.003*sin(t*3)+.021*bark;
   const hipY=cat? .19:.285,hipZ=cat?-.17:-.15;
   for(const p of [j.Body,j.Head,j.Tail,j.FrontR,j.FrontL,j.HindR,j.HindL])tilt(p,lean,hipY,hipZ,drop);
@@ -51,10 +51,10 @@ function petPose(j,w,t,a,move,fast,cat){
     const twitch=max(0,sin(t*2.65+i*.65))**18;
     seek(j['Ear'+side],-.2*(play+w.bark)+.31*lift+.08*twitch,s*.22*twitch,-s*(.56*lift+.26*rub+.17*twitch));
     const wave=s*sin(a), stride=move*(.33+.24*fast);
-    const reach=.29*stretch+.24*play;
+    const reach=.29*stretch+.24*play+.63*jump;
     seek(front,-wave*stride-.14*sit-(cat?1.46:1.29)*tuck-reach-(i?1.95+.14*sin(t*10):0)*groom,0,
       s*(.1*sit+.18*tuck-.08*lift));
-    seek(hind,wave*stride-1.36*sit-.81*groom+(cat?1.42:1.25)*tuck,0,s*(.22*sit+.18*tuck));
+    seek(hind,wave*stride+.46*jump-1.36*sit-.81*groom+(cat?1.42:1.25)*tuck,0,s*(.22*sit+.18*tuck));
     front.n.position.z+=.06*sit;
     hind.n.position.z+=.045*sit;
     front.n.position.y+=.014*move*max(0,s*cos(a));
@@ -149,7 +149,7 @@ export function makeMotion(root){
   if(type==='eve')j.lids=eyeBlink(j.Head);
   const base=Object.values(j).filter(p=>p?.n);
   const w=Object.fromEntries(names.map(name=>[name,0]));
-  let x,z,a=0,t=0,move=0,fast=0,prev='',alert=0,hit=0;
+  let x,z,a=0,t=0,move=0,fast=0,prev='',alert=0,hit=0,leap=0;
   return (dt,state,range=Infinity)=>{
     const d=x===undefined?0:Math.hypot(root.position.x-x,root.position.z-z);
     x=root.position.x;z=root.position.z;
@@ -160,6 +160,9 @@ export function makeMotion(root){
     const running=['chase','chaseRoach','distract','flee','run','play','escape'].includes(state);
     if(state!==prev && (state==='notice'||(state==='chase'&&prev!=='notice')))alert=.48;
     if(state==='notice')alert=max(alert,.19);
+    if(type==='eve' && state==='distract' && prev!==state) leap=.44;
+    leap=max(0,leap-dt);
+    const u=leap/.44;
     prev=state;
     alert=max(0,alert-dt);
     const notice=sin(PI*alert/.48);
@@ -172,7 +175,7 @@ export function makeMotion(root){
     for(const p of base){
       p.n.position.set(p.x,p.y,p.z);p.n.quaternion.copy(p.q);p.n.scale.copy(p.scale);
     }
-    if(pet)petPose(j,w,t,a,move,fast,type==='eve');
+    if(pet)petPose(j,w,t,a,move,fast,type==='eve',4*u*(1-u));
     else if(roach)insect(j,w,t,a,move,notice);
     else pursuit(j,w,t,a,move,fast,notice,hit,type==='vicky');
   };

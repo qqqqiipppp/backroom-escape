@@ -19,7 +19,7 @@ function world({ busy = false } = {}) {
 }
 const onPass = (x, z) => { const c = gridAt(og, x, z); return c >= 0 && og.pass[c]; };
 
-test('쓰다듬기: 동행 60초 시작, 연타해도 늘지 않음, 끝난 뒤 대기시간 동안 다시 시작 안 됨', () => {
+test('쓰다듬기: 동행 90초 시작, 연타해도 늘지 않음, 끝난 뒤 대기시간 동안 다시 시작 안 됨', () => {
   const w = world();
   assert.ok(w.eve.canPet()); assert.equal(w.eve.pet(), true);
   assert.equal(w.eve.mode, 'companion'); assert.equal(w.eve.companionT, EVE.companion);
@@ -27,8 +27,8 @@ test('쓰다듬기: 동행 60초 시작, 연타해도 늘지 않음, 끝난 뒤 
   const left = w.eve.companionT;
   for (let i = 0; i < 20; i++) { w.run(1.3); if (w.eve.canPet()) w.eve.pet(); }
   assert.ok(w.eve.companionT < left - 25, `연타 뒤에도 줄어듦 (${w.eve.companionT.toFixed(1)})`);
-  w.run(40);
-  assert.equal(w.eve.mode, 'free', '활동 60초 뒤 끝남'); assert.ok(w.eve.cooldownT > 0);
+  w.run(56);
+  assert.equal(w.eve.mode, 'free', '활동 90초 뒤 끝남'); assert.ok(w.eve.cooldownT > 0);
   w.run(2); if (w.eve.canPet()) w.eve.pet();
   assert.equal(w.eve.mode, 'free', '대기시간 중에는 동행 다시 시작 안 함');
   w.run(EVE.cooldown + 1);
@@ -37,12 +37,12 @@ test('쓰다듬기: 동행 60초 시작, 연타해도 늘지 않음, 끝난 뒤 
   assert.equal(w.eve.mode, 'companion', '대기시간 지나면 다시 가능');
 });
 
-test('동행 시간: 문제·대화 중·실내·멈춤(dt=0)에는 줄지 않음, 활동 60초에 정확히 끝남', () => {
+test('동행 시간: 문제·대화 중·실내·멈춤(dt=0)에는 줄지 않음, 활동 90초에 정확히 끝남', () => {
   const w = world(); w.eve.pet();
   w.ui.busy = true; w.run(30); assert.equal(w.eve.companionT, EVE.companion, '문제·대화 창');
   w.ui.busy = false; w.P.place = 'store0'; w.run(30); assert.equal(w.eve.companionT, EVE.companion, '실내');
   w.P.place = 'out'; for (let i = 0; i < 100; i++) w.eve.step(0); assert.equal(w.eve.companionT, EVE.companion, '멈춤');
-  let t = 0; while (w.eve.mode === 'companion' && t < 70) { w.eve.step(DT); t += DT; }
+  let t = 0; while (w.eve.mode === 'companion' && t < 100) { w.eve.step(DT); t += DT; }
   assert.ok(Math.abs(t - EVE.companion) < 0.1, `${t.toFixed(2)}초`);
   assert.ok(w.said.some(s => s.includes('떠났')));
 });
@@ -215,4 +215,22 @@ test('검수: 이브가 끈 망태할배는 이브를 따라 플레이어 곁까
   assert.ok(saves >= 2, `이브 보호 ${saves}번`);
   assert.ok(minD > 1.5, `유인이 끝난 순간 플레이어와 거리 ${minD.toFixed(2)}m`);
   assert.equal(hits, 0, '이브 곁에서는 7초마다 막아 줌');
+});
+
+test('발견 시 30초 자동 동행, 첫 쓰다듬기부터 90초, 연타로 무한 연장 불가',()=>{
+  const {eve,P,run}=world();
+  P.riding=true; eve.step(DT); assert.equal(eve.companionT,0);
+  P.riding=false; eve.step(DT); assert.equal(eve.companionT,30);
+  run(3); assert.ok(eve.pet()); assert.equal(eve.companionT,90);
+  run(2); assert.ok(eve.pet()); assert.ok(eve.companionT<89);
+});
+
+test('동행 대기 중에도 추격 소리에 달려와 거리와 시야 조건을 만족하면 보호한다',()=>{
+  const {P,chasers,eve}=world();
+  Object.assign(P,{x:40,z:12}); eve.cooldownT=30;
+  const c=makeChaser(og,[43,12],false); c.mode='chase'; chasers.push(c);
+  eve.step(DT); assert.equal(eve.mode,'rescue'); assert.equal(eve.guardT,0);
+  for(let i=0;i<120 && !eve.guardT;i++)eve.step(DT);
+  assert.equal(eve.guardT,7); assert.equal(eve.companionT,0);
+  assert.equal(c.mode,'distract');
 });

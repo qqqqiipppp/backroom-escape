@@ -61,3 +61,13 @@ test('pursuit poses leave frozen navigation data intact on both maps',()=>{
     assert.ok(snapshot(root).every(Number.isFinite));
   }
 });
+
+test('Eve springs once when intercepting and lands without moving the world root',()=>{
+  const root=rig('eve',petParts), update=animatePet(root,{x:2,z:3,yaw:0},()=>0);
+  const body=root.getObjectByName('Body'),y=body.position.y;
+  for(let i=0;i<13;i++)update(1/60,{state:'distract'});
+  assert.ok(body.position.y>y+.19);
+  for(let i=0;i<30;i++)update(1/60,{state:'distract'});
+  assert.ok(Math.abs(body.position.y-y)<.01);
+  assert.equal(root.position.y,0);
+});

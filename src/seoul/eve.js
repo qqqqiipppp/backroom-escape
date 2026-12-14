@@ -9,10 +9,11 @@ import { motionAction } from '../motion-state.js';
 
 export const EVE = {
   petRange: 1.3,         // 쓰다듬기 거리 (m)
-  companion: 60,         // 동행 시간: 실제 활동 초 (문제·대화·멈춤·실내 중에는 줄지 않음)
+  auto: 30, spot: 6, rescue: 18, sprint: 4.6,
+  companion: 90,         // 동행 시간: 실제 활동 초 (문제·대화·멈춤·실내 중에는 줄지 않음)
   cooldown: 45,          // 동행이 끝난 뒤 다시 동행할 수 있기까지 (쓰다듬기 연타로 늘어나지 않음)
   near: 1.4, far: 2.6,   // 동행 중 플레이어와의 거리
-  walk: 0.91, run: 2.4,  // m/s (자전거보다 느림)
+  walk: 0.91, run: 3.6,  // m/s (자전거보다 느림)
   wait: 18,              // 이보다 멀어지면(자전거 등) 쫓아 달리지 않고 앉아 기다림
   guardRange: 7, guardInterval: 7,
   danger: 8,             // 위험 감지 거리
@@ -21,15 +22,15 @@ export const EVE = {
   lureNear: 7,           // 망태할배가 플레이어에게 이만큼 가까이 쫓아오면 시선 분산
   replan: 0.5,           // 길 다시 찾는 간격 (매 프레임 계산 안 함)
 };
-const HOME = [28.6, 10.9], STOPS = [[32, 12], [34, 18], [27, 14], [23, 11], HOME];
+const HOME = [28.6, 10.9], STOPS = [[35, 12], [35, 26], [35, 40], [15, 42], [35, 40], [52, 40], [35, 34], [35, 18], [50, 12], [22, 12], HOME];
 const REST = ['sit', 'loaf', 'groom', 'watch'];
 
 // ctx: { player() → {x,z,place,riding}, chasers: [망태할배…], busy() → 문제·대화 창이 열렸는지, say(text) }
 export function createEve(grid, random, ctx) {
-  let cell = nearestCell(grid, ...HOME), next = -1, dist = null, stop = 0, rest = 0, interestCD = 2, interest = 0, plan = 0, dt = 0;
+  let cell = nearestCell(grid, ...HOME), next = -1, dist = null, stop = 0, rest = 0, plan = 0, dt = 0;
   const [x0, z0] = cellPos(grid, cell);
   const eve = { x: x0, z: z0, yaw: Math.PI, phase: 0, state: 'walk', mode: 'free', restPose: 'sit',
-    companionT: 0, cooldownT: 0, guardT: 0, dangerOn: false, hissCD: 0, petT: 0, hissT: 0, modeT: 0, lureTarget: null,
+    extended: false, companionT: 0, cooldownT: 0, guardT: 0, dangerOn: false, hissCD: 0, petT: 0, hissT: 0, modeT: 0, lureTarget: null,
     step, canPet, pet, endCompanion };
 
   // 이브가 갈 수 있는 칸 가운데 score가 가장 큰 칸 (이브 자리에서 한 번 길찾기) — 갈 수 없는 점을 목표로 잡아 멈추는 일 없게
@@ -50,16 +51,18 @@ export function createEve(grid, random, ctx) {
     const p = ctx.player(); if (!canPet(p)) return false;
     eve.petT = 1.2; rest = 0; dist = null; faceTo(p);
     motionAction(eve, 'pet'); sfx.purr();
-    if (eve.mode === 'companion') { ctx.say?.('이브가 골골송을 불러요.'); return true; } // 동행 중엔 시간이 늘지 않음
+    if (eve.extended) { ctx.say?.('이브가 골골송을 불러요.'); return true; } // 동행 중엔 시간이 늘지 않음
     if (eve.cooldownT > 0) { ctx.say?.('이브가 기분 좋아해요. 조금 뒤에 다시 함께 다닐 수 있어요.'); return true; }
     sfx.meow(); motionAction(eve, 'meow');
-    Object.assign(eve, { mode: 'companion', companionT: EVE.companion, dangerOn: false, modeT: 0 });
-    ctx.say?.('이브가 골골송을 불러요. 1분 동안 함께 다녀요!');
+    Object.assign(eve, { mode: 'companion', extended: true, companionT: EVE.companion, dangerOn: false, modeT: 0 });
+    ctx.say?.('이브가 골골송을 불러요. 90초 동안 함께 다녀요!');
     return true;
   }
   function endCompanion(text = '이브가 제 갈 길로 떠났어요.') {
-    Object.assign(eve, { mode: 'free', companionT: 0, cooldownT: EVE.cooldown, dangerOn: false, lureTarget: null, restPose: 'watch' });
-    dist = null; rest = 1; interestCD = 15;
+    Object.assign(eve, { extended: false, companionT: 0, cooldownT: EVE.cooldown });
+    if (eve.mode === 'distract' || eve.mode === 'escape') return;
+    Object.assign(eve, { mode: 'free', dangerOn: false, lureTarget: null, restPose: 'watch' });
+    dist = null; rest = 1;
     if (text) ctx.say?.(text);
   }
 
@@ -69,17 +72,37 @@ export function createEve(grid, random, ctx) {
     const p = ctx.player(), busy = ctx.busy?.() || false, outside = p.place === 'out';
     eve.cooldownT = Math.max(0, eve.cooldownT - dt); eve.hissCD = Math.max(0, eve.hissCD - dt);
     eve.petT = Math.max(0, eve.petT - dt); eve.hissT = Math.max(0, eve.hissT - dt); eve.modeT += dt;
-    plan -= dt; interestCD -= dt;
+    plan -= dt;
     if (outside && !busy) eve.guardT = Math.max(0, eve.guardT - dt);
     if (eve.companionT > 0) {
       if (outside && !busy) eve.companionT -= dt;
       if (eve.companionT <= 0) endCompanion();
 
     }
-    if (outside && !busy && (eve.mode === 'companion' || dTo(p) <= EVE.guardRange)) watchDanger(p, contacts);
+    const range = dTo(p);
+    if (outside && !busy && eve.mode === 'free' && !p.riding && !eve.cooldownT &&
+        range <= EVE.spot && clearLine(grid,eve.x,eve.z,p.x,p.z)) {
+      Object.assign(eve, { mode: 'companion', companionT: EVE.auto, modeT: 0 });
+      plan = rest = 0; dist = null;
+      ctx.say?.('이브가 30초 동안 따라와요! 쓰다듬으면 90초 동안 함께해요.');
+    }
+    if (outside && !busy && range <= EVE.guardRange) watchDanger(p, contacts);
+    // 추격 소리에 반응해 길을 따라 달린다. 실제 보호는 7m 안에서만 가능하다.
+    const rush = outside && !busy && range <= EVE.rescue && !eve.guardT &&
+      ctx.chasers.some(c => c.place === 'out' && c.mode === 'chase' && !c.follow && !c.opening &&
+        !(c.stunT > 0) && !(c.distractT > 0) && Math.hypot(c.x-p.x,c.z-p.z) <= EVE.dangerOff);
+    if (rush && (eve.mode === 'free' || eve.mode === 'companion')) {
+      eve.mode = 'rescue'; plan = rest = 0; dist = null;
+    } else if (!rush && eve.mode === 'rescue') {
+      eve.mode = eve.companionT > 0 ? 'companion' : 'free'; plan = 0; dist = null;
+    }
     let speed = 0;
     if (eve.petT > 0) speed = 0; // 쓰다듬는 동안 가만히
     else if (eve.mode === 'distract' || eve.mode === 'escape') speed = returnToPlayer(p);
+    else if (eve.mode === 'rescue') {
+      if (plan <= 0) { plan = .25; go(p.x,p.z); }
+      speed = walk(EVE.sprint);
+    }
     else if (eve.mode === 'companion') speed = follow(p);
     else speed = roam(p);
     let st;
@@ -103,20 +126,9 @@ export function createEve(grid, random, ctx) {
     if (d <= s) { eve.x = tx; eve.z = tz; cell = next; next = -1; } else { eve.x += dx * s / d; eve.z += dz * s / d; }
     return sp;
   }
-  // 자율: 정해 둔 곳을 돌며 쉬고(앉기·식빵·그루밍·관찰), 가끔 플레이어에게 다가와 바라봄 (늘 따라다니지는 않음)
+  // 자율: 정해 둔 곳을 돌며 쉬고(앉기·식빵·그루밍·관찰)
   function roam(p) {
     if (rest > 0) { rest -= dt; if (eve.restPose === 'watch' && p.place === 'out' && dTo(p) < 6) faceTo(p); return 0; }
-    const range = p.place === 'out' ? dTo(p) : Infinity;
-    if (interest <= 0 && interestCD <= 0 && range > 0.85 && range < 5) {
-      interestCD = 9 + random() * 6;
-      if (go(p.x, p.z) && dist[cell] * grid.cell < range * 1.6) interest = 2 + random(); else dist = null;
-    }
-    if (interest > 0) {
-      interest -= dt;
-      if (interest <= 0 || range < 0.9) { interest = 0; rest = 1.4; eve.restPose = 'watch'; dist = null; return 0; }
-      if (plan <= 0) { plan = EVE.replan; go(p.x, p.z); }
-      return walk(2.35); // 기존 이브가 관심 보일 때 속도
-    }
     if (!dist) go(...STOPS[stop++ % STOPS.length]);
     const sp = walk(EVE.walk);
     if (!sp) { eve.restPose = REST[Math.floor(random() * REST.length)]; rest = 2 + random() * 3; }
@@ -127,9 +139,9 @@ export function createEve(grid, random, ctx) {
     if (p.place !== 'out') return 0;
     const d = dTo(p);
     if (d > EVE.wait) { dist = null; return 0; }
-    if (d < EVE.near + 0.2 || (!dist && d <= EVE.far)) { dist = null; faceTo(p); return 0; }
+    if (d < (eve.extended ? EVE.near : 1.05) || (!dist && d <= (eve.extended ? EVE.far : 1.2))) { dist = null; faceTo(p); return 0; }
     if (plan <= 0) { plan = EVE.replan; go(p.x, p.z); }
-    return walk(d > 4 ? EVE.run : EVE.walk);
+    return walk(d > 3 ? EVE.run : d > 1.8 ? 2.1 : EVE.walk);
   }
   // 위험 감지: 같은 바깥 공간 · 8m 안 · 건물에 가리지 않을 때 한 번 하악질 (멀어졌다 다시 와야 다음 경고)
   function watchDanger(p, contacts) {
