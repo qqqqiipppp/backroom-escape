@@ -1,3 +1,4 @@
+import { makeMotion } from './motion.js';
 // The pets use their own walkable map and random stream so they cannot affect puzzles.
 import {buildGrid, gridFlow, nearestCell, cellPos, nextCell} from '../seoul/move.js';
 
@@ -62,29 +63,30 @@ export function petMotion(grid, dog, random) {
 }
 
 export function animatePet(root,motion,floor) {
-  const model=root.children[0], head=model.getObjectByName('Head');
-  const ears = ['EarR','EarL'].map(name=>model.getObjectByName(name)).filter(Boolean);
-  const legs=['FrontR','HindL','FrontL','HindR'].map(n=>model.getObjectByName(n));
-  const base=legs.map(o=>o.rotation.x),offset=model.position.y;
-  let time=0,down=0,gait=0;
-  return (dt,p)=>{
-    motion.step(dt,p);time+=dt;
-    const {x,z,yaw,pose,phase}=motion, k=Math.min(1,dt*8);
-    root.position.set(x,floor(x,z),z);root.rotation.y=yaw;
-    root.tick(dt);
-    down+=((pose==='nap'?1:0)-down)*k;
-    gait+=((pose==='play' ? .53 : pose==='walk' ? .34 : 0)-gait)*k;
-    legs.forEach((leg,i)=>{
-      leg.rotation.x=base[i]+(i<2?1:-1)*gait*Math.sin(phase)+(i%2?-1:1)*down*1.26;
-    });
-    model.position.y=offset+.025*gait*Math.abs(Math.sin(phase))-.18*down;
-    if(pose==='play' && ears.length) {
-      head.rotateX(-.17);
-      for(const ear of ears) ear.rotateX(-.24);
+  const animate=makeMotion(root), dog=root.name==='sawol';
+  let last='', rest=0, bark=0, idle='';
+  const update=(dt,p,visual)=>{
+    if(dt>0) motion.step(dt,p);
+    const {x,z,yaw,pose}=motion;
+    root.position.set(x,floor(x,z),z);
+    root.rotation.y=yaw;
+    if(dt<=0)return;
+    if(pose!==last){
+      idle=pose;
+      if(dog){
+        if(pose==='sniff' && ++rest%3===0) idle='stretch';
+        if(pose==='play') idle='chaseRoach';
+      }else{
+        if(pose==='groom') idle=['sit','groom','loaf'][rest++%3];
+        if(pose==='play') idle='follow';
+      }
+      last=pose;
     }
-    if(pose==='sniff')head.rotateX(.79+.14*Math.sin(time*6));
-    if(pose==='groom'){head.rotateY(.68);head.rotateX(.8+.22*Math.sin(time*5));}
-    if(pose==='watch')head.rotateZ(.2*Math.sin(time*3));
-    head.rotateX(.5*down);
+    const requested=visual ?? motion.motionState;
+    const action=typeof requested==='string'?requested:requested?.state;
+    animate(dt,action || (bark>0?'bark':idle));
+    bark=Math.max(0,bark-dt);
   };
+  update.bark=()=>{ bark=.42; };
+  return update;
 }

@@ -1,3 +1,4 @@
+import { poseChaser } from '../art/motion.js';
 import { floorItem } from './pickups.js';
 import { createSawol } from './sawol.js';
 import { animatePet } from '../art/pets.js';
@@ -155,6 +156,7 @@ await Promise.all(chasers.map(async c => {
 }));
 const sawol = await actor('sawol', .56);
 const dog = createSawol(Wd,chasers,makeRng(seed^31),(event,at)=>{
+  if(event==='bark') walkDog.bark();
   if (Math.abs(at.y-body.y) > .8 || Math.hypot(at.x-body.x,at.z-body.z)>5) return;
   if (event==='bark') sfx.bark();
   else warn('사월이가 바퀴벌레를 쫓아냈어요!', 2);
@@ -575,10 +577,10 @@ function frame(now) {
   }
 
   for (const c of chasers) {
-    c.g.tick(dt);
     // Lift the insect above the model's floor and rug, which sit above the physics plane.
     const surface = Math.abs(c.y)<.01 || Math.abs(c.y-LEVELS.U)<.01 || Math.abs(c.y-LEVELS.B)<.01;
     c.g.position.set(c.x, c.y + (surface && c.type==='small' ? .023 : 0), c.z); if (c.yaw !== undefined) c.g.rotation.y = c.yaw;
+    poseChaser(c,active ? dt : 0,body);
     if (c.mark) {
       if (c.mode === 'chase' && c.lastMode !== 'chase') { c.spotT = 1.6; if (Math.abs(c.y - body.y) < 1.2) sfx.spotted(); }
       c.lastMode = c.mode; c.spotT = Math.max(0, c.spotT - dt);

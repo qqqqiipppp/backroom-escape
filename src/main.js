@@ -350,7 +350,7 @@ function poseMonster({ m, rig }, dt) {
   const moving = !watching && !standing && distance > 0 && distance < .5;
   const stride = state === 'run' ? 2.12 : 1.26;
   if (moving) rig.phase += distance * Math.PI * 2 / stride;
-  poseModel(rig.model, state, rig.phase, dt, moving);
+  poseModel(rig.model, state, rig.phase, dt, moving, m.repel ? 'repelled' : st);
 }
 function lurkAt(o) { // 오답 → 그 방 문에 더 가까운 괴물 하나가 찾아옴
   const d = doorOutside(lv.rooms[o.room]);

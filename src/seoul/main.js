@@ -1,3 +1,4 @@
+import { poseChaser } from '../art/motion.js';
 import { petMotion, animatePet } from '../art/pets.js';
 // 서울 1980년대 여름방학
 import { actor, loadModel } from '../art/models.js';
@@ -518,7 +519,7 @@ function frame(now) {
     walkCat(active ? dt : 0,P);
     for (let i=1;i<neighbors.length;i++) neighbors[i].tick(dt,P);
   }
-  for (const c of chasers) { c.mesh.visible = c.place === town.place && !c.follow && !ending; c.mesh.position.set(c.x, (c.place === 'out' ? heightAt(c.x, c.z) : 0), c.z); c.mesh.rotation.y = c.yaw || 0; c.mesh.tick(dt); }
+  for (const c of chasers) { c.mesh.visible = c.place === town.place && !c.follow && !ending; c.mesh.position.set(c.x, (c.place === 'out' ? heightAt(c.x, c.z) : 0), c.z); c.mesh.rotation.y = c.yaw || 0; poseChaser(c,active && c.mesh.visible ? dt : 0,P); }
   // 표시
   const t = active ? lookTarget() : null;
   for (const o of game.objects) { const mk = markers[o.id]; if (!mk) continue; mk.g.visible = o.room === town.place && sameSpace(INTERIORS[o.room],P,o.x,o.z) && !(o.kind === 'furniture' ? o.picked : o.solved); mk.gem.material.color.setHex(o.kind === 'furniture' && o.solved ? 0xffd27a : sealed(game, o) || extraSeal(game, o) ? 0x8a8a8a : 0x5fd0c4); mk.gem.rotation.y = now / 600; mk.tag.visible = Math.hypot(o.x - P.x, o.z - P.z) < 4; }

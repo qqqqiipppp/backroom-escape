@@ -81,7 +81,17 @@ export function buildModel(key) {
 }
 
 // Plant one foot while bending the opposite knee on the return swing.
-export function poseModel(model, state, phase, dt, moving) {
+export function poseModel(model, state, phase, dt, moving, action = state) {
+  if (dt <= 0) return;
+  if (model.action !== action) {
+    model.alert = action === 'chase' || action === 'notice' ? .52 : 0;
+    model.action = action;
+  }
+  model.alert = Math.max(0, model.alert - dt);
+  const alert = Math.sin(Math.PI * model.alert / .52);
+  const giant = !model.carry;
+  const scan = action === 'search' || action === 'lurk';
+  const wince = action === 'repelled' || action === 'stunned';
   model.time += dt;
   model.weight = THREE.MathUtils.damp(model.weight, moving ? 1 : 0, 14, dt);
   model.effort = THREE.MathUtils.damp(model.effort, state === 'run' ? 1 : 0, 9, dt);
@@ -93,11 +103,19 @@ export function poseModel(model, state, phase, dt, moving) {
   for (const [name, P] of Object.entries(model.spec.poses)) {
     const g = model.groups[name], t = P[state];
     if (!g || !t) continue;
-    const [x, y, z] = t.map(([c0, ka, kb, kc]) => (c0 + ka * a + kb * b + kc * c) * D2R);
+    let [x, y, z] = t.map(([c0, ka, kb, kc]) => (c0 + ka * a + kb * b + kc * c) * D2R);
+    if (name === '허리') {
+      x += (giant ? .16 : .09)*effort - .19*alert - (wince ? .24 : 0);
+      y += (giant ? .14 : .08)*a;
+    }
+    if (name === '목·머리') {
+      x += .10*alert + (wince ? .34 : 0);
+      if (scan) y += .56*Math.sin(time*(giant ? 1.8 : 2.7));
+    }
     g.rotation.x += (x - g.rotation.x) * k; g.rotation.y += (y - g.rotation.y) * k; g.rotation.z += (z - g.rotation.z) * k;
   }
 
-  const pelvis = groups['골반'], giant = !model.carry;
+  const pelvis = groups['골반'];
   const sway = Math.cos(phase) * weight;
   pelvis.position.x = -sway * (giant ? .048 : .026);
   pelvis.position.y = model.spec.joints['골반'].pivot[1] + sway*sway*(.027+.025*effort) - .02*weight;
@@ -111,7 +129,8 @@ export function poseModel(model, state, phase, dt, moving) {
     hip.rotation.x = side*a*(.38+.27*effort) - lift*(.25+.25*effort) - .065;
     knee.rotation.x = .13 + lift*(.54+.61*effort);
     groups[prefix+'발목'].rotation.x = -hip.rotation.x-knee.rotation.x+.32*lift;
-    groups[prefix+'어깨'].rotation.x = -side*a*(giant ? .34 : .45) - .08;
+    const reach = giant ? .34*effort*(1+.6*side*sway) : side===-1 ? .23*effort : 0;
+    groups[prefix+'어깨'].rotation.x = -side*a*(giant ? .45 : .51) - .08 - reach - alert*(giant ? .66 : .38);
     groups[prefix+'팔꿈치'].rotation.x = -.23-effort*.55+.11*side*sway;
   }
 }
