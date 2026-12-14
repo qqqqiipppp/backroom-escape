@@ -35,6 +35,7 @@ export function makeTilt(onFail) {
   const api = {
     get value() { return on && got ? core.value : 0; },
     get active() { return on; },
+    get ready() { return on && got; }, // 실제 센서 값이 들어오기 시작함 (서울 망태 미니게임: 이때부터 시간 셈)
     async start() {
       api.stop();
       if (typeof DeviceMotionEvent === 'undefined') return onFail('unsupported');

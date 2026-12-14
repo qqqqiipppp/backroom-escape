@@ -171,7 +171,7 @@ export const CHASERS = [
   { type: 'small', level: 'G', spawns: [[8.0, 2.4], [10.5, 3.6], [5.4, 2.2]] },
 ];
 
-export const START = { x: 1.6, y: U, z: 3.0, yaw: -Math.PI / 2 }; // 내 방, 문(+x) 쪽을 봄
+export const START = { x: 1.6, y: U, z: 3.0, yaw: -.52 }; // 침대와 출입구 사이
 export const PET_DOOR = { x: 0.0, y: G, z: 7.0, front: [0.4, 7.0], face: [-1, 0] };
 export const SECRET = { rope: [9.0, 2.15] };
 

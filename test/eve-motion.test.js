@@ -100,7 +100,7 @@ test('위험 감지: 8m 안·보일 때 하악질 한 번(반복 없음), 건물
   assert.equal(w3.said.filter(s => s.includes('하악')).length, 0, '건물 너머');
 });
 
-test('시선 분산: 추격 중일 때 동행 1회만, 5초 동안 피해 없음, 끝나면 플레이어를 바로 알지 못하고 수색', () => {
+test('시선 분산: 추격 중 동행 유지, 5초 동안 피해 없음, 끝나면 플레이어를 바로 알지 못하고 수색', () => {
   const w = world(); w.eve.pet(); w.run(1.3);
   const c = makeChaser(og, [w.P.x + 3, w.P.z], false); w.chasers.push(c);
   const ctx = { player: w.P, grid, rnd: makeRng(3) };
@@ -119,11 +119,10 @@ test('시선 분산: 추격 중일 때 동행 1회만, 5초 동안 피해 없음
   assert.equal(c.mode, 'search'); assert.equal(c.alertT, 0);
   for (let i = 0; i < 20; i++) stepChaser(c, ctx, DT);
   assert.notEqual(c.mode, 'chase', '끝난 직후 바로 플레이어를 쫓지 않음');
-  let ran = 0, ex = w.eve.x, ez = w.eve.z;
-  for (let i = 0; i < 30 * 10; i++) { w.eve.step(DT); ran += Math.hypot(w.eve.x - ex, w.eve.z - ez); ex = w.eve.x; ez = w.eve.z; }
-  assert.equal(w.eve.mode, 'free', '이브는 달아난 뒤 자율 행동');
-  assert.ok(ran > 3, `실제로 달아남 (${ran.toFixed(1)}m, 가로지른 거리 제외)`);
-  assert.ok(w.eve.distractUsed);
+  w.run(10);
+  assert.equal(w.eve.mode, 'companion');
+  assert.ok(Math.hypot(w.eve.x-w.P.x,w.eve.z-w.P.z) <= EVE.far, '유인 후 동행 거리로 복귀');
+  assert.equal(w.eve.guardT,0);
   assert.ok(w.said.filter(s => s.includes('눈길')).length === 1, '1회');
 });
 
@@ -177,4 +176,25 @@ test('자율 행동이 멈추지 않음(쉬기 자세 포함) · 실내에 다�
   v.P.place = 'out'; const [x, z] = cellPos(og, nearestCell(og, v.eve.x + 5, v.eve.z, 2)); Object.assign(v.P, { x, z });
   const d0 = Math.hypot(v.P.x - v.eve.x, v.P.z - v.eve.z); v.run(4);
   assert.ok(Math.hypot(v.P.x - v.eve.x, v.P.z - v.eve.z) < d0 - 1, '실내에서 나온 뒤 다시 따라옴');
+});
+
+test('쓰다듬기 없이 접촉 순간 보호하고 7초 후에만 다시 발동한다',()=>{
+  const w=world(), c=makeChaser(og,[w.P.x,w.P.z],false);
+  w.chasers.push(c);
+  c.mode='patrol';
+  w.eve.step(DT,[c]);
+  assert.equal(c.mode,'distract');
+  assert.equal(w.eve.guardT,7);
+  c.mode='chase'; c.distractT=0;
+  for(let i=1;i<210;i++)w.eve.step(DT);
+  assert.equal(c.mode,'chase');
+  w.eve.step(DT);
+  assert.equal(c.mode,'distract');
+  assert.equal(w.said.filter(s=>s.includes('눈길')).length,2);
+});
+test('이브와 멀리 떨어지면 자동 보호가 발동하지 않는다',()=>{
+  const w=world(); w.P.x+=15;
+  const c=makeChaser(og,[w.P.x,w.P.z],false);
+  w.chasers.push(c); c.mode='chase'; w.eve.step(DT,[c]);
+  assert.equal(w.eve.guardT,0);
 });

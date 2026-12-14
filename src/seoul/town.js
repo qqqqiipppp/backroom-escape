@@ -1,12 +1,12 @@
 // 동네 규칙 (순수): 출입·방문 기록·완료 도장·대화·자전거·발권·추격 따라오기
 import { BUILDINGS, byId, INTERIORS, CLUE_ORDER, interiorSpawn, doorOutside, NPCS, CHASER_DEF } from './layout.js';
-import { reward, clues } from '../game.js';
+import { clues, MAX_HEARTS } from '../game.js';
 import { canMount, mountSpot, gridFlow, nearestCell, nextCell, cellPos } from './move.js';
 import { chaseDiff, PROTECT } from '../chase-tuning.js';
 import { motionAction } from '../motion-state.js';
 
 export function makeTown() {
-  return { place: 'home', entered: new Set(['home']), transit: false, bike: { owned: false, riding: false }, npc: {}, lastOut: null };
+  return { place: 'home', entered: new Set(['home']), transit: false, bike: { owned: false, riding: false }, tiffin: { owned: false, at: null, cooldownT: 0 }, npc: {}, lastOut: null };
 }
 export const isSafe = place => place !== 'out' && !!byId(place)?.safe;
 export const chaseable = place => place === 'out' || (byId(place)?.enter && !byId(place).safe);
@@ -40,40 +40,89 @@ export const mapName = (game, town, id) => (status(game, town, id) === 'unknown'
 export const mainOf = (game, id) => game.objects.find(o => o.room === id && o.kind !== 'furniture');
 export const pieces = game => clues(game).filter(o => o.solved).length; // 서로 다른 조각만 셈 (같은 건물 다시 풀어도 늘지 않음)
 
-// 사진관: 인화 담당에게 말을 걸어야 암실 인화지를 쓸 수 있음 (대화 순서는 자유)
-export const extraSeal = (game, o) => o.room === 'photo' && o.kind === 'clue' && !game.flags.has('photo');
 // 기차역 최종 준비 보상 → finalPrep 표시
 export function onReward(game, o, r) { if (r?.reward?.type === 'item' && o.tool === 'finalPrep') game.flags.add('finalPrep'); }
+// (12-14) 사진관은 사진사 없이 재료·문제만으로 단서를 얻음 — 예전 extraSeal(인화 담당 대화) 조건은 없앰
 
-// 대화 (교과 문제 없음). 반환 { title, text }
+// 건물 위치를 지도 기준으로 (지도: 오른쪽 = 동쪽, 위 = 북쪽)
+export function whereIs(id) {
+  if (id === 'station') return '지도에서 큰길 오른쪽 끝';
+  if (id === 'school') return '지도에서 큰길 왼쪽 끝';
+  const b = byId(id), x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2;
+  if (z < 20) return '지도 위쪽 언덕 주택가';
+  return `지도에서 큰길 ${x < 30 ? '왼쪽' : x > 42 ? '오른쪽' : '가운데'} ${z < 41 ? '위' : '아래'}`;
+}
+const josa = (w, a, b) => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b);
+// 지금 진행에 맞는 힌트 한 줄 (문방구 주인·동네 친구가 씀)
+export function progressHint(game, town) {
+  const loose = game.objects.find(o => o.kind === 'furniture' && o.solved && !o.picked);
+  if (loose) return `${byId(loose.room).name} 바닥에 ${loose.item}${josa(loose.item, '이', '가')} 떨어져 있어요. 주워야 조각 상자의 봉인이 풀려요.`;
+  const left = CLUE_ORDER.filter(id => !mainOf(game, id)?.solved);
+  if (!left.length) {
+    if (game.flags.has('npc')) return '기차표가 있어요! 기차역 승강장의 기차 문으로 가서 타요.';
+    if (game.flags.has('finalPrep')) return '조각을 다 모았어요! 기차역 매표원에게 표를 받아요.';
+    return `조각을 다 모았어요! 기차역(${whereIs('station')})에서 승차 준비 서류함을 정리해요.`;
+  }
+  const target = left.find(id => town.entered.has(id)) || left[0];
+  return `${byId(target).name}(${whereIs(target)})에 아직 기차표 조각이 남아 있어요.${left.length > 1 ? ` 남은 조각은 ${left.length}개예요.` : ''}`;
+}
+// 리어카 아저씨 선택 퀴즈: 지금 고른 교과·단원 팩에서, 이번 판 필수·복습 문제와 겹치지 않는 문제를 먼저 고름 (필수 진행·조각·틀린 횟수와 무관)
+export function bonusQuestion(game, pack, rnd, skip = new Set()) {
+  const key = q => JSON.stringify([q.q, q.options ?? q.items ?? q.labels ?? null, q.img ?? null, q.answer]); // learning.js sameKey와 같음
+  const taken = new Set(game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean).map(key));
+  const seen = new Set(), all = [];
+  for (const q of [...(pack.main || pack.questions || []), ...(pack.sub || [])]) { const k = key(q); if (q.type !== 'word' && !seen.has(k)) { seen.add(k); all.push(q); } }
+  const pools = [all.filter(q => !taken.has(key(q)) && !skip.has(key(q))), all.filter(q => !skip.has(key(q))), all];
+  const pool = pools.find(p => p.length) || [];
+  return pool.length ? pool[Math.floor(rnd() * pool.length)] : null;
+}
+// 리어카 아저씨 퀴즈 답. 반환 'bike'(처음 맞힘) | 'owned'(이미 있음) | 'wrong'(하트·틀린 횟수 그대로, 다음엔 다른 문제)
+export function bikeAnswer(town, q, ok) {
+  const st = (town.npc.collector ||= {});
+  (st.asked ||= []).push(JSON.stringify([q.q, q.answer]));
+  if (town.bike.owned) return 'owned';
+  if (!ok) { st.wrong = (st.wrong || 0) + 1; return 'wrong'; }
+  town.bike.owned = true; return 'bike';
+}
+const LIFE = [ // 구멍가게 할머니 생활 힌트 (자전거가 있을 때)
+  '연탄 괴물과 부딪혀 검댕이 묻으면 손으로 문질러 닦으렴.',
+  '망태할배에게 붙잡혀도 망태를 좌우로 힘껏 흔들면 빠져나올 수 있단다.',
+  '중국집 배달원에게 철가방을 빌려 두면, 내려놓을 때 쨍그랑 소리로 망태할배를 부를 수 있지.',
+  '해가 지면 도깨비불이 가짜 기차표 조각으로 아이들을 홀린대. 진짜 조각은 건물 안에만 있단다.',
+  '병원 간호사는 다쳤을 때 한 번 치료해 준단다.',
+];
+
+// 대화 (교과 문제 없음). 반환 { title, text, offer? } — offer: 'bikeQuiz'면 main이 퀴즈 풀기/나중에 고르게 함
 export function talk(npc, game, town) {
   const title = npc.label, st = (town.npc[npc.id] ||= {});
   const n = pieces(game);
   switch (npc.role) {
-    case 'photo':
-      if (!game.flags.has('photo')) { game.flags.add('photo'); return { title, text: '어서 와요! 암실을 써도 좋아요.\n인화지 문제를 풀면 기차표 조각이 종이에 서서히 나타날 거예요.' }; }
-      return { title, text: mainOf(game, 'photo')?.solved ? '조각이 아주 선명하게 나왔네요!' : '암실의 인화지를 살펴봐요. 가구의 재료부터 모아야 해요.' };
     case 'ticket':
       if (n < CLUE_ORDER.length) return { title, text: `기차표를 만들려면 서로 다른 조각 ${CLUE_ORDER.length}개가 필요해요.\n지금 ${n}개 모았어요.` };
       if (!game.flags.has('finalPrep')) return { title, text: '조각은 다 모았네요! 역 안의 승차 준비 서류함을 먼저 정리해 줄래요?' };
       if (!game.flags.has('npc')) { game.flags.add('npc'); return { title, text: '발권 완료! 기차표를 받았어요.\n승강장으로 가서 기차에 타요.' }; }
       return { title, text: '승강장 기차 문으로 가서 타면 돼요.' };
-    case 'guide': return { title, text: '동네 길을 알려 줄게요.\n· 큰길 동쪽 끝에 기차역이 있어요.\n· 큰길 서쪽 끝에는 국민학교가 있어요.\n· 문과 간판이 있는 건물만 들어갈 수 있어요.\n· 지도에서 ?는 아직 안 가 본 곳이에요.' };
+    case 'guide': return { title, text: `동네 길을 알려 줄게요.\n· 큰길 오른쪽(동쪽) 끝은 기차역, 왼쪽(서쪽) 끝은 국민학교예요.\n· 큰길 가운데 언덕 골목을 오르면 우리 집이 있는 주택가예요.\n· 지도에서 ?는 아직 안 가 본 곳이에요.\n${progressHint(game, town)}` };
     case 'heal': {
       if (st.used) return { title, text: '오늘 치료는 끝났어요. 조심해서 다녀요!' };
-      const r = reward(game); if (r) st.used = true;
-      return { title, text: r === 'heart' ? '하트를 1개 채워 줄게요.' : r === 'shield' ? '하트가 가득하네요. 쉴드를 하나 줄게요.' : '하트도 쉴드도 가득해요!' };
+      if (game.hearts >= MAX_HEARTS) return { title, text: '어디 다친 데는 없네요! 다치면 그때 다시 와요.\n치료는 한 번만 할 수 있어요.' }; // 가득일 때는 쓰지 않음
+      game.hearts = Math.min(MAX_HEARTS, game.hearts + 1); st.used = true;
+      return { title, text: '반창고를 붙여 줄게요. 하트를 1개 채웠어요.\n오늘 치료는 이번 한 번뿐이에요.' };
     }
-    case 'bike':
-      if (!town.bike.owned) { town.bike.owned = true; return { title, text: '자전거를 빌려 줄게요! 이번 판 내내 써도 돼요.\n밖에서 자전거 버튼(B)으로 타고 내려요. 건물에 들어가면 자동으로 보관돼요.' }; }
-      return { title, text: '자전거는 잘 타고 있지요? 밖에서 타요.' };
-    case 'hint': {
-      const left = CLUE_ORDER.filter(id => !mainOf(game, id)?.solved);
-      const seen = left.filter(id => town.entered.has(id)).map(id => byId(id).name), unseen = left.length - seen.length;
-      if (!left.length) return { title, text: '조각을 다 모았구나! 기차역으로 가 봐요.' };
-      return { title, text: `${seen.length ? `들어가 봤는데 아직 남은 곳: ${seen.join(', ')}\n` : ''}${unseen ? `아직 안 가 본 단서 건물이 ${unseen}곳 있어요.` : ''}` };
+    case 'bikeInfo': // 구멍가게 할머니: 자전거는 주지 않고 얻는 방법을 알려 줌
+      if (!town.bike.owned) return { title, text: '자전거가 있으면 동네를 금방 돌아다닐 수 있지.\n우리 가게 앞 큰길(지도에서 큰길 왼쪽 아래)에 리어카 아저씨가 있단다.\n아저씨가 내는 문제를 맞히면 자전거를 준대.' };
+      st.n = (st.n || 0) + 1;
+      return { title, text: `자전거가 생겼구나! 하나 더 알려 줄까?\n${LIFE[(st.n - 1) % LIFE.length]}` };
+    case 'bikeQuiz': // 리어카 아저씨: 문제를 맞히면 자전거 (한 판 한 번)
+      if (town.bike.owned) return { title, text: n === CLUE_ORDER.length ? '기차역은 큰길 오른쪽 끝이란다. 역 앞에서 자전거를 내리렴.' : '자전거는 잘 타고 있니? 넓은 길에서 타렴.\n길을 모르면 만물 문구상 주인에게 물어보렴.' };
+      return { title, offer: 'bikeQuiz', text: st.wrong ? '다시 왔구나! 이번엔 다른 문제를 내 줄게.\n맞히면 이 자전거를 주마.' : '고물 자전거를 고쳐 놨는데, 탈 사람이 필요하구나.\n내 문제를 맞히면 이 자전거를 주마. 지금 풀어 볼래?' };
+    case 'tiffin': { // 중국집 배달원: 철가방을 빌려줌 (한 판 하나, 중복 지급 없음)
+      const t = town.tiffin;
+      if (!t.owned) { t.owned = true; t.at = null; return { title, text: '철가방 하나 빌려줄게!\n바닥에 내려놓으면(철가방 버튼, PC는 G) 쨍그랑 소리가 나서 근처 망태할배가 그쪽으로 가 본대.\n다시 가까이 가서 주우면 또 쓸 수 있어.' }; }
+      if (t.at) return { title, text: `철가방은 ${t.at.place === 'out' ? '동네 길' : byId(t.at.place).name}에 내려놓았구나. 가서 주우면 다시 쓸 수 있어.` };
+      return { title, text: '철가방은 잘 쓰고 있지? 망태할배가 다가오면 내려놓고 다른 쪽으로 피해!' };
     }
-    case 'howto': return { title, text: '조작 안내\n· 걷기: 왼쪽 조이스틱(PC는 WASD), 끝까지 밀면 달리기\n· 문·기물·사람: 조사하기(E)\n· 자전거(얻은 뒤): 자전거 버튼(B)\n· 지도의 도장은 그 건물 목표를 끝냈다는 뜻이에요.' };
+    case 'howto': return { title, text: '조작 안내\n· 걷기: 왼쪽 조이스틱(PC는 WASD), 끝까지 밀면 달리기\n· 문·기물·사람: 조사하기(E)\n· 자전거(얻은 뒤): 자전거 버튼(B) · 철가방(빌린 뒤): 철가방 버튼(G)\n· 검댕이 묻으면 손가락으로 문질러 닦아요(PC는 Q를 누르고 마우스로)\n· 지도의 도장은 그 건물 목표를 끝냈다는 뜻이에요.' };
     default: return { title, text: '안녕!' };
   }
 }
@@ -140,7 +189,7 @@ export function stepChaser(c, ctx, dt) {
   if (c.distractT > 0) { // 이브에게 시선 분산: 이브 쪽으로 천천히 걸어감, 이 동안 플레이어에게 피해 없음
     const g = ctx.grid(c.place);
     if ((c.retargetT -= dt) <= 0 && c.lure) { c.retargetT = 0.5; c.lureAt = { x: c.lure.x, z: c.lure.z }; c.dist = gridFlow(g, nearestCell(g, c.lure.x, c.lure.z, 3)); }
-    if (c.dist) walkFlow(c, g, dt, c.speed * 0.5);
+    if (c.dist) walkFlow(c, g, dt, c.speed * (c.lureK || 0.5)); // 이브 0.5, 철가방·도깨비불 소리 0.9
     if ((c.distractT -= dt) <= 0) { // 끝: 플레이어 위치를 알아내지 않고, 이브가 있던 쪽을 잠깐 수색한 뒤 순찰
       c.distractT = 0; c.lure = null; c.mode = 'search'; c.searchT = FOLLOW.search * c.giveUp; c.calmT = 1.5; c.alertT = 0; c.retargetT = 0.5;
       const at = c.lureAt || { x: c.x, z: c.z }; c.dist = gridFlow(g, nearestCell(g, at.x, at.z, 3));
@@ -218,11 +267,18 @@ export function backOff(c, p, grid, rnd) {
     const d = gridFlow(g, cell); if (d[c.cell] > 0) { c.dist = d; c.goal = cell; }
   }
 }
-// 이브가 앞을 가로지름: 추격 중이고 밖에 있을 때만, 5초. lure = 이브(x,z가 계속 바뀜)
+// 이브가 앞을 가로지름: 추격 중이거나 접촉한 상태로 밖에 있을 때만, 5초. lure = 이브(x,z가 계속 바뀜)
 export const DISTRACT = { time: 5 };
-export function distract(c, lure) {
-  if (c.place !== 'out' || c.mode !== 'chase' || c.follow || c.stunT > 0 || c.opening || c.distractT > 0) return false;
-  Object.assign(c, { mode: 'distract', distractT: DISTRACT.time, lure, retargetT: 0, next: -1, alertT: 0 }); // mode가 chase가 아니므로 건물 따라 들어가기·추격 음악도 멈춤
+export function distract(c, lure, contact = false) {
+  if (c.place !== 'out' || (!contact && c.mode !== 'chase') || c.follow || c.stunT > 0 || c.opening || c.distractT > 0) return false;
+  Object.assign(c, { mode: 'distract', distractT: DISTRACT.time, lure, lureK: 0.5, retargetT: 0, next: -1, alertT: 0 }); // mode가 chase가 아니므로 건물 따라 들어가기·추격 음악도 멈춤
+  return true;
+}
+// 소리로 부름 (철가방·도깨비불): 같은 장소 · 따라오는 중/등장 전/기절/이미 유인 중(이브 포함)이 아닐 때. spot = {place, x, z}
+// 이브의 시선 분산과 같은 distract 상태를 씀 → 이 동안 피해 없음, 끝나면 그 자리를 잠깐 수색한 뒤 순찰
+export function lureTo(c, spot, time, k = 0.5) {
+  if (c.place !== spot.place || c.follow || c.opening || c.grace > 0 || c.stunT > 0 || c.distractT > 0) return false;
+  Object.assign(c, { mode: 'distract', distractT: time, lure: { x: spot.x, z: spot.z }, lureK: k, retargetT: 0, next: -1, alertT: 0 });
   return true;
 }
 export function sendBack(c, grid) { motionAction(c, 'attack'); const cell = nearestCell(grid, c.spawn[0], c.spawn[1], 3); [c.x, c.z] = cellPos(grid, cell); Object.assign(c, { place: 'out', cell, next: -1, stunT: 3, mode: 'patrol', dist: null, follow: null, alertT: 0, distractT: 0, lure: null }); c.hits = (c.hits || 0) + 1; } // 붙잡은 뒤 바깥 제자리(멀리)로

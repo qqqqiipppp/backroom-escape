@@ -1,3 +1,5 @@
+import { neighborsOutside, dropPoint } from './street.js';
+import { enlargeCart, prize, schoolPosters } from './details.js';
 import { poseChaser } from '../art/motion.js';
 import { animatePet } from '../art/pets.js';
 import { createEve, EVE } from './eve.js'; // [6-D] 이브 조력자 AI
@@ -8,10 +10,11 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
-import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint } from './layout.js';
+import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
 import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
-import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, extraSeal, onReward, talk, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
+import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, bonusQuestion, bikeAnswer, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
+import { isCorrect } from '../questions.js';
 import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../game.js';
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
@@ -21,6 +24,18 @@ import { makeGuardHud } from '../guard-hud.js';
 import { initSoundPanel } from '../sound-panel.js';
 import { attachFpsHud } from '../fps-hud.js';
 import * as ui from '../ui.js?v=armor';
+import { rollSack } from './sack.js'; // [12-14] 망태 탈출 미니게임
+import { createSackUI } from './sack-ui.js';
+import { lureTo } from './town.js';
+import { makeTilt } from '../house/tilt.js';
+import { createBriquette } from './briquette.js'; // [12-14] 연탄 괴물 · 검댕
+import { createSootUI } from './soot-ui.js';
+import { isEvening } from './night.js';
+import { TIFFIN, canDrop, placeSpot, dropTiffin, nearTiffin, pickTiffin, tickTiffin, keepReachable } from './tiffin.js'; // [12-14] 철가방
+import { tiffinModel, wispLure } from './props.js';
+import { createWisp, WISP } from './wisp.js'; // [12-14] 도깨비불
+import { createFriend, friendTalk, FRIEND_NPC } from './friend.js'; // [12-14] 동네 친구 철수
+import { makeCheolsu } from '../art/cheolsu.js';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 if (TOUCH) document.body.classList.add('touch');
@@ -83,18 +98,26 @@ const city = (await loadModel('seoul/seoul-town')).scene;
 city.position.set(TOWN.x,0,TOWN.z);
 outdoor.add(city);
 const neighbors = await Promise.all([
-  ['eve', .35, 28.6, 10.9], ['collector', 1.61, 23.45, 44.1], ['briquette', 1.56, 33.44, 16],
+  ['eve', .35, 28.6, 10.9], ...neighborsOutside.map(n=>[n.id,n.height,...n.at]),
 ].map(async ([name,h,x,z]) => {
   const m = await actor(name,h);
   m.position.set(x,heightAt(x,z),z);
   outdoor.add(m);
   return m;
 }));
+enlargeCart(neighbors[1]);
+neighbors[1].rotation.y = Math.PI/2; // Keep the wheels aligned along the pavement.
+const streetLabels = neighborsOutside.map((n,i)=>{
+  const tag=label(n.label);
+  tag.position.y=n.height+.18;
+  neighbors[i+1].add(tag);
+  return tag;
+});
 const streetMaterials = new Set();
 city.traverse(m => { if (m.isMesh) streetMaterials.add(m.material); });
 const interiors = {};
 const people = {
-  mom:['parent',1.48], grocer:['granny',1.48], printer:['photo',1.57],
+  mom:['parent',1.48], grocer:['granny',1.48],
   ticket:['ticket',1.62], guide:['stationer',1.65], cook:['chef',1.57], doctor:['doctor',1.58],
 };
 const markers = {};
@@ -106,6 +129,7 @@ async function buildInterior(id) {
   ]);
   const g = new THREE.Group();
   const room = model.scene;
+  if (id === 'school') await schoolPosters(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   const prop = room.getObjectByName(I.action);
@@ -193,12 +217,33 @@ const heart = petHeart();
 neighbors[0].add(heart);
 const walkCat = animatePet(neighbors[0], eve, heightAt);
 for (const c of chasers) trackMotion(c, 'mangtae', c.mesh, { maxSpeed: c.speed });
+// [12-14] 연탄 괴물: 낮에만 골목을 돌아다님, 부딪히면 검댕 (체력 피해 없음). 모형은 assets/cast/briquette.glb 그대로
+const briq = createBriquette(grids.out, makeRng(seed ^ 0xb71c));
+const briqMesh = await actor('briquette', 1.35); outdoor.add(briqMesh);
+const briqMats = []; briqMesh.traverse(m => { if (m.isMesh) briqMats.push(m.material); });
+const tiffinMesh = tiffinModel(); tiffinMesh.visible = false; scene.add(tiffinMesh);
+// [12-14] 도깨비불: 저녁(오후 6시 30분~)에만, 가짜 기차표 조각으로 유인 → 정체를 드러내면 근처 망태할배가 그 자리를 수색. 모형은 assets/cast/wisp.glb
+const wisp = createWisp(grids.out, makeRng(seed ^ 0x3157), ['home', 'hospital', 'station'].map(id => doorOutside(byId(id))));
+const wispMesh = await actor('wisp', 0.6), wispFx = wispLure(TICKET[Math.floor(makeRng(seed ^ 9)() * TICKET.length)]);
+wispMesh.add(wispFx); wispMesh.visible = false; outdoor.add(wispMesh);
+const wispMats = []; wispMesh.traverse(m => { if (m.material && !wispMats.includes(m.material)) wispMats.push(m.material); });
+for (const m of wispMats) { m.transparent = true; m.depthWrite = false; }
+// [12-14] 동네 친구 철수: 주택가 골목을 천천히 돌아다니는 선택 NPC (모형은 Three.js 모듈, 나중에 GLB로 교체 가능)
+const friend = createFriend(grids.out, makeRng(seed ^ 0xc501)), cheolsu = makeCheolsu();
+outdoor.add(cheolsu.root);
+const friendTag = label(FRIEND_NPC.label); friendTag.position.y = 1.52; cheolsu.root.add(friendTag);
 trackMotion(eve, 'eve', neighbors[0], { maxSpeed: 2.6 });
 
 let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
+const sackRnd = makeRng(seed ^ 0x5ac4); // 망태할배 피격 분기 (시드 난수)
 // ---------- 진행 상태 ----------
 const warnEl = $('warn'); let warnT = 0;
 function warn(text, sec = 2.5) { warnEl.textContent = text; warnEl.style.opacity = 1; warnT = sec; }
+const sack = createSackUI({ touch: TOUCH, makeTilt, sfx, onEnd: endSack });
+let wipeMode = false; // PC: 검댕 닦기 모드 (마우스 커서로 문지름, 이동은 그대로)
+const soot = createSootUI({ view: $('view'), rnd: makeRng(seed ^ 0x5007), sfx, busy: () => ui.isOpen() || sack.active || !!pausedAt || !startTime,
+  onWipeMode: on => { wipeMode = on; document.body.classList.toggle('wiping', on); if (on) { if (!TOUCH) controls.unlock(); warn('마우스로 검댕을 문질러 닦아요. 다 닦거나 Q를 다시 누르면 돌아와요.', 2.6); } else if (!TOUCH && !inUI && !pausedAt && startTime) controls.lock(); updateStatus(); },
+  onClear: () => { warn('검댕을 깨끗이 닦았어요!', 1.8); updateStatus(); } });
 const josa = (w, a = '을', b = '를') => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b);
 const placeName = id => id === 'out' ? '동네' : byId(id).name;
 function updateStatus() {
@@ -212,6 +257,9 @@ function updateStatus() {
   if (game.shield) hearts.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="shield"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>');
   $('items').innerHTML = '';
   if (town.bike.owned) { const b = document.createElement('button'); b.className = 'bike' + (town.bike.riding ? ' on' : ''); b.innerHTML = `<span class="ico">🚲</span><span>${town.bike.riding ? '내리기' : '자전거'}<small class="hotkey"> (B)</small></span>`; b.onclick = e => { e.stopPropagation(); toggleBike(); }; $('items').append(b); }
+  const tf = town.tiffin;
+  if (tf.owned) { const b = document.createElement('button'); b.className = 'tiffin' + (tf.at ? ' away' : ''); b.innerHTML = `<span class="ico"><svg viewBox="0 0 32 32" width="34" height="34"><path d="M9 9a7 6 0 0 1 14 0" fill="none" stroke="#c9ced3" stroke-width="3"/><rect x="4" y="10" width="24" height="18" rx="2" fill="#b9bec3" stroke="#6b7075" stroke-width="2"/><rect x="7" y="13" width="18" height="12" rx="1" fill="none" stroke="#7d8287" stroke-width="1.5"/><rect x="21" y="17" width="3" height="4" fill="#c9a24a"/></svg></span><span>${tf.at ? '놓아둠' : '철가방'}<small class="hotkey"> (G)</small></span>`; b.onclick = e => { e.stopPropagation(); useTiffin(); }; $('items').append(b); }
+  if (soot.active && !TOUCH) { const b = document.createElement('button'); b.className = 'wipe' + (wipeMode ? ' on' : ''); b.innerHTML = `<span class="ico">🧽</span><span>${wipeMode ? '그만' : '닦기'}<small class="hotkey"> (Q)</small></span>`; b.onclick = e => { e.stopPropagation(); soot.togglePc(); }; $('items').append(b); }
   drawParts();
 }
 function drawParts() {
@@ -262,7 +310,7 @@ export const session = {
     if (!TOUCH) controls.lock(); else playing = true;
   },
 };
-controls.addEventListener('unlock', () => { if (!inUI) session.pause(); });
+controls.addEventListener('unlock', () => { if (!inUI && !wipeMode) session.pause(); });
 document.addEventListener('pointerlockerror', () => { if (startTime && !pausedAt) { pausedAt = performance.now(); session.onPause?.(); } });
 $('restartBtn').addEventListener('click', e => {
   e.stopPropagation();
@@ -272,7 +320,7 @@ $('restartBtn').addEventListener('click', e => {
 });
 function openUI() { inUI = true; keys.clear(); if (!TOUCH) controls.unlock(); }
 function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
-const canAct = () => (controls.isLocked || playing) && !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0 && !town.transit && !ending;
+const canAct = () => (controls.isLocked || playing || wipeMode) && !!startTime && !pausedAt && !ui.isOpen() && !sack.active && !game.escaped && game.hearts > 0 && !town.transit && !ending;
 const playMinutes = now => startTime ? ((pausedAt || now) - startTime) / 60000 : 0;
 
 // ---------- 출입 (문 움직임 + 0.4초 전환) ----------
@@ -285,6 +333,7 @@ function showPlace() {
   if (outdoor.visible) applyLight(performance.now());
   else scene.background = new THREE.Color(0x2a2420);
   scene.fog.far = town.place === 'out' ? 110 : 60;
+  const at = town.tiffin.at; if (at && (at.place === 'out' || interiors[at.place])) keepReachable(town.tiffin, pl => pl === 'out' ? outBoxes : interiors[pl].boxes, entrance, pl => pl === 'out' ? TOWN : INTERIORS[pl]); // 손 닿지 않는 곳이면 입구로
 }
 function go(to) { // to = 건물 id(들어가기) 또는 'out'(나가기)
   if (!beginTransit(town)) return; // 전환 중 중복 입력 막음
@@ -311,6 +360,31 @@ function go(to) { // to = 건물 id(들어가기) 또는 'out'(나가기)
 
 // ---------- 문제 기물 (다락방과 같은 2단계 + 복습) ----------
 const lurk = () => { const c = chasers.find(c => c.place === town.place); if (c) { c.alertT = 8; c.retargetT = 0; warn('누군가 소리를 듣고 다가와요!', 2.2); } };
+function updateMarkers(now) {
+  for(const o of game.objects){
+    const mk=markers[o.id];
+    if(!mk)continue;
+    const here=o.room===town.place && sameSpace(INTERIORS[o.room],P,o.x,o.z);
+    mk.g.visible=here && !o.solved;
+    if(mk.g.visible){
+      mk.gem.material.color.setHex(sealed(game,o)?0x8a8a8a:0x5fd0c4);
+      mk.gem.rotation.y=now/600;
+      mk.tag.visible=Math.hypot(o.x-P.x,o.z-P.z)<4;
+    }
+    if(o.kind!=='furniture'||!o.solved)continue;
+    if(here && !o.picked && !mk.token){
+      const interior=interiors[o.room];
+      const at=dropPoint(o,P,INTERIORS[o.room],interior.boxes);
+      mk.token=prize(o.item,label);
+      mk.token.position.set(at.x,.055,at.z);
+      interior.g.add(mk.token);
+    }
+    if(mk.token){
+      mk.token.visible=here && !o.picked;
+      if(mk.token.visible)mk.token.position.y=.055+.015*Math.sin(now*.004);
+    }
+  }
+}
 function pickPart(f) {
   if (!pick(game, f)) return;
   sfx.pick(); updateStatus();
@@ -322,11 +396,10 @@ function investigate(o) {
   if (o.kind === 'furniture' && o.solved && !o.picked) return pickPart(o);
   openUI();
   const title = `${byId(o.room).name} · ${o.name}`;
-  const rewardText = () => o.kind === 'furniture' ? (o.picked ? `${o.item}${josa(o.item)} 주웠어요.` : `안에 ${o.item}${josa(o.item, '이', '가')} 있어요. 재료 줍기를 눌러 주워요.`)
-    : o.kind === 'clue' ? `기차표 조각 ${o.no}번을 얻었어요! (정답판에 기록)` : '승차 준비를 마쳤어요! 발권 담당에게 표를 받아요.';
+  const rewardText = () => o.kind === 'furniture' ? (o.picked ? `${o.item}${josa(o.item)} 주웠어요.` : `바닥에 ${o.item}${josa(o.item, '이', '가')} 떨어졌어요. 아래를 보고 주워요.`)
+    : o.kind === 'clue' ? `기차표 조각 ${o.no}번을 얻었어요! (정답판에 기록)` : '승차 준비를 마쳤어요! 매표원에게 표를 받아요.';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   if (sealed(game, o)) { const left = furnitureOf(game, o).filter(f => !f.picked).length; return ui.message(title, `봉인되어 있어요.\n이 건물 재료를 먼저 모아요. ${left}개 남았어요.`, '확인', closeUI); }
-  if (extraSeal(game, o)) return ui.message(title, '암실은 함부로 쓰면 안 돼요.\n인화 담당에게 먼저 말을 걸어요.', '확인', closeUI);
   const solved = r => {
     sfx.open(); onReward(game, o, r); updateStatus();
     if (o.kind === 'furniture') setTimeout(() => warn(`${o.item}${josa(o.item)} 주워요!`, 2), 400);
@@ -365,7 +438,7 @@ function investigate(o) {
 }
 let developT = null;
 // ---------- 기차 탑승 · 마무리 ----------
-const BOARD_TEXT = { 'need-clues': n => `기차표 조각 ${n}/8개예요. 서로 다른 조각 8개가 필요해요.`, 'need-flag:finalPrep': () => '역 안의 승차 준비 서류함을 먼저 정리해요.', 'need-flag:npc': () => '아직 표가 없어요. 매표소의 발권 담당에게 표를 받아요.' };
+const BOARD_TEXT = { 'need-clues': n => `기차표 조각 ${n}/8개예요. 서로 다른 조각 8개가 필요해요.`, 'need-flag:finalPrep': () => '역 안의 승차 준비 서류함을 먼저 정리해요.', 'need-flag:npc': () => '아직 표가 없어요. 매표소의 매표원에게 표를 받아요.' };
 let ending = null;
 function board() {
   const r = tryExit(game);
@@ -411,24 +484,60 @@ function lookTarget() {
   if (town.place === 'out') {
     if (town.bike.riding) return null;
     for (const b of BUILDINGS) if (b.enter) { const p = doorPoint(b); consider({ kind: 'door', b }, p.x, p.z, 2.0); }
+    for (const n of neighborsOutside) consider(n,...n.at,2.1);
+    consider(FRIEND_NPC, friend.x, friend.z, 2.1);
     if (eve.canPet()) consider({ kind: 'eve' }, eve.x, eve.z, EVE.petRange); // [6-D] 쓰다듬기 (문보다 가까우면 우선)
+    if (town.tiffin.at?.place === 'out') consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);
     return best;
   }
   const I = INTERIORS[town.place];
   consider({ kind: 'exit' }, I.door, I.d, 1.6);
+  // Both the token and its source remain usable from the original solving position.
+  for (const o of game.objects) {
+    if(o.room!==town.place || o.picked)continue;
+    const token=markers[o.id]?.token;
+    if(token) consider(o,token.position.x,token.position.z,1.65);
+  }
   for (const o of game.objects) if (o.room === town.place && !(o.kind === 'furniture' ? o.picked : o.solved)) consider(o, o.x, o.z, o.kind === 'furniture' ? 1.4 + Math.max(o.size[0], o.size[1]) / 2 : 1.4);
   for (const n of npcsIn(town.place)) consider(n, n.at[0], n.at[1], 2.0);
+  if (town.tiffin.at?.place === town.place) consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);
   if (I.train && P.x > I.split) consider({ kind: 'train' }, TRAIN_DOOR.x, TRAIN_DOOR.z, 1.6);
   return best;
+}
+// 대화: 리어카 아저씨는 퀴즈 풀기/나중에를 고름 (선택 퀴즈 — 필수 진행·조각·틀린 횟수와 무관, 오답에도 하트 그대로)
+const bonusRnd = makeRng(seed ^ 0xb1c7);
+function talkTo(npc) {
+  openUI(); const r = npc.role === 'friend' ? friendTalk(game, town) : talk(npc, game, town); updateStatus();
+  if (r.offer !== 'bikeQuiz') return ui.message(r.title, r.text, '확인', closeUI);
+  ui.message(r.title, r.text, '퀴즈 풀기', bikeQuiz, ['나중에', closeUI]);
+}
+function bikeQuiz() {
+  openUI();
+  const st = town.npc.collector ||= {}, q = bonusQuestion(game, cfg.pack, bonusRnd, new Set(st.skip || []));
+  if (!q) { town.bike.owned = true; updateStatus(); return ui.message('리어카 아저씨', '오늘은 문제 대신 그냥 빌려주마! 자전거 버튼(B)으로 타렴.', '확인', closeUI); }
+  (st.skip ||= []).push(JSON.stringify([q.q, q.options ?? q.items ?? q.labels ?? null, q.img ?? null, q.answer]));
+  let over = false; // 오답 한 번이면 이 문제는 끝 (남은 보기 골라 맞히기 막음)
+  ui.askQuiz('리어카 아저씨 · 자전거 퀴즈', q, { lettered: false, twoStep: false }, input => {
+    if (over) return { ok: false };
+    const ok = isCorrect(q, input), res = bikeAnswer(town, q, ok);
+    if (res === 'wrong') {
+      over = true; // 한 문제에 한 번: 다시 말을 걸면 다른 문제로 재도전
+      setTimeout(() => { openUI(); ui.message('리어카 아저씨', '아깝다! 정답이 아니구나.\n다시 말을 걸면 다른 문제로 또 도전할 수 있단다.', '확인', closeUI); }, 650);
+      return { ok: false };
+    }
+    sfx.bell(); updateStatus();
+    return { ok: true, reward: res === 'bike' ? '자전거를 받았어요! 밖에서 자전거 버튼(B)으로 타고 내려요. 건물에 들어가면 자동으로 보관돼요.' : '자전거는 이미 받았어요.' };
+  }, closeUI);
 }
 function interact() {
   if (!canAct()) return;
   const t = lookTarget(); if (!t) return;
   if (t.kind === 'eve') return eve.pet(); // [6-D]
+  if (t.kind === 'tiffin') return takeTiffin();
   if (t.kind === 'door') return go(t.b.id);
   if (t.kind === 'exit') return go('out');
   if (t.kind === 'train') return board();
-  if (t.role) { openUI(); const r = talk(t, game, town); updateStatus(); return ui.message(r.title, r.text, '확인', closeUI); }
+  if (t.role) return talkTo(t);
   investigate(t);
 }
 $('act').addEventListener('click', e => { e.stopPropagation(); interact(); });
@@ -437,6 +546,27 @@ addEventListener('keydown', e => {
   if (!controls.isLocked) return;
   if (e.code === 'KeyE' && !e.repeat) interact();
   if (e.code === 'KeyB' && !e.repeat) toggleBike();
+});
+// ---------- 철가방 ----------
+const entrance = place => place === 'out' ? doorOutside(byId('chinese')) : interiorSpawn(place);
+function useTiffin() {
+  if (!canAct()) return;
+  const t = town.tiffin;
+  if (!t.owned) return;
+  if (t.at) return warn(t.at.place === town.place ? '철가방은 내려놓았어요. 가까이 가서 주우면 다시 쓸 수 있어요.' : `철가방은 ${t.at.place === 'out' ? '동네 길' : byId(t.at.place).name}에 두었어요.`, 2.2);
+  if (town.bike.riding) return warn('자전거에서 내린 뒤 내려놓아요.', 1.8);
+  if (!canDrop(t)) return warn(`철가방은 ${Math.ceil(t.cooldownT)}초 뒤에 다시 쓸 수 있어요.`, 1.6);
+  const [fx, fz] = face(), I = INTERIORS[town.place];
+  const spot = placeSpot(boxesHere(), P, fx, fz, (x, z) => sameSpace(I, P, x, z));
+  const n = dropTiffin(t, town.place, spot, chasers.filter(c => c.place === town.place));
+  t.at.yaw = camera.rotation.y; // 앞문이 플레이어 쪽 (표시만)
+  sfx.tiffin(); updateStatus();
+  warn(n ? '쨍그랑! 망태할배가 소리를 듣고 철가방 쪽으로 가요.' : '쨍그랑! 철가방을 내려놓았어요.', 2.4);
+}
+function takeTiffin() { if (pickTiffin(town.tiffin, town.place, P)) { sfx.pick(); updateStatus(); warn('철가방을 주웠어요. 다시 쓸 수 있어요.', 1.8); } }
+addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && controls.isLocked) useTiffin(); });
+addEventListener('keydown', e => { // Q: 검댕 닦기 모드 (마우스 잠금이 풀린 상태에서도 받음)
+  if (e.code === 'KeyQ' && !e.repeat && !TOUCH && soot.active && startTime && !pausedAt && !ui.isOpen() && !sack.active) soot.togglePc();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 const pad = setupTouch(renderer.domElement, $('stick'), $('knob'));
@@ -485,9 +615,11 @@ function applyLight(now) {
 // ---------- 루프 ----------
 const actBtn = $('act'), promptEl = $('prompt'), timeEl = $('timeText');
 let mapT = 0, bob = 0, chainD = 0;
+const plr = { x: 0, z: 0, place: 'home' };
 function frame(now) {
   const dt = Math.max(0, Math.min(WALK.maxDt, (now - last) / 1000)); last = now; // 계속하기 직후 rAF 시각이 더 이를 수 있음 → 음수 방지
   const active = canAct();
+  plr.x = P.x; plr.z = P.z; plr.place = town.place; // 연탄 괴물·도깨비불·철수에 넘기는 플레이어 위치 (매 프레임 새 객체 안 만듦)
   const riding = town.bike.riding && town.place === 'out';
   if (TOUCH) {
     if (active) { yawT -= pad.lookX * 0.005; pitchT = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitchT - pad.lookY * 0.005)); }
@@ -500,6 +632,7 @@ function frame(now) {
   let iz = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown'));
   let run = keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (pad.x || pad.y) { ix = pad.x; iz = -pad.y; run = pad.run; }
+  if (sack.active && !pausedAt) sack.step(dt); // 미니게임 중: 이동·추격·충돌·다른 괴물 모두 멈춤
   if (ending) endingStep(dt);
   else if (active && riding) {
     const bx = bike.x, bz = bike.z;
@@ -525,7 +658,7 @@ function frame(now) {
     if (trainHum) trainHum.vol = 0.3 + 0.7 * evening;
     sound.update({
       phase: !startTime ? 'idle' : game.escaped || game.hearts <= 0 || ending ? 'ended' : pausedAt ? 'paused' : 'play',
-      ui: ui.isOpen(), chase: chasers.some(c => c.mode === 'chase' && c.place === town.place), evening,
+      ui: ui.isOpen() || sack.active, chase: chasers.some(c => c.mode === 'chase' && c.place === town.place), evening,
       listener: { x: P.x, y: 1.5, z: P.z, yaw: camera.rotation.y, room: town.place },
     });
   }
@@ -536,36 +669,81 @@ function frame(now) {
   interiors[town.place]?.animate(dt);
   if (developT) { developT.t += dt; developT.m.material.opacity = Math.min(1, developT.t / 3); if (developT.t > 3) developT = null; }
   // 추격 (문제·대화 중 감지·피해 없음, 안전지대 제외, 출입 직후 보호)
-  if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending) {
+  if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending && !sack.active) {
     const sheltered = ui.isOpen();
     if (!wasSheltered && sheltered) for (const c of chasers) backOff(c, { place: town.place, x: P.x, z: P.z }, gridOf, rnd); // 문제·대화 창 열림 → 물러남
     if (wasSheltered && !sheltered) { invuln = Math.max(invuln, PROTECT.afterUI); hitGuard = Math.max(hitGuard, PROTECT.afterUI); } // 닫은 뒤 3초 보호 (표시함)
     wasSheltered = sheltered;
     if (!sheltered) { invuln = Math.max(0, invuln - dt); hitGuard = Math.max(0, hitGuard - dt); }
+    const contacts = [];
     if (!sheltered) for (const c of chasers) {
       const hit = stepChaser(c, { player: { place: town.place, x: P.x, z: P.z }, grid: gridOf, rnd, sheltered }, dt);
-      if (hit && invuln <= 0) takeHit(c);
+      if (hit) contacts.push(c);
       if (c.follow && c.follow.to === town.place && !c.follow.told && c.follow.t <= FOLLOW.warnAt) { // 들어오기 직전 예고
         c.follow.told = true; warn('문밖에서 무거운 발소리가 다가와요…', 2.4);
         [0, 0.55, 1.1].forEach((a, i) => setTimeout(() => sfx.step(0.35 + i * 0.2, 0), a * 1000));
       }
     }
+    if (outdoor.visible && active) eve.step(dt, contacts);
+    if (!sheltered) { // 도깨비불 (저녁)
+      const ev = wisp.step(dt, plr, isEvening(hourAt(playMinutes(now))));
+      if (ev === 'appear') sfx.wispChime();
+      if (ev === 'reveal') {
+        sfx.wispLaugh(); let heard = 0;
+        for (const c of chasers) if (c.place === 'out' && Math.hypot(c.x - wisp.x, c.z - wisp.z) <= WISP.hear && lureTo(c, { place: 'out', x: wisp.x, z: wisp.z }, WISP.search, 0.9)) heard++;
+        warn(heard ? '히히히! 도깨비불이었어요. 가짜 조각이에요! 웃음소리를 듣고 망태할배가 이쪽으로 와요!' : '히히히! 도깨비불이었어요. 진짜 기차표 조각이 아니에요!', 3);
+      }
+    }
+    if (!sheltered && briq.step(dt, plr, !isEvening(hourAt(playMinutes(now))))) { // 연탄 괴물: 검댕만 (하트 그대로)
+      soot.splat(); sfx.soot(); updateStatus();
+      warn(TOUCH ? '연탄 괴물과 부딪혀 검댕이 묻었어요! 손가락으로 문질러 닦아요.' : '연탄 괴물과 부딪혀 검댕이 묻었어요! Q를 누르고 마우스로 문질러 닦아요.', 3);
+    }
+    for (const c of contacts) if (invuln <= 0 && !c.distractT && !sack.active) takeHit(c); // 이브 보호(시선 분산) → 보호 시간 → 한 번에 한 명만
     guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시 (출입 직후의 짧은 보호는 표시 안 함)
   }
-  if (outdoor.visible && active) eve.step(dt);
+
+  soot.step(dt);
+  if (outdoor.visible && !pausedAt && !sack.active && startTime) friend.step(dt, plr, ui.isOpen());
+  if (outdoor.visible) {
+    cheolsu.root.position.set(friend.x, heightAt(friend.x, friend.z), friend.z); cheolsu.root.rotation.y = friend.yaw;
+    cheolsu.pose(active || ui.isOpen() ? dt : 0, friend);
+    friendTag.visible = active && Math.hypot(friend.x - P.x, friend.z - P.z) < 4.5;
+  }
+  wispMesh.visible = town.place === 'out' && wisp.alpha > 0 && !ending;
+  if (wispMesh.visible) {
+    wispMesh.position.set(wisp.x, heightAt(wisp.x, wisp.z) + wisp.y - 0.3, wisp.z); wispMesh.lookAt(camera.position.x, wispMesh.position.y, camera.position.z);
+    const rv = wisp.mode === 'reveal', k = rv ? Math.min(1, wisp.t / 0.6) : 0;
+    for (const m of wispMats) m.opacity = wisp.alpha;
+    wispFx.piece.material.opacity = wisp.alpha * (1 - k); wispFx.piece.scale.set(0.44 * (1 - 0.6 * k), 0.22 * (1 - 0.6 * k), 1); // 정체를 드러내면 조각이 타 없어짐
+    wispFx.halo.material.opacity = wisp.alpha * (0.55 + 0.2 * Math.sin(now * 0.006)) * (rv ? 1.6 : 1); wispFx.halo.scale.setScalar(rv ? 1.3 + 0.9 * k : 1.3);
+    wispMesh.tick(active ? dt : 0);
+  }
+  if (active) tickTiffin(town.tiffin, dt);
+  { const at = town.tiffin.at; tiffinMesh.visible = !!at && at.place === town.place && !town.transit && !ending; if (tiffinMesh.visible) { tiffinMesh.position.set(at.x, at.place === 'out' ? heightAt(at.x, at.z) : 0, at.z); tiffinMesh.rotation.y = at.yaw || 0; } }
+  briqMesh.visible = town.place === 'out' && !briq.gone && !ending;
+  if (briqMesh.visible) {
+    briqMesh.position.set(briq.x, heightAt(briq.x, briq.z), briq.z); briqMesh.rotation.y = briq.yaw;
+    const fading = briq.alpha < 1; for (const m of briqMats) { m.transparent = fading; m.opacity = briq.alpha; }
+    briqMesh.tick(active ? dt * (briq.state === 'idle' ? 0.5 : 1) : 0);
+  }
   updateMotionStates(active ? dt : 0);
   if (outdoor.visible) {
     walkCat(active ? dt : 0,getMotionState(eve));
-    for (let i=1;i<neighbors.length;i++) neighbors[i].tick(dt,P);
+    for (let i=1;i<neighbors.length;i++) neighbors[i].tick(dt,i===1 ? null : P);
   }
   for (const c of chasers) { c.mesh.visible = c.place === town.place && !c.follow && !ending; c.mesh.position.set(c.x, (c.place === 'out' ? heightAt(c.x, c.z) : 0), c.z); c.mesh.rotation.y = c.yaw || 0; poseChaser(c,active && c.mesh.visible ? dt : 0,P,getMotionState(c)); }
   // 표시
+  streetLabels.forEach((tag,i)=>{
+    const [x,z]=neighborsOutside[i].at;
+    tag.visible=active && town.place==='out' && Math.hypot(x-P.x,z-P.z)<4.5;
+  });
   const t = active ? lookTarget() : null;
   heart.visible = t?.kind === 'eve';
   if (heart.visible) heart.position.y = .59 + .014*Math.sin(now*.004);
-  for (const o of game.objects) { const mk = markers[o.id]; if (!mk) continue; mk.g.visible = o.room === town.place && sameSpace(INTERIORS[o.room],P,o.x,o.z) && !(o.kind === 'furniture' ? o.picked : o.solved); mk.gem.material.color.setHex(o.kind === 'furniture' && o.solved ? 0xffd27a : sealed(game, o) || extraSeal(game, o) ? 0x8a8a8a : 0x5fd0c4); mk.gem.rotation.y = now / 600; mk.tag.visible = Math.hypot(o.x - P.x, o.z - P.z) < 4; }
+  updateMarkers(now);
   let label = '조사하기';
-  if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
+  if (neighborsOutside.includes(t) || t === FRIEND_NPC) label = t.label+' · 말 걸기';
+  else if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'tiffin') label = '철가방 줍기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = t.item+' 줍기';
   actBtn.textContent = label; actBtn.style.display = t && TOUCH ? 'block' : 'none';
   const hint = t ? `E · ${label}${t.kind === 'door' ? ` (${t.b.name})` : ''}` : '';
   promptEl.textContent = hint; promptEl.style.display = hint && !TOUCH ? 'block' : 'none';
@@ -573,7 +751,7 @@ function frame(now) {
   if (startTime && (lightT -= dt) <= 0) { lightT = 0.5; const L = applyLight(now); $('floorTag').textContent = `${clockText(hourAt(playMinutes(now)))} · ${placeName(town.place)}`; void L; }
   if (startTime && (mapT -= dt) <= 0) { mapT = 0.15; drawMap(); }
   if (startTime && !game.escaped && game.hearts > 0) { const s = Math.floor(((pausedAt || now) - startTime) / 1000); timeEl.textContent = `탐색 시간 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-  if (!NORENDER) renderer.render(scene, camera);
+  if (!NORENDER && !sack.active) renderer.render(scene, camera); // 망태 속 화면이 다 가림
   requestAnimationFrame(frame);
 }
 // 객관식 오답을 다 골라 정답을 알려 줄 때: 하트 1개 (쉴드가 있으면 쉴드가 대신). 문제 창 안내 문구를 돌려줌
@@ -584,13 +762,25 @@ function revealHit() {
   if (left <= 0) setTimeout(() => { openUI(); ui.result('lose', '하트를 모두 잃었어요', '문제를 차근차근 생각하며 다시 도전해요!', null, '다시 하기', () => (location.href = again(seed))); }, 1200);
   return '하트 1개가 줄었어요.';
 }
+// 망태할배에게 붙잡힘 (유효한 피격만 여기로 옴: 이브 보호·보호 시간·문제/대화·안전지대·전환·종료·미니게임 중은 이미 걸러짐)
+// 쉴드 → 쉴드만 사라짐(분기 없음). 아니면 50%: 일반 피격(하트 1개) / 50%: 망태 탈출 미니게임
 function takeHit(c) {
-  invuln = hitGuard = PROTECT.afterHit; sendBack(c, grids.out); // 5초 동안 피해 막음, 추격자는 바깥 제자리(멀리)로
+  invuln = hitGuard = PROTECT.afterHit; sendBack(c, grids.out); // 붙잡은 뒤 바깥 제자리(멀리)로 물러남
   if (game.shield) { hurt(game, 1); updateStatus(); return warn('쉴드가 막아 줬어요! 쉴드가 사라졌어요.', 2.4); }
+  if (rollSack(sackRnd)) { sfx.hit(); openUI(); return sack.open(); }
+  loseHeart('붙잡혔어요! 하트 1개를 잃었어요.', '너무 많이 붙잡혔어요.\n같은 동네에서 다시 도전해요!');
+}
+function loseHeart(text, loseText) {
   sfx.hit(); const left = hurt(game, 1);
   $('hurt').animate([{ opacity: 1 }, { opacity: 0 }], 600); updateStatus();
-  if (left <= 0) { openUI(); ui.result('lose', '하트를 모두 잃었어요', '너무 많이 붙잡혔어요.\n같은 동네에서 다시 도전해요!', null, '다시 하기', () => (location.href = again(seed))); }
-  else warn('붙잡혔어요! 하트 1개를 잃었어요.');
+  if (left <= 0) { openUI(); ui.result('lose', '하트를 모두 잃었어요', loseText, null, '다시 하기', () => (location.href = again(seed))); }
+  else warn(text);
+}
+function endSack(r) { // 성공: 피해 없음 / 실패: 하트 1개. 둘 다 망태할배는 이미 물러났고, 끝난 때부터 피격 후 보호 시간
+  closeUI(); last = performance.now();
+  invuln = hitGuard = PROTECT.afterHit;
+  if (r === 'win') warn('망태에서 탈출했어요!', 2.4);
+  else loseHeart('망태에서 못 빠져나왔어요. 하트 1개를 잃었어요.', '망태할배에게 너무 많이 붙잡혔어요.\n같은 동네에서 다시 도전해요!');
 }
 await buildInterior(START.place); showPlace(); applyLight(performance.now());
 const NORENDER = params.has('debug') && params.has('norender');
@@ -599,4 +789,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};

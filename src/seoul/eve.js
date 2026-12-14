@@ -1,5 +1,5 @@
 // 동네 고양이 이브 (선택적 조력자). 화면 모형·관절 움직임은 src/art/pets.js(animatePet)가 맡고, 여기서는 행동만 정함
-// 상태(mode): free(자율) → [쓰다듬기] → companion(60초 동행) → [망태할배가 쫓아오며 가까이] → distract(앞을 가로지름) → escape(멀리 달아남) → free
+// 쓰다듬기 동행과 별개로, 가까운 야외 추격에서 7초 간격으로 보호하고 돌아온다.
 // 시각 상태(state): idle walk run sit loaf groom watch pet follow hiss distract escape  (motion-state.js 'eve')
 // 규칙: 길찾기 격자 칸 위로만 걸음(벽·건물 통과 없음, 순간이동 없음). 플레이어가 실내면 main이 이 함수를 부르지 않아 밖에서 기다림
 import { gridFlow, nearestCell, cellPos, nextCell } from './move.js';
@@ -14,6 +14,7 @@ export const EVE = {
   near: 1.4, far: 2.6,   // 동행 중 플레이어와의 거리
   walk: 0.91, run: 2.4,  // m/s (자전거보다 느림)
   wait: 18,              // 이보다 멀어지면(자전거 등) 쫓아 달리지 않고 앉아 기다림
+  guardRange: 7, guardInterval: 7,
   danger: 8,             // 위험 감지 거리
   dangerOff: 10,         // 이보다 멀어져야 다음 경고 가능
   hissGap: 12,           // 하악질 최소 간격 (초)
@@ -28,7 +29,7 @@ export function createEve(grid, random, ctx) {
   let cell = nearestCell(grid, ...HOME), next = -1, dist = null, stop = 0, rest = 0, interestCD = 2, interest = 0, plan = 0, dt = 0;
   const [x0, z0] = cellPos(grid, cell);
   const eve = { x: x0, z: z0, yaw: Math.PI, phase: 0, state: 'walk', mode: 'free', restPose: 'sit',
-    companionT: 0, cooldownT: 0, distractUsed: false, dangerOn: false, hissCD: 0, petT: 0, hissT: 0, modeT: 0, lureTarget: null,
+    companionT: 0, cooldownT: 0, guardT: 0, dangerOn: false, hissCD: 0, petT: 0, hissT: 0, modeT: 0, lureTarget: null,
     step, canPet, pet, endCompanion };
 
   // 이브가 갈 수 있는 칸 가운데 score가 가장 큰 칸 (이브 자리에서 한 번 길찾기) — 갈 수 없는 점을 목표로 잡아 멈추는 일 없게
@@ -52,7 +53,7 @@ export function createEve(grid, random, ctx) {
     if (eve.mode === 'companion') { ctx.say?.('이브가 골골송을 불러요.'); return true; } // 동행 중엔 시간이 늘지 않음
     if (eve.cooldownT > 0) { ctx.say?.('이브가 기분 좋아해요. 조금 뒤에 다시 함께 다닐 수 있어요.'); return true; }
     sfx.meow(); motionAction(eve, 'meow');
-    Object.assign(eve, { mode: 'companion', companionT: EVE.companion, distractUsed: false, dangerOn: false, modeT: 0 });
+    Object.assign(eve, { mode: 'companion', companionT: EVE.companion, dangerOn: false, modeT: 0 });
     ctx.say?.('이브가 골골송을 불러요. 1분 동안 함께 다녀요!');
     return true;
   }
@@ -62,21 +63,23 @@ export function createEve(grid, random, ctx) {
     if (text) ctx.say?.(text);
   }
 
-  function step(stepDt) {
+  function step(stepDt, contacts = []) {
     dt = stepDt;
     if (dt <= 0) return; // 멈춤: 모든 시간이 멈춤
     const p = ctx.player(), busy = ctx.busy?.() || false, outside = p.place === 'out';
     eve.cooldownT = Math.max(0, eve.cooldownT - dt); eve.hissCD = Math.max(0, eve.hissCD - dt);
     eve.petT = Math.max(0, eve.petT - dt); eve.hissT = Math.max(0, eve.hissT - dt); eve.modeT += dt;
     plan -= dt; interestCD -= dt;
-    if (eve.mode === 'companion') {
+    if (outside && !busy) eve.guardT = Math.max(0, eve.guardT - dt);
+    if (eve.companionT > 0) {
       if (outside && !busy) eve.companionT -= dt;
       if (eve.companionT <= 0) endCompanion();
-      else if (outside && !busy) watchDanger(p);
+
     }
+    if (outside && !busy && (eve.mode === 'companion' || dTo(p) <= EVE.guardRange)) watchDanger(p, contacts);
     let speed = 0;
     if (eve.petT > 0) speed = 0; // 쓰다듬는 동안 가만히
-    else if (eve.mode === 'distract' || eve.mode === 'escape') speed = runAway();
+    else if (eve.mode === 'distract' || eve.mode === 'escape') speed = returnToPlayer(p);
     else if (eve.mode === 'companion') speed = follow(p);
     else speed = roam(p);
     let st;
@@ -129,7 +132,7 @@ export function createEve(grid, random, ctx) {
     return walk(d > 4 ? EVE.run : EVE.walk);
   }
   // 위험 감지: 같은 바깥 공간 · 8m 안 · 건물에 가리지 않을 때 한 번 하악질 (멀어졌다 다시 와야 다음 경고)
-  function watchDanger(p) {
+  function watchDanger(p, contacts) {
     let near = Infinity, seen = null;
     for (const c of ctx.chasers) {
       if (c.place !== 'out' || c.opening || c.follow || c.stunT > 0) continue; // 건물 안·아직 안 나온 추격자는 감지 안 함
@@ -140,26 +143,39 @@ export function createEve(grid, random, ctx) {
       eve.dangerOn = true;
       if (eve.hissCD <= 0) { eve.hissCD = EVE.hissGap; eve.hissT = 1; motionAction(eve, 'hiss'); sfx.hiss(); ctx.say?.('이브가 하악질해요! 망태할배가 가까이 있어요.'); }
     } else if (!seen || near > EVE.dangerOff) eve.dangerOn = false;
-    // 시선 분산: 동행 1회, 망태할배가 실제로 쫓아오며 가까울 때
-    if (!eve.distractUsed && seen && seen.mode === 'chase' && Math.hypot(p.x - seen.x, p.z - seen.z) < EVE.lureNear && distract(seen, eve)) {
-      eve.distractUsed = true; eve.mode = 'distract'; eve.modeT = 0; eve.lureTarget = seen; eve.hissT = 0; eve.petT = 0;
+    if (eve.guardT > 1e-8 || dTo(p) > EVE.guardRange || !clearLine(grid,eve.x,eve.z,p.x,p.z)) return;
+    // A new chase or a patrol collision can start on this very frame.
+    let closest = EVE.lureNear;
+    seen = null;
+    for (const c of ctx.chasers) {
+      if (c.place !== 'out' || c.follow || c.opening || c.grace > 0 || c.stunT > 0 || c.distractT > 0) continue;
+      if (c.mode !== 'chase' && !contacts.includes(c)) continue;
+      const d = Math.hypot(p.x-c.x,p.z-c.z);
+      if (d < closest && clearLine(grid,p.x,p.z,c.x,c.z)) { closest=d; seen=c; }
+    }
+    if (seen && distract(seen,eve,contacts.includes(seen))) {
+      eve.guardT = EVE.guardInterval;
+      eve.mode = 'distract'; eve.modeT = 0; eve.lureTarget = seen; eve.hissT = 0; eve.petT = 0;
       const ux = p.x - seen.x, uz = p.z - seen.z, l = Math.hypot(ux, uz) || 1;
       const side = (eve.x - seen.x) * -uz + (eve.z - seen.z) * ux >= 0 ? 1 : -1;
       const cx = seen.x + ux / l * 1.8 - uz / l * 2.2 * side, cz = seen.z + uz / l * 1.8 + ux / l * 2.2 * side; // 망태할배 바로 앞을 가로지르는 점
       if (!go(cx, cz)) reachableBest((x, z) => -Math.hypot(x - cx, z - cz), 30); // 바로 못 가면 그 점에 가장 가까운 갈 수 있는 칸
       motionAction(eve, 'distract'); sfx.catCry(); setTimeout(() => sfx.grumble(), 350);
-      ctx.say?.('이브가 망태할배의 눈길을 끌었어요! 지금 피하세요.');
+      ctx.say?.('이브가 망태할배의 눈길을 끌었어요! 7초 뒤 다시 도와줘요.');
     }
   }
-  // 가로지른 뒤 망태할배에게서 먼 곳으로 달아났다가 자율 행동으로 (붙잡히거나 다치는 연출 없음)
-  function runAway() {
-    const c = eve.lureTarget;
-    if (eve.mode === 'distract' && (!dist || eve.modeT > 2.5)) {
-      eve.mode = 'escape'; eve.modeT = 0;
-      const mx = c?.x ?? eve.x, mz = c?.z ?? eve.z; // 갈 수 있는 칸 중 망태할배에게서 먼 곳 (40칸 = 20m 안)
-      reachableBest((x, z) => Math.hypot(x - mx, z - mz), 40);
+  function returnToPlayer(p) {
+    if (eve.mode === 'distract' && (!dist || eve.modeT > 1.4)) {
+      eve.mode = 'escape'; eve.modeT = 0; plan = 0; dist = null;
     }
-    if (eve.mode === 'escape' && (!dist || eve.modeT > 6)) { endCompanion('이브가 무사히 달아났어요.'); return 0; }
+    if (eve.mode === 'escape') {
+      if (dTo(p) < EVE.near || eve.modeT > 3) {
+        eve.mode = eve.companionT > 0 ? 'companion' : 'free';
+        eve.lureTarget = null; dist = null; rest = eve.guardT; eve.restPose = 'watch';
+        return 0;
+      }
+      if (plan <= 0) { plan = EVE.replan; go(p.x,p.z); }
+    }
     return walk(EVE.run * 1.1);
   }
   return eve;

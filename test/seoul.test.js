@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BUILDINGS, INTERIORS, NPCS, ROADS, CLUE_ORDER, TRAIN_DOOR, outdoorBoxes, interiorBoxes, arrange, doorOutside, interiorSpawn, byId, heightAt, doorPoint, TOWN, START } from '../src/seoul/layout.js';
 import { WALK, BIKE, blocked, stepWalk, stepBike, hourAt, lightAt, buildGrid, nearestCell, gridFlow, cellPos, nextCell } from '../src/seoul/move.js';
-import { makeTown, beginTransit, enter, exit, status, mapName, pieces, extraSeal, onReward, talk, tryMount, makeChaser, onPlayerMoved, stepChaser, isSafe, FOLLOW } from '../src/seoul/town.js';
+import { makeTown, beginTransit, enter, exit, status, mapName, pieces, onReward, talk, tryMount, makeChaser, onPlayerMoved, stepChaser, isSafe, FOLLOW } from '../src/seoul/town.js';
 import { setupGameFrom, answer, pick, tryExit, progress } from '../src/game.js';
 import { sameKey } from '../src/learning.js';
 import { makeRng } from '../src/maze.js';
@@ -33,7 +33,7 @@ test('건물 20개 = 입장 10(기차역 포함, 문·간판) + 외관 10, 서�
     for (const r of ROADS) assert.ok(a.x1 <= r.x0 || r.x1 <= a.x0 || a.z1 <= r.z0 || r.z1 <= a.z0, `${a.id} 도로 침범`);
   }
   assert.deepEqual(BUILDINGS.filter(b => b.safe).map(b => b.id).sort(), ['home', 'hospital', 'station']);
-  assert.equal(NPCS.length, 7); assert.equal(NPCS.filter(n => n.required).length, 2);
+  assert.equal(NPCS.length, 6); assert.equal(NPCS.filter(n => n.required).length, 1); // 12-14: 사진사 없음, 필수는 매표원뿐
 });
 
 test('학습량: 단서 건물 8 × (메인 1 + 보조 2) + 기차역 3 = 단원 27 · 학기 32 · 학년 37', () => {
@@ -138,9 +138,9 @@ test('안전지대: 들어가면 추격 해제·문 앞에서 기다리지 않�
 });
 
 test('자전거: 한 번 얻음, 밖에서만·넓은 곳에서만 탐, 건물에 들어가면 자동 보관, 페달·마찰·경사·기울기', () => {
-  const g = mk(1), town = makeTown(), grocer = NPCS.find(n => n.role === 'bike');
+  const g = mk(1), town = makeTown();
   assert.equal(tryMount(town, OUT, 30, 41).reason, 'none');
-  talk(grocer, g, town); talk(grocer, g, town); assert.ok(town.bike.owned);
+  town.bike.owned = true; // 리어카 아저씨 퀴즈 정답 (seoul-npc.test.js)
   enter(town, 'store'); assert.equal(tryMount(town, OUT, 30, 41).reason, 'inside');
   exit(town);
   const narrow = tryMount(town, OUT, 20.0, 36.43); assert.equal(narrow.reason, 'narrow'); assert.ok(narrow.spot && !blocked(OUT, narrow.spot.x, narrow.spot.z, BIKE.mountClear));
@@ -170,19 +170,18 @@ test('시간대: 0·5·10·15·20분 → 오후 4·5·6·7시·초저녁, 그 �
   assert.ok(lightAt(18.5).lamps > 0 && lightAt(18.5).lamps < 1);
 });
 
-test('기차표: 조각 7개면 거부, 같은 건물 다시 풀어도 조각 안 늘어남, 사진관은 인화 담당 대화 필요(순서 자유), 발권만으로 끝나지 않고 탑승해야 끝', () => {
+test('기차표: 조각 7개면 거부, 같은 건물 다시 풀어도 조각 안 늘어남, 사진관은 사진사 없이 풂, 발권만으로 끝나지 않고 탑승해야 끝', () => {
   const g = mk(6, merge(sem1), 'semester'), town = makeTown();
-  const printer = NPCS.find(n => n.role === 'photo'), ticket = NPCS.find(n => n.role === 'ticket');
+  const ticket = NPCS.find(n => n.role === 'ticket');
   for (const b of g.bundles) for (const id of b.subs) { solve(g, g.objects[id]); pick(g, g.objects[id]); }
   const mains = g.bundles.map(b => g.objects[b.main]);
   const photo = mains.find(o => o.room === 'photo');
-  assert.ok(extraSeal(g, photo), '대화 전에는 인화지 못 씀');
   for (const m of mains.filter(o => o.kind === 'clue' && o.room !== 'photo')) solve(g, m);
   assert.equal(pieces(g), 7);
   assert.equal(solve(g, mains[0]), null, '다시 풀어도 보상 없음'); assert.equal(pieces(g), 7);
   assert.match(talk(ticket, g, town).text, /7개/); assert.ok(!g.flags.has('npc'), '7개로는 발권 안 됨');
   assert.equal(tryExit(g), 'need-clues');
-  talk(printer, g, town); assert.ok(!extraSeal(g, photo)); solve(g, photo); assert.equal(pieces(g), 8);
+  solve(g, photo); assert.equal(pieces(g), 8, '사진관 인화지도 대화 없이 풂');
   assert.equal(tryExit(g), 'need-flag:finalPrep');
   const prep = mains.find(o => o.kind === 'key'); onReward(g, prep, solve(g, prep)); assert.ok(g.flags.has('finalPrep'));
   assert.equal(tryExit(g), 'need-flag:npc', '발권 전');
@@ -193,19 +192,29 @@ test('기차표: 조각 7개면 거부, 같은 건물 다시 풀어도 조각 �
   assert.equal(status(g, Object.assign(town, { entered: new Set(['station']) }), 'station'), 'done');
 });
 
-test('시작은 우리 집(안전지대) 안, 선택 NPC 없이도 완주 가능 (필수 NPC 2명만)', () => {
+test('시작은 우리 집(안전지대) 안, 선택 NPC 없이도 완주 가능 (필수 NPC는 매표원뿐)', () => {
   assert.equal(START.place, 'home'); assert.ok(byId('home').safe);
   const g = mk(8), town = makeTown();
   for (const b of g.bundles) { for (const id of b.subs) { solve(g, g.objects[id]); pick(g, g.objects[id]); } }
-  talk(NPCS.find(n => n.role === 'photo'), g, town);
   for (const b of g.bundles) { const m = g.objects[b.main]; onReward(g, m, solve(g, m)); }
   talk(NPCS.find(n => n.role === 'ticket'), g, town);
   assert.equal(tryExit(g), 'escaped');
-  assert.equal(Object.keys(town.npc).length, 2, '대화한 NPC는 필수 2명뿐');
+  assert.equal(Object.keys(town.npc).length, 1, '대화한 NPC는 매표원뿐');
+  assert.deepEqual(NPCS.filter(n => n.required).map(n => n.id), ['ticket']);
 });
 
 test('0·음수 시간 간격에도 위치가 NaN이 되지 않음', () => {
   const p = { x: 30, z: 41, vx: 0, vz: 0 }; stepWalk(OUT, p, { mx: 0, mz: 0 }, -0.01); stepWalk(OUT, p, { mx: 0, mz: 0 }, 0);
   assert.ok(Number.isFinite(p.x) && Number.isFinite(p.vx));
   const b = { x: 30, z: 41, yaw: 0, v: 0, lean: 0 }; stepBike(OUT, b, { pedal: 0 }, -0.01); assert.ok(Number.isFinite(b.x));
+});
+
+import {neighborsOutside, dropPoint} from '../src/seoul/street.js';
+test('만물 문구상 공책은 진열대 바깥의 손 닿는 바닥에 나온다',()=>{
+  const o=mk(123).objects.find(o=>o.name==='공책 진열대');
+  const player={x:6.06,z:3.31}, boxes=interiorBoxes('stationery');
+  const at=dropPoint(o,player,INTERIORS.stationery,boxes);
+  assert.equal(blocked(boxes,at.x,at.z,.19),false);
+  const d=Math.hypot(at.x-player.x,at.z-player.z);
+  assert.ok(d>.35 && d<1.65);
 });

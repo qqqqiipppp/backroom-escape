@@ -158,7 +158,7 @@ function paintCheck() { if (_check) return _check; const c = document.createElem
 function wainscot(group, Wd) {
   const wallAt = (x, z, y) => Wd.solid.some(b => b.kind === 'wall' && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && y > b.y0 && y < b.y1);
   for (const r of ROOMS) {
-    const st = ROOM_STYLE[r.id]; if (!['myroom','boiler'].includes(r.id) || !st || r.closed) continue;
+    const st = ROOM_STYLE[r.id]; if (r.id !== 'boiler' || !st || r.closed) continue;
     const y = LEVELS[r.level], inset = 0.052, HW = st.tile ? 1.0 : 0.75;
     const band = st.tile ? mat('lam', 0xffffff, tileTex(st.wains, 0xe8e4d8, 8)) : mat('lam', 0xffffff, wallpaperTex(st.wains, null));
     const sides = [[r.x0, r.x1, r.z0 + inset, 'x', r.z0 - 0.06], [r.x0, r.x1, r.z1 - inset, 'x', r.z1 + 0.06], [r.z0, r.z1, r.x0 + inset, 'z', r.x0 - 0.06], [r.z0, r.z1, r.x1 - inset, 'z', r.x1 + 0.06]];
@@ -237,14 +237,6 @@ function doorFrames(group, Wd) {
 }
 // 생활 흔적·벽 장식 (상호작용 없음, 통행 영역 밖·벽에 붙임)
 function lifeDress(group) {
-  const pic = (x, y, z, ry, c, ww = 0.5, hh = 0.4) => { const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; part(g, wood(0x8a6040), ww, hh, 0.03, 0, 0, 0, 0.008); part(g, lam(c), ww - 0.08, hh - 0.08, 0.005, 0, 0, 0.017, 0.002); group.add(g); };
-  pic(3.0, U + 1.6, 0.06, 0, PAL.mint);
-  // 창문 틀과 커튼 (main의 밝은 창 판 위치와 같음)
-  for (const [x,y,z,ry,c] of [[3,4,0.01,0,PAL.mint],[0.01,4,2.2,Math.PI/2,PAL.coral]]) {
-    const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; const fm = lam(0xfaf4e6);
-    part(g, fm, 1.32, 0.06, 0.06, 0, 0.53, 0.03, 0.01); part(g, fm, 1.4, 0.06, 0.12, 0, -0.53, 0.06, 0.01); for (const s of [-1, 1]) part(g, fm, 0.06, 1.1, 0.06, s * 0.63, 0, 0.03, 0.01); part(g, fm, 0.03, 1.0, 0.03, 0, 0, 0.02, 0.005);
-    for (const s of [-1, 1]) part(g, fab(c), 0.28, 1.25, 0.04, s * 0.78, -0.02, 0.08, 0.02); cyl(g, metal(0xc8b060), 0.012, 0.012, 1.9, 0, 0.66, 0.08, 8, [0, 0, Math.PI / 2]); group.add(g);
-  }
   cyl(group, metal(0xb08050), 0.03, 0.03, 5.6, 3.0, -0.35, 4.6, 10, [0, 0, Math.PI / 2]);
 
 }
@@ -266,13 +258,11 @@ export function dressHouse(scene, Wd) {
     const k = bboxOf(f.boxes);
     const body = f.boxes[0]; const kk = { ...k, y0: body.y0, y1: body.y1, legY: Math.min(...f.boxes.map(b => b.y0)) };
     if (f.room !== 'myroom' && f.room !== 'boiler' && !['cart','hutch'].includes(f.id)) continue;
-    if (fitted.has(f.id)) continue;
+    if (fitted.has(f.id) || ['myBed','desk'].includes(f.id)) continue;
     if (fn) fn(group, kk, f); else part(group, lam(body.color ?? 0x8a6a4e), w(kk), h(kk), d(kk), cx(kk), kk.y0 + h(kk) / 2, cz(kk), 0.01);
     contact(group, w(kk), d(kk), cx(kk), kk.legY, cz(kk), body.y0 - kk.legY > 0.2 ? 0.35 : 0.55);
   }
   for (const b of Wd.boxes) {
-    if (b.kind === 'deco' && b.floor && b.y0 > 2 && b.x0 < 5) { const m = new T.Mesh(new T.BoxGeometry(b.x1 - b.x0, 0.006, b.z1 - b.z0), b.mu < 1 ? mat('plastic', 0xffffff, tileTex(0xe8f0ee, 0xc8d0cc, 10), [(b.x1 - b.x0) / 1.2, (b.z1 - b.z0) / 1.2]) : mat('lam', 0xffffff, fabricTex(b.color, 'rug'))); m.position.set((b.x0 + b.x1) / 2, b.y0 + 0.003, (b.z0 + b.z1) / 2); group.add(m);
-      if (b.mu >= 1) for (const [ww, dd, x, z] of [[b.x1 - b.x0, 0.06, (b.x0 + b.x1) / 2, b.z0 + 0.03], [b.x1 - b.x0, 0.06, (b.x0 + b.x1) / 2, b.z1 - 0.03], [0.06, b.z1 - b.z0, b.x0 + 0.03, (b.z0 + b.z1) / 2], [0.06, b.z1 - b.z0, b.x1 - 0.03, (b.z0 + b.z1) / 2]]) part(group, lam(PAL.cream), ww, 0.008, dd, x, b.y0 + 0.006, z, 0.002); }
     if (b.kind === 'deco' && b.door) closedDoor(group, b);
     if (b.device) deviceBox(group, b);
   }

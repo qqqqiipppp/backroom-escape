@@ -17,9 +17,12 @@ export function dimensions(id) {
   const sz = (turn ? x1-x0 : z1-z0)/(2*d);
   return {x:(x0+x1)/2,z:(z0+z1)/2,y:y+.012,sx,sy:(h-.032)/2.72,sz,turn};
 }
+// Move the shoe bench along its wall to free the foot of the stairs.
+export const benchShift = 1.15;
 export function roomBlocks(id) {
   const {x,z,sx,sz,turn} = dimensions(id);
   return panels[id].blocks.map(([u,v,a,b],i)=>{
+    if (id==='entry' && i===0) v+=benchShift/sz;
     if (id==='family' && i===12) return [4.23,4.63,.6,.24];
     if (id==='kitchen' && i===4) { v=v*.78+2.05; b*=.78; }
     if (id==='kitchen' && i>=7) v+=1.7;

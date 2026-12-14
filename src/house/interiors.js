@@ -1,5 +1,5 @@
 import { loadModel } from '../art/models.js';
-import { bounds, dimensions } from './rooms.js';
+import { bounds, dimensions, benchShift } from './rooms.js';
 
 // Only trim the decorative wall skin inside existing openings.
 const cuts = {
@@ -8,7 +8,7 @@ const cuts = {
   family: '(z > 4.79 && x > 5.0 && x < 5.9) || (x > 5.79 && ((z > 1.5 && z < 2.6) || (z > 4.0 && z < 4.22 && y < .17)))',
   kitchen: '(x < 6.22 && ((z > 1.5 && z < 2.6) || (z > 4.0 && z < 4.22 && y < .17) || (z > 6.4 && z < 7.4))) || (x>8.85 && x<9.15 && z>2. && z<2.3 && y<.04)',
   laundry: '(x < 6.22 && ((z > 1.5 && z < 2.4) || (z > 6.5 && z < 7.4))) || (x>8.85 && x<9.15 && z>2. && z<2.3 && y>2.3)',
-  entry: '(x<.26 && y<.35 && z>6.85 && z<7.15) || x>3.57 || (x>1.3 && (z>7.88 || z<6.12))'
+  entry: '(x<.26 && y<.35 && z>6.85 && z<7.15) || x>3.57 || (x>.38 && x<1.67 && z>7.88) || (x>.32 && x<1.42 && z<6.12)'
 };
 function trim(mesh,id) {
   const material = mesh.material.clone();
@@ -26,6 +26,8 @@ function fitDetails(id,group,mesh) {
   const pos=mesh.geometry.attributes.position;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i), z=pos.getZ(i);
+    if(group==='Mudroom' && x < -1 && pos.getY(i)<.93 && z > -1.68)
+      pos.setZ(i,z+benchShift/dimensions('entry').sz);
     if(group==='Shell'){
       if((id==='kitchen'||id==='laundry') && z>0){
         const edge = id==='kitchen'?2.52:1.906;
@@ -55,7 +57,7 @@ export async function installRooms(scene,door) {
       if(group.name==='Table')group.position.z+=1.7;
       group.traverse(m=>{
         if(!m.isMesh)return;
-        if(['Shell','Counter','Den'].includes(group.name)) fitDetails(id,group.name,m);
+        if(['Shell','Counter','Den','Mudroom'].includes(group.name)) fitDetails(id,group.name,m);
         if(group.name==='Shell'||group.name==='BackDoor')trim(m,id);
       });
     }
