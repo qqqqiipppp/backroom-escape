@@ -34,6 +34,8 @@ import { isEvening } from './night.js';
 import { TIFFIN, canDrop, placeSpot, dropTiffin, nearTiffin, pickTiffin, tickTiffin, keepReachable } from './tiffin.js'; // [12-14] 철가방
 import { tiffinModel, wispLure } from './props.js';
 import { createWisp, WISP } from './wisp.js'; // [12-14] 도깨비불
+import { createFriend, friendTalk, FRIEND_NPC } from './friend.js'; // [12-14] 동네 친구 철수
+import { makeCheolsu } from '../art/cheolsu.js';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 if (TOUCH) document.body.classList.add('touch');
@@ -226,6 +228,10 @@ const wispMesh = await actor('wisp', 0.6), wispFx = wispLure(TICKET[Math.floor(m
 wispMesh.add(wispFx); wispMesh.visible = false; outdoor.add(wispMesh);
 const wispMats = []; wispMesh.traverse(m => { if (m.material && !wispMats.includes(m.material)) wispMats.push(m.material); });
 for (const m of wispMats) { m.transparent = true; m.depthWrite = false; }
+// [12-14] 동네 친구 철수: 주택가 골목을 천천히 돌아다니는 선택 NPC (모형은 Three.js 모듈, 나중에 GLB로 교체 가능)
+const friend = createFriend(grids.out, makeRng(seed ^ 0xc501)), cheolsu = makeCheolsu();
+outdoor.add(cheolsu.root);
+const friendTag = label(FRIEND_NPC.label); friendTag.position.y = 1.52; cheolsu.root.add(friendTag);
 trackMotion(eve, 'eve', neighbors[0], { maxSpeed: 2.6 });
 
 let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
@@ -479,6 +485,7 @@ function lookTarget() {
     if (town.bike.riding) return null;
     for (const b of BUILDINGS) if (b.enter) { const p = doorPoint(b); consider({ kind: 'door', b }, p.x, p.z, 2.0); }
     for (const n of neighborsOutside) consider(n,...n.at,2.1);
+    consider(FRIEND_NPC, friend.x, friend.z, 2.1);
     if (eve.canPet()) consider({ kind: 'eve' }, eve.x, eve.z, EVE.petRange); // [6-D] 쓰다듬기 (문보다 가까우면 우선)
     if (town.tiffin.at?.place === 'out') consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);
     return best;
@@ -500,7 +507,7 @@ function lookTarget() {
 // 대화: 리어카 아저씨는 퀴즈 풀기/나중에를 고름 (선택 퀴즈 — 필수 진행·조각·틀린 횟수와 무관, 오답에도 하트 그대로)
 const bonusRnd = makeRng(seed ^ 0xb1c7);
 function talkTo(npc) {
-  openUI(); const r = talk(npc, game, town); updateStatus();
+  openUI(); const r = npc.role === 'friend' ? friendTalk(game, town) : talk(npc, game, town); updateStatus();
   if (r.offer !== 'bikeQuiz') return ui.message(r.title, r.text, '확인', closeUI);
   ui.message(r.title, r.text, '퀴즈 풀기', bikeQuiz, ['나중에', closeUI]);
 }
@@ -694,6 +701,12 @@ function frame(now) {
   }
 
   soot.step(dt);
+  if (outdoor.visible && !pausedAt && !sack.active && startTime) friend.step(dt, { x: P.x, z: P.z, place: town.place }, ui.isOpen());
+  if (outdoor.visible) {
+    cheolsu.root.position.set(friend.x, heightAt(friend.x, friend.z), friend.z); cheolsu.root.rotation.y = friend.yaw;
+    cheolsu.pose(active || ui.isOpen() ? dt : 0, friend);
+    friendTag.visible = active && Math.hypot(friend.x - P.x, friend.z - P.z) < 4.5;
+  }
   wispMesh.visible = town.place === 'out' && wisp.alpha > 0 && !ending;
   if (wispMesh.visible) {
     wispMesh.position.set(wisp.x, heightAt(wisp.x, wisp.z) + wisp.y - 0.3, wisp.z); wispMesh.lookAt(camera.position.x, wispMesh.position.y, camera.position.z);
@@ -727,7 +740,7 @@ function frame(now) {
   if (heart.visible) heart.position.y = .59 + .014*Math.sin(now*.004);
   updateMarkers(now);
   let label = '조사하기';
-  if (neighborsOutside.includes(t)) label = t.label+' · 말 걸기';
+  if (neighborsOutside.includes(t) || t === FRIEND_NPC) label = t.label+' · 말 걸기';
   else if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'tiffin') label = '철가방 줍기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = t.item+' 줍기';
   actBtn.textContent = label; actBtn.style.display = t && TOUCH ? 'block' : 'none';
   const hint = t ? `E · ${label}${t.kind === 'door' ? ` (${t.b.name})` : ''}` : '';
@@ -774,4 +787,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
