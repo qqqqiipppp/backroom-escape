@@ -1,6 +1,7 @@
 // 동네 친구 철수 (1980년대 후반 서울 골목 초등학생, 독창 캐릭터) — Three.js 모듈 모형. 나중에 GLB(assets/cast/cheolsu.glb)로 바꿀 때는
 // 같은 이름의 관절(Body·Head·ArmL·ArmR·LegL·LegR)과 makeCheolsu() → { root, pose(dt, state) }만 맞추면 됨 (src/seoul/friend.js는 모형을 모름)
 // 다른 서울 NPC처럼 큰 둥근 머리·매끈한 면·그린 얼굴. 키 약 1.3m: 검은 짧은 머리, 둥근 얼굴, 겨자색 반팔 셔츠(갈색 깃·명찰), 남색 반바지, 흰 양말, 흰 운동화
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as T from 'three';
 
 const std = (color, rough = 0.75) => new T.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
@@ -15,6 +16,10 @@ function faceTex() { // 구 UV: u=0.25가 앞(+z). 눈·눈썹·웃는 입·볼 
   g.lineWidth = 4; g.strokeStyle = '#8a3a2a'; g.beginPath(); g.moveTo(cx - 14, 160); g.quadraticCurveTo(cx, 174, cx + 15, 158); g.stroke(); // 웃는 입
   g.fillStyle = 'rgba(235,120,110,.35)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * 38, 152, 10, 6, 0, 0, Math.PI * 2); g.fill(); } // 볼
   g.fillStyle = 'rgba(160,90,60,.5)'; g.beginPath(); g.ellipse(cx, 146, 3.5, 2.5, 0, 0, Math.PI * 2); g.fill(); // 코
+  g.fillStyle='#ab6148';
+  for(const side of [-1,1])for(const [x,y] of [[33,147],[40,150],[44,145]]){
+    g.beginPath();g.arc(cx+side*x,y,1.35,0,7);g.fill();
+  }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
 }
 function tagTex() { // 명찰
@@ -38,6 +43,8 @@ export function makeCheolsu() {
     const sh = mesh(new T.CapsuleGeometry(0.058, 0.09, 4, 10), shoe, 0, -0.43, 0.03, leg); sh.rotation.x = Math.PI / 2; sh.scale.set(1, 1, 0.75);
     mesh(new T.BoxGeometry(0.115, 0.022, 0.2), sole, 0, -0.465, 0.03, leg);
     mesh(new T.BoxGeometry(0.004, 0.025, 0.08), stripe, s * 0.058, -0.43, 0.03, leg);
+    for(const z of [.036,.058,.08])
+      mesh(new T.BoxGeometry(.066,.006,.009),stripe,0,-.389,z,leg);
     return leg;
   });
   // 반바지 · 셔츠(몸통)
@@ -66,7 +73,22 @@ export function makeCheolsu() {
   // 남자아이 짧은 머리: 정수리 덮개(이마 위까지) + 뒤통수(귀 높이까지, 옆은 귀 위) + 이마 위 짧은 앞머리
   const top = mesh(new T.SphereGeometry(0.212, 28, 12, 0, Math.PI * 2, 0, Math.PI * 0.4), hair, 0, 0.004, -0.006, head); top.rotation.x = -0.12;
   const back = mesh(new T.SphereGeometry(0.209, 20, 8, Math.PI, Math.PI, Math.PI * 0.28, Math.PI * 0.27), hair, 0, 0, 0, head); back.scale.set(1, 0.96, 0.95);
-  for (let i = -3; i <= 3; i++) { const b = mesh(new T.SphereGeometry(0.034, 10, 8), hair, i * 0.04, 0.128 - Math.abs(i) * 0.008, 0.158 - Math.abs(i) * 0.016, head); b.scale.set(1.25, 0.6, 0.7); b.rotation.x = -0.4; } // 앞머리
+  for (let i=-3;i<=3;i++){
+    const fringe=mesh(new T.SphereGeometry(.041,12,8),hair,
+      i*.041,.107+Math.abs(i)*.004,.154-i*i*.005,head);
+    fringe.scale.set(.83,1.27,.72);
+    fringe.rotation.set(-.48,0,i<2?-.49:.35);
+  }
+  // Canvas satchel with a contrasting flap and brass clasp.
+  const bag=std(0xa32f22), flap=std(0xd35031), brass=std(0xf5b642);
+  mesh(new RoundedBoxGeometry(.286,.274,.128,2,.032),bag,0,.732,-.145,body);
+  mesh(new RoundedBoxGeometry(.295,.139,.05,2,.023),flap,0,.798,-.197,body);
+  mesh(new RoundedBoxGeometry(.058,.048,.012,1,.006),brass,0,.73,-.224,body);
+  for(const side of [-1,1]){
+    const strap=mesh(new T.TorusGeometry(.123,.014,6,20),bag,side*.119,.766,-.035,body);
+    strap.rotation.y=Math.PI/2;
+    strap.scale.y=1.09;
+  }
   root.traverse(o => { if (o.isMesh) o.castShadow = false; });
 
   // 움직임 (표시만): 걷기 팔다리 흔들기, 둘러보기, 바라보기, 손 흔들기, 숨쉬기
