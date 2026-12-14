@@ -5,6 +5,7 @@
 import { CHASER_TYPES, RIDES, START, ROOMS, levelOf, roomAt } from './layout.js';
 import { buildNav, nodeAt, flow, neighbors, isStairNode } from './nav.js';
 import { chaseDiff, PROTECT } from '../chase-tuning.js';
+import { motionAction } from '../motion-state.js';
 
 export const CHASE = { sight: 4.5, smallSight: 0.6, // 작은 추격자(바퀴벌레)는 눈이 작아 감지 거리 60%
    alertTime: 8, search: 5, retarget: 0.5, patrolSpeed: 0.6, hitPad: 0.06, dwell: 20, recent: 60, stuck: 3 };
@@ -169,6 +170,7 @@ export function backOff(cs, p) {
 }
 // 닿은 뒤: 순간이동 없이 잠깐 멈췄다가 플레이어에게서 먼 방으로 걸어감. 그동안 쫓지 않음
 export function afterHit(c, p) {
+  motionAction(c, 'attack', 0.6); // 시각 상태: 붙잡기 0.6초 → stunned (판정 무관)
   Object.assign(c, { stunT: 1, mode: 'retreat', retreatT: PROTECT.retreat, alertT: 0, next: -1, retargetT: 0 });
   patrolGoal(c, true, p);
 }

@@ -84,7 +84,7 @@ export function buildModel(key) {
 export function poseModel(model, state, phase, dt, moving, action = state) {
   if (dt <= 0) return;
   if (model.action !== action) {
-    model.alert = action === 'chase' || action === 'notice' ? .52 : 0;
+    model.alert = (action === 'chase' && model.action !== 'notice') || action === 'notice' ? .52 : 0;
     model.action = action;
   }
   model.alert = Math.max(0, model.alert - dt);

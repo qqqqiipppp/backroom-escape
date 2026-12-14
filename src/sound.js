@@ -284,7 +284,26 @@ function footstep(surface = 'wood', v = 1) {
   else if (surface === 'ground') noiseHit(t, 0.07, 'bandpass', 1100 * k, 0.05 * v, o, 1);
   else { noiseHit(t, 0.06, 'bandpass', 900 * k, 0.06 * v, o, 1.5); tone(120 * k, 0.06, { type: 'triangle', vol: 0.03 * v }); }
 }
+// 같은 소리가 겹치거나 연달아 나지 않게 (gap초 안에는 한 번만)
+const lastPlay = {};
+const limited = (key, gap, fn) => () => { if (!ctx) return; const t = ctx.currentTime; if (t - (lastPlay[key] ?? -1e9) < gap) return; lastPlay[key] = t; fn(); };
+function meowAt(at, f0, f1, len, vol) { // 야옹: 톱니파를 입 모양 필터로 거르고 음높이를 올렸다 내림
+  const t = ctx.currentTime + at, o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + len * 0.35); o.frequency.linearRampToValueAtTime(f0 * 0.9, t + len);
+  bp.type = 'bandpass'; bp.Q.value = 2.5; bp.frequency.setValueAtTime(900, t); bp.frequency.linearRampToValueAtTime(1500, t + len * 0.35); bp.frequency.linearRampToValueAtTime(800, t + len);
+  env(g, t, vol, 0.04, len); o.connect(bp).connect(g).connect(buses.sfx); o.start(t); o.stop(t + len + 0.05);
+}
 export const sfx = {
+  // 동네 이브 (6-D): 야옹 · 골골송 · 하악질 · 짧은 울음 / 망태할배 반응음
+  meow: limited('meow', 1.2, () => meowAt(0, 560, 840, 0.45, 0.07)),
+  purr: limited('purr', 1.6, () => { // 골골: 낮은 잡음을 1초에 25번 떨게
+    const t = ctx.currentTime, g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    env(g, t, 0.07, 0.15, 1.4); lfo.type = 'square'; lfo.frequency.value = 25; lg.gain.value = 0.035; lfo.connect(lg).connect(g.gain); lfo.start(t); lfo.stop(t + 1.5);
+    noiseHit(t, 1.4, 'lowpass', 160, 1, g, 0.7); g.connect(buses.sfx);
+  }),
+  hiss: limited('hiss', 1.0, () => { if (!ctx) return; noiseHit(ctx.currentTime, 0.55, 'highpass', 2800, 0.12, buses.sfx, 0.7); }),
+  catCry: limited('catCry', 1.0, () => meowAt(0, 700, 1050, 0.28, 0.08)),
+  grumble: limited('grumble', 2.0, () => { tone(150, 0.2, { type: 'triangle', vol: 0.08, to: 120 }); tone(130, 0.3, { type: 'triangle', vol: 0.08, to: 190, at: 0.2 }); }), // 망태할배 "어흠?"
   bark: () => {
     for (const at of [0,.22]) {
       tone(310,.11,{type:'triangle',to:570,at,vol:.17});

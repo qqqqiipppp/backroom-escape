@@ -18,6 +18,7 @@ import { makeArmor, makeBaton } from './armor.js';
 import { armorPosition, armorQuestions } from './armor-challenge.js';
 import * as sound from './sound.js';
 import { initSoundPanel } from './sound-panel.js';
+import { trackMotion, updateMotionStates, getMotionState } from './motion-state.js'; // [6-D] 시각 상태
 import { attachFpsHud } from './fps-hud.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
@@ -340,6 +341,7 @@ const monsters = [ // 큰 괴물 둘 (사용자 요청 12-09). 오답이면 그 
   { kind: 'repel', m: createMonster(lv, monsterOk, makeRng(seed + 2), first), rig: monsterRig('giant'), last: 'wander', name: '털북숭이 거인' },
 ];
 const monster = first; // 검증 스크립트 호환
+for (const e of monsters) trackMotion(e.m, 'attic-monster', e.rig.g, { maxSpeed: 3.4 }); // [6-D] 시각 상태 (선생님 괴물·털북숭이 거인)
 // 이동 거리에 맞춰 보폭을 계산하고 순간 이동은 제외한다.
 function poseMonster({ m, rig }, dt) {
   const st = m.state, watching = st === 'decoy' && m.t <= 8, standing = !!m.repel || (st === 'lurk' && lurkFlow?.[m.cy * lv.size + m.cx] === 0);
@@ -350,7 +352,7 @@ function poseMonster({ m, rig }, dt) {
   const moving = !watching && !standing && distance > 0 && distance < .5;
   const stride = state === 'run' ? 2.12 : 1.26;
   if (moving) rig.phase += distance * Math.PI * 2 / stride;
-  poseModel(rig.model, state, rig.phase, dt, moving, m.repel ? 'repelled' : st);
+  poseModel(rig.model, state, rig.phase, dt, moving, getMotionState(m).state);
 }
 function lurkAt(o) { // 오답 → 그 방 문에 더 가까운 괴물 하나가 찾아옴
   const d = doorOutside(lv.rooms[o.room]);
@@ -388,12 +390,13 @@ function updateMonster(dt, sheltered) {
       const delta = m.yaw - rig.g.rotation.y;
       rig.g.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-13 * dt));
     }
-    poseMonster(e, dt);
     if (!sheltered && !repelled && invuln <= 0 && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) < MONSTER_HIT_RANGE) {
       banish(m, { lv, toPlayer });
       takeHit(1, `${e.name}에게 붙잡혔어요!`);
     }
   }
+  updateMotionStates(dt);
+  for (const e of monsters) poseMonster(e, dt);
   if (monsters.every(e => e.m.decoyDone)) decoyFlow = null;
   nearSignal(dt);
 }

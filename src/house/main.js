@@ -1,6 +1,7 @@
 import { poseChaser } from '../art/motion.js';
 import { floorItem } from './pickups.js';
 import { createSawol } from './sawol.js';
+import { trackMotion, updateMotionStates, getMotionState } from '../motion-state.js'; // [6-D] 시각 상태
 import { animatePet } from '../art/pets.js';
 import { installRooms } from './interiors.js';
 import { installFurniture } from './furniture.js';
@@ -156,13 +157,14 @@ await Promise.all(chasers.map(async c => {
 }));
 const sawol = await actor('sawol', .56);
 const dog = createSawol(Wd,chasers,makeRng(seed^31),(event,at)=>{
-  if(event==='bark') walkDog.bark();
   if (Math.abs(at.y-body.y) > .8 || Math.hypot(at.x-body.x,at.z-body.z)>5) return;
   if (event==='bark') sfx.bark();
   else warn('사월이가 바퀴벌레를 쫓아냈어요!', 2);
 });
 const walkDog = animatePet(sawol,dog,()=>dog.y+.015);
 scene.add(sawol);
+for (const c of chasers) trackMotion(c, 'house-chaser', c.g, { maxSpeed: c.speed }); // [6-D]
+trackMotion(dog, 'sawol', sawol, { maxSpeed: 1.65 }); // [6-D]
 
 // ---------- 진행 상태 ----------
 const roomName = id => ROOMS.find(r => r.id === id)?.name || id;
@@ -554,7 +556,7 @@ function frame(now) {
   camera.position.set(body.x, body.y + eyeHeight(body) - dip + Math.sin(bob) * PHYS.shake, body.z);
   showFloor(camera.position.y, seenRooms(body));
   near.position.copy(camera.position);
-  walkDog(active ? dt : 0, ride ? null : body);
+  if (active) dog.step(dt, ride ? null : body);
   // 추격자 · 피해 (창이 열린 동안은 감지·피해 없음, 닫은 뒤 잠깐 보호)
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
     const sheltered = ui.isOpen();
@@ -576,11 +578,13 @@ function frame(now) {
     n.g.rotation.y = Math.atan2(body.x-n.g.position.x, body.z-n.g.position.z);
   }
 
+  updateMotionStates(active ? dt : 0);
+  walkDog(active ? dt : 0,getMotionState(dog));
   for (const c of chasers) {
     // Lift the insect above the model's floor and rug, which sit above the physics plane.
     const surface = Math.abs(c.y)<.01 || Math.abs(c.y-LEVELS.U)<.01 || Math.abs(c.y-LEVELS.B)<.01;
     c.g.position.set(c.x, c.y + (surface && c.type==='small' ? .023 : 0), c.z); if (c.yaw !== undefined) c.g.rotation.y = c.yaw;
-    poseChaser(c,active ? dt : 0,body);
+    poseChaser(c,active ? dt : 0,body,getMotionState(c));
     if (c.mark) {
       if (c.mode === 'chase' && c.lastMode !== 'chase') { c.spotT = 1.6; if (Math.abs(c.y - body.y) < 1.2) sfx.spotted(); }
       c.lastMode = c.mode; c.spotT = Math.max(0, c.spotT - dt);

@@ -1,5 +1,7 @@
 import { poseChaser } from '../art/motion.js';
-import { petMotion, animatePet } from '../art/pets.js';
+import { animatePet } from '../art/pets.js';
+import { createEve, EVE } from './eve.js'; // [6-D] 이브 조력자 AI
+import { trackMotion, updateMotionStates, getMotionState } from '../motion-state.js'; // [6-D] 시각 상태
 // 서울 1980년대 여름방학
 import { actor, loadModel } from '../art/models.js';
 import * as THREE from 'three';
@@ -151,7 +153,6 @@ async function buildInterior(id) {
 }
 const outBoxes = outdoorBoxes();
 const grids = { out: buildGrid(outBoxes, TOWN.w, TOWN.d, 0.5, CHASER_DEF.r) };
-const walkCat = animatePet(neighbors[0],petMotion(grids.out,false,makeRng(seed^55)),heightAt);
 const gridOf = place => place === 'out' ? grids.out : (interiors[place].grid ||= buildGrid(interiors[place].boxes, interiors[place].w, interiors[place].d, 0.25, CHASER_DEF.r));
 const boxesHere = () => town.place === 'out' ? outBoxes : interiors[town.place].boxes;
 
@@ -161,6 +162,38 @@ const chasers = await Promise.all(arr.chasers.map(async c => {
   scene.add(ch.mesh);
   return ch;
 }));
+// [6-D] 이브: 자율 이동(기존과 같은 경로·속도) + 쓰다듬기·동행·위험 감지·시선 분산. 모형 움직임은 animatePet 그대로
+const eve = createEve(grids.out, makeRng(seed^55), { player: () => ({ x: P.x, z: P.z, place: town.place, riding: town.bike.riding }), chasers, busy: () => ui.isOpen(), say: t => warn(t, 2.6) });
+// Keep the icon on the same target as the touch button and keyboard prompt.
+function petHeart() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.beginPath();
+  ctx.moveTo(48,85);
+  ctx.bezierCurveTo(40,78,6,56,6,33);
+  ctx.bezierCurveTo(6,9,34,3,48,23);
+  ctx.bezierCurveTo(62,3,90,9,90,33);
+  ctx.bezierCurveTo(90,56,56,78,48,85);
+  ctx.fillStyle = '#ff5376';
+  ctx.fill();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#fff9eb';
+  ctx.stroke();
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const icon = new THREE.Sprite(new THREE.SpriteMaterial({map, depthWrite:false, toneMapped:false}));
+  icon.name = 'eve-pet-heart';
+  icon.visible = false;
+  icon.position.y = .59;
+  icon.scale.setScalar(.115);
+  return icon;
+}
+const heart = petHeart();
+neighbors[0].add(heart);
+const walkCat = animatePet(neighbors[0], eve, heightAt);
+for (const c of chasers) trackMotion(c, 'mangtae', c.mesh, { maxSpeed: c.speed });
+trackMotion(eve, 'eve', neighbors[0], { maxSpeed: 2.6 });
 
 let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
 // ---------- 진행 상태 ----------
@@ -376,6 +409,7 @@ function lookTarget() {
   if (town.place === 'out') {
     if (town.bike.riding) return null;
     for (const b of BUILDINGS) if (b.enter) { const p = doorPoint(b); consider({ kind: 'door', b }, p.x, p.z, 2.0); }
+    if (eve.canPet()) consider({ kind: 'eve' }, eve.x, eve.z, EVE.petRange); // [6-D] 쓰다듬기 (문보다 가까우면 우선)
     return best;
   }
   const I = INTERIORS[town.place];
@@ -388,6 +422,7 @@ function lookTarget() {
 function interact() {
   if (!canAct()) return;
   const t = lookTarget(); if (!t) return;
+  if (t.kind === 'eve') return eve.pet(); // [6-D]
   if (t.kind === 'door') return go(t.b.id);
   if (t.kind === 'exit') return go('out');
   if (t.kind === 'train') return board();
@@ -515,16 +550,20 @@ function frame(now) {
     }
     guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시 (출입 직후의 짧은 보호는 표시 안 함)
   }
+  if (outdoor.visible && active) eve.step(dt);
+  updateMotionStates(active ? dt : 0);
   if (outdoor.visible) {
-    walkCat(active ? dt : 0,P);
+    walkCat(active ? dt : 0,getMotionState(eve));
     for (let i=1;i<neighbors.length;i++) neighbors[i].tick(dt,P);
   }
-  for (const c of chasers) { c.mesh.visible = c.place === town.place && !c.follow && !ending; c.mesh.position.set(c.x, (c.place === 'out' ? heightAt(c.x, c.z) : 0), c.z); c.mesh.rotation.y = c.yaw || 0; poseChaser(c,active && c.mesh.visible ? dt : 0,P); }
+  for (const c of chasers) { c.mesh.visible = c.place === town.place && !c.follow && !ending; c.mesh.position.set(c.x, (c.place === 'out' ? heightAt(c.x, c.z) : 0), c.z); c.mesh.rotation.y = c.yaw || 0; poseChaser(c,active && c.mesh.visible ? dt : 0,P,getMotionState(c)); }
   // 표시
   const t = active ? lookTarget() : null;
+  heart.visible = t?.kind === 'eve';
+  if (heart.visible) heart.position.y = .59 + .014*Math.sin(now*.004);
   for (const o of game.objects) { const mk = markers[o.id]; if (!mk) continue; mk.g.visible = o.room === town.place && sameSpace(INTERIORS[o.room],P,o.x,o.z) && !(o.kind === 'furniture' ? o.picked : o.solved); mk.gem.material.color.setHex(o.kind === 'furniture' && o.solved ? 0xffd27a : sealed(game, o) || extraSeal(game, o) ? 0x8a8a8a : 0x5fd0c4); mk.gem.rotation.y = now / 600; mk.tag.visible = Math.hypot(o.x - P.x, o.z - P.z) < 4; }
   let label = '조사하기';
-  if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
+  if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
   actBtn.textContent = label; actBtn.style.display = t && TOUCH ? 'block' : 'none';
   const hint = t ? `E · ${label}${t.kind === 'door' ? ` (${t.b.name})` : ''}` : '';
   promptEl.textContent = hint; promptEl.style.display = hint && !TOUCH ? 'block' : 'none';

@@ -63,30 +63,11 @@ export function petMotion(grid, dog, random) {
 }
 
 export function animatePet(root,motion,floor) {
-  const animate=makeMotion(root), dog=root.name==='sawol';
-  let last='', rest=0, bark=0, idle='';
-  const update=(dt,p,visual)=>{
-    if(dt>0) motion.step(dt,p);
-    const {x,z,yaw,pose}=motion;
+  const animate=makeMotion(root);
+  return (dt,visual)=>{
+    const {x,z,yaw}=motion;
     root.position.set(x,floor(x,z),z);
     root.rotation.y=yaw;
-    if(dt<=0)return;
-    if(pose!==last){
-      idle=pose;
-      if(dog){
-        if(pose==='sniff' && ++rest%3===0) idle='stretch';
-        if(pose==='play') idle='chaseRoach';
-      }else{
-        if(pose==='groom') idle=['sit','groom','loaf'][rest++%3];
-        if(pose==='play') idle='follow';
-      }
-      last=pose;
-    }
-    const requested=visual ?? motion.motionState;
-    const action=typeof requested==='string'?requested:requested?.state;
-    animate(dt,action || (bark>0?'bark':idle));
-    bark=Math.max(0,bark-dt);
+    animate(dt,visual.state);
   };
-  update.bark=()=>{ bark=.42; };
-  return update;
 }

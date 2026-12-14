@@ -2,6 +2,7 @@
 // 상태: wander(배회) → chase(추격) / lurk(오답이 난 방 문 앞으로 찾아옴) / decoy(놓인 인형에게 감) / repelled(밀려남)
 import { FLOOR } from './maze.js';
 import { CELL } from './physics.js';
+import { motionAction } from './motion-state.js';
 
 export const SPEED = { wander: 1.4, chase: 3.4, lurk: 2.6, decoy: 2.6 }; // m/s (학생 걷기 3, 달리기 5.5)
 export const MONSTER_HIT_RANGE = 0.9;
@@ -150,6 +151,7 @@ export function alertLurk(m) { m.state = 'lurk'; m.t = LURK_TIME; m.travel = 25;
 
 // 학생과 부딪힌 뒤: 멀리 떨어진 복도 칸으로 사라졌다 나타남
 export function banish(m, ctx) {
+  motionAction(m, 'attack'); // 시각 상태: 붙잡기 (사라졌다 나타나기 전)
   let best = -1;
   ctx.toPlayer.forEach((v, i) => { if (v !== Infinity && v >= 10 && (best < 0 || m.rnd() < 0.05)) best = i; });
   if (best < 0) return;

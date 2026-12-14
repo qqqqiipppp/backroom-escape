@@ -24,17 +24,15 @@ function snapshot(root){
 
 test('Eve reacts to visual state, freezes on pause and relaxes without scale drift',()=>{
   const root=rig('eve',petParts);
-  let calls=0;
-  const update=animatePet(root,{x:2,z:3,yaw:1,pose:'walk',step(){calls++;}},()=>.5);
-  for(let i=0;i<60;i++)update(1/60,null,{state:'hiss'});
+  const update=animatePet(root,{x:2,z:3,yaw:1},()=>.5);
+  for(let i=0;i<60;i++)update(1/60,{state:'hiss'});
   const tail=root.getObjectByName('Tail');
   assert.ok(tail.scale.y>1.2);
   const frozen=snapshot(root);
-  update(0,null,'sit');
-  assert.equal(calls,60);
+  update(0,{state:'sit'});
   assert.deepEqual(snapshot(root),frozen);
   for(const pose of ['sit','loaf','groom','pet','follow','distract','watch']){
-    for(let i=0;i<40;i++)update(1/30,null,pose);
+    for(let i=0;i<40;i++)update(1/30,{state:pose});
     assert.ok(snapshot(root).every(Number.isFinite));
   }
   assert.ok(Math.abs(tail.scale.y-1)<1e-6);
