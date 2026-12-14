@@ -6,6 +6,8 @@ import { isCorrect } from './questions.js';
 
 const panel = document.getElementById('panel'), boardEl = document.getElementById('board');
 let onKey = null;          // PC 키보드 입력
+let pendingReveal = null;  // 오답을 다 고른 뒤 정답을 알려 줄 때 main이 넣는 안내 (markRevealed)
+export const markRevealed = (note = '') => { pendingReveal = note; };
 export let onBoard = null; // 정답판 내용을 만들어 주는 함수 (main에서 설정)
 export const setBoard = fn => (onBoard = fn);
 
@@ -136,28 +138,34 @@ export function askQuiz(title, q, view, check, onClose, next) {
   w.body.append(area);
   const done = r => {
     area.querySelectorAll('button').forEach(b => (b.disabled = true));
-    feedback(w.fb, true, r.next ? '정답이에요! 정답판에 적어 두었어요. 이제 장치에 답을 옮겨 넣어 열어요.' : `정답이에요! ${r.reward}`);
+    const rv = pendingReveal; pendingReveal = null;
+    const head = rv != null ? `정답은 ‘${answerLabel()}’이에요. ${rv}` : '정답이에요!'; // 오답을 다 고른 뒤 정답 알려 줌
+    if (rv != null) area.querySelectorAll('button.choice')[rightIndex()]?.classList.add('rightChoice');
+    feedback(w.fb, true, r.next ? `${head} 정답판에 적어 두었어요. 이제 장치에 답을 옮겨 넣어 열어요.` : `${head} ${r.reward}`);
     if (q.explain) w.fb.append(el('div', 'explain', q.explain));
     // r.then = [버튼 글자, 이어서 열 창] (복습 문제처럼 같은 자리에서 이어지는 다음 단계)
     w.primary(r.next ? '2단계: 장치 열기' : r.then ? r.then[0] : '확인', () => { close(); r.next ? next() : r.then ? r.then[1]() : onClose?.(); });
     onKey = e => { if (e.key === 'Enter') w.box.querySelector('.main').click(); };
   };
-  const submit = (input, reset) => {
+  const opts = view.choices || (q.type === 'choice' && q.options);
+  const rightIndex = () => (view.choices ? opts.indexOf(q.answer) : q.answer);
+  const answerLabel = () => `${view.lettered ? LETTERS[rightIndex()] : rightIndex() + 1}. ${opts[rightIndex()]}`;
+  const submit = (input, reset, btn) => {
     const r = check(input);
     if (r.ok) return done(r);
+    if (btn) { btn.disabled = true; btn.classList.add('triedChoice'); } // 고른 오답은 다시 누르지 않게
     feedback(w.fb, false, '다시 생각해 봐요.' + (q.hint ? `  힌트: ${q.hint}` : ''));
     reset?.();
   };
-  const opts = view.choices || (q.type === 'choice' && q.options);
   if (opts) {
     const g = el('div', 'choices');
     opts.forEach((o, i) => {
       const b = el('button', 'choice', `${view.lettered ? LETTERS[i] : i + 1}. ${o}`);
-      b.onclick = () => submit(view.choices ? o : i);
+      b.onclick = () => submit(view.choices ? o : i, null, b);
       g.append(b);
     });
     area.append(g);
-    onKey = e => { const n = Number(e.key); if (n >= 1 && n <= opts.length) submit(view.choices ? opts[n - 1] : n - 1); };
+    onKey = e => { const n = Number(e.key); const b = g.children[n - 1]; if (n >= 1 && n <= opts.length && !b.disabled) submit(view.choices ? opts[n - 1] : n - 1, null, b); };
   } else if (q.type === 'order') {
     const p = orderPad(area, q.items);
     w.primary('정답 확인', () => p.full() ? submit([...p.picked], p.reset) : feedback(w.fb, false, '모두 순서대로 눌러요.'));

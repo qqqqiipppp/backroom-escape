@@ -155,26 +155,36 @@ export function pick(game, f) {
   return true;
 }
 
+// 객관식(보기 고르기): 서로 다른 오답을 보기 수 - 1개 고르면 남은 하나가 정답이므로 정답을 알려 주고 풀린 것으로 처리 (revealed → 하트 1개는 각 main이 처리) (12-14)
+// 숫자·순서·여러 칸 입력 문제는 해당 없음. 기본 문제와 복습 문제는 따로 셈
+function missAll(game, holder, q, choices, input) {
+  game.wrong++;
+  const n = choices ? choices.length : q.type === 'choice' ? q.options.length : 0;
+  if (n < 2) return false;
+  (holder.missed ||= new Set()).add(String(input));
+  return holder.missed.size >= n - 1;
+}
 export function answer(game, o, input) {
   if (o.solved || !o.question || sealed(game, o)) return null;
+  let revealed = false;
   if (!o.baseDone) {
     if (!o.answered) {
-      if (!isCorrect(o.question, input)) { game.wrong++; return { ok: false, stage: 1 }; }
+      if (!isCorrect(o.question, input)) { if (!missAll(game, o, o.question, o.choices, input)) return { ok: false, stage: 1 }; revealed = true; }
       o.answered = true;
-      if (needsAction(o)) return { ok: true, stage: 1, next: true };
+      if (needsAction(o)) return { ok: true, stage: 1, next: true, revealed };
     } else if (!isCorrect(o.question, input)) return { ok: false, stage: 2 }; // 옮겨 넣다 실수: 틀린 횟수에 넣지 않음
     o.baseDone = true;
-    if (o.review) return { ok: true, review: true }; // 기본 조작 끝 → 같은 창에서 복습 문제 (재료는 복습까지 맞혀야)
+    if (o.review) return { ok: true, review: true, revealed }; // 기본 조작 끝 → 같은 창에서 복습 문제 (재료는 복습까지 맞혀야)
   } else { // 복습 문제: 오답 규칙은 같음, 추가 조작 없음
-    if (!isCorrect(o.review.question, input)) { game.wrong++; return { ok: false, stage: 'review' }; }
+    if (!isCorrect(o.review.question, input)) { if (!missAll(game, o.review, o.review.question, o.review.choices, input)) return { ok: false, stage: 'review' }; revealed = true; }
     o.review.answered = true;
   }
   o.solved = true;
-  if (o.kind === 'furniture') return { ok: true, reward: { type: 'part', item: o.item } };
-  if (o.kind === 'clue') return { ok: true, reward: { type: 'digit', no: o.no, digit: o.digit } };
+  if (o.kind === 'furniture') return { ok: true, reward: { type: 'part', item: o.item }, revealed };
+  if (o.kind === 'clue') return { ok: true, reward: { type: 'digit', no: o.no, digit: o.digit }, revealed };
   const it = o.tool || 'key'; // 최종 준비 기물이 주는 도구 (다락방 열쇠, 집 잠금 해제 도구)
   game.items.add(it);
-  return { ok: true, reward: { type: 'item', item: it } };
+  return { ok: true, reward: { type: 'item', item: it }, revealed };
 }
 
 // 정답판에 적히는 답 (조작 창에서 그대로 옮겨 넣을 수 있는 모양)
