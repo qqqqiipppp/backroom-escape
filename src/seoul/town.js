@@ -79,6 +79,14 @@ const trivia = {
     ['체온을 재는 도구는?', '체온계','저울','나침반'],
     ['씨앗이 싹틀 때 필요한 것은?', '물','소금','모래'],
     ['박쥐는 어떤 동물 무리에 속할까요?', '포유류','조류','곤충'],
+    ['곤충의 다리는 모두 몇 개일까요?', '6개','4개','8개'],
+    ['허파의 다른 이름은?', '폐','간','위'],
+    ['햇빛을 받아 식물이 양분을 만드는 과정은?', '광합성','증발','응결'],
+    ['입 안에서 음식을 씹을 때 주로 잘게 가는 이는?', '어금니','앞니','송곳니'],
+    ['뼈와 뼈가 서로 만나는 부분은?', '관절','피부','근육'],
+    ['다음 중 겨울잠을 자는 동물은?', '개구리','참새','까치'],
+    ['번데기 단계를 거쳐 자라는 곤충은?', '나비','메뚜기','잠자리'],
+    ['소리를 들을 때 귓속에서 떨리는 얇은 막은?', '고막','각막','망막'],
   ],
   collector: [
     ['해가 뜨는 쪽은 어느 방향일까요?', '동쪽','서쪽','북쪽'],
@@ -91,13 +99,22 @@ const trivia = {
     ['한글날은 몇 월일까요?', '10월','3월','8월'],
     ['옛날에 시간을 재던 도구는?', '해시계','측우기','청동 거울'],
     ['다음 중 우리나라의 섬은?', '제주도','강원도','경기도'],
+    ['지도에서 실제 거리를 줄인 비율을 무엇이라고 할까요?', '축척','방위','기호'],
+    ['오후 3시를 24시간제로 나타내면?', '15시','13시','17시'],
+    ['우리나라 동쪽 바다의 이름은?', '동해','서해','남해'],
+    ['우리나라에서 가장 큰 섬은?', '제주도','울릉도','강화도'],
+    ['비가 내린 양을 재던 조선 시대 도구는?', '측우기','앙부일구','자격루'],
+    ['설날에 한 살 더 먹는다는 뜻으로 먹는 음식은?', '떡국','송편','팥죽'],
+    ['1킬로미터는 몇 미터일까요?', '1000미터','100미터','10미터'],
+    ['우리나라 국기에 그려진 검은색 괘는 모두 몇 개일까요?', '4개','3개','5개'],
   ],
 };
 export function nextTrivia(town,id,rnd) {
   const st=town.npc[id] ||= {};
   if(st.pending) return st.pending;
   if(!st.deck?.length) st.deck=trivia[id].filter(row=>!st.solved?.includes(row[0]));
-  const choices=st.deck.filter(row=>row[0]!==st.last);
+  // A refill still has at least 16 unsolved cards. Keep the last five out of circulation.
+  const choices=st.deck.filter(row=>!st.recent?.includes(row[0]));
   const row=choices[Math.floor(rnd()*choices.length)];
   st.deck.splice(st.deck.indexOf(row),1);
   const options=row.slice(1);
@@ -110,6 +127,7 @@ export function answerTrivia(town,game,id,q,input) {
   const st=town.npc[id];
   if(!st || st.pending!==q || st.used || (id==='collector' && town.bike.owned))return 'done';
   st.pending=null;st.last=q.q;
+  st.recent=[...(st.recent || []), q.q].slice(-5);
   if(input!==q.answer)return 'wrong';
   (st.solved ||= []).push(q.q);
   if(st.solved.length<3)return 'more';

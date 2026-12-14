@@ -102,3 +102,18 @@ test('매표원: 서로 다른 조각 8개 + 승차 준비가 있어야 발권',
   assert.match(talk(t, g, town).text, /서류함/); assert.ok(!g.flags.has('npc'));
   g.flags.add('finalPrep'); talk(t, g, town); assert.ok(g.flags.has('npc'));
 });
+
+test('상식 퀴즈는 18문항을 먼저 소진하고 정답과 직전 5문항을 건너뛴다',()=>{
+  for(const id of ['doctor','collector']){
+    const t=makeTown(),g=mk(1),history=[],rnd=makeRng(8);
+    for(let i=0;i<80;i++){
+      const q=nextTrivia(t,id,rnd);
+      assert.ok(!history.slice(-5).includes(q.q));
+      if(i>=2)assert.ok(!history.slice(0,2).includes(q.q));
+      history.push(q.q);
+      answerTrivia(t,g,id,q,i<2?q.answer:-1);
+    }
+    assert.equal(new Set(history.slice(0,18)).size,18);
+    assert.equal(new Set(history).size,18);
+  }
+});

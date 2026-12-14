@@ -536,7 +536,7 @@ function rewardQuiz(id){
   ui.askQuiz(name+' · 상식 퀴즈 '+count()+'/3',q,{},input=>{
     const result=answerTrivia(town,game,id,q,input);
     if(result==='wrong'){
-      ui.message(name+' · '+count()+'/3','정답은 ‘'+q.options[q.answer]+'’예요. 맞힌 개수는 그대로예요.','다른 문제',again,['나중에',closeUI]);
+      ui.message(name+' · '+count()+'/3','아쉬워요! 맞힌 개수는 그대로예요. 다른 문제에 도전해 봐요.','다른 문제',again,['나중에',closeUI]);
       return {ok:false};
     }
     if(result==='more')return {ok:true,reward:count()+'개 맞혔어요!',then:['다음 문제',again]};
