@@ -39,11 +39,36 @@ export function wispLure(char = '울') {
     c.fillStyle = '#efe2b8'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8a6a3a'; c.lineWidth = 4; c.setLineDash([9, 6]); c.strokeRect(4, 4, w - 8, h - 8);
     c.fillStyle = '#af4939'; c.font = 'bold 50px "Noto Sans KR", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(char, w / 2, h / 2 - 10);
     c.font = '16px "Noto Sans KR", sans-serif'; c.fillStyle = '#6a5a3a'; c.fillText('승차권 ?/8', w / 2, h - 20);
+    c.setLineDash([]); c.strokeStyle='#ae503d';c.lineWidth=3;
+    for(const x of [42,214]){
+      c.beginPath();c.arc(x,63,20,0,Math.PI*2);c.stroke();
+      c.fillStyle='#ae503d';c.font='bold 28px serif';c.fillText('✦',x,64);
+    }
+    c.globalCompositeOperation='destination-out';
+    for(const x of [0,w]){c.beginPath();c.arc(x,h/2,13,0,7);c.fill()}
   });
   const piece = new T.Sprite(new T.SpriteMaterial({ map: paper, color: 0xd8ecff, transparent: true, depthWrite: false }));
   piece.scale.set(0.44, 0.22, 1); piece.position.set(0, -0.3, 0); g.add(piece); g.piece = piece;
   const glow = canvasTex(64, 64, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(150,210,255,.9)'); r.addColorStop(0.4, 'rgba(70,140,255,.35)'); r.addColorStop(1, 'rgba(40,80,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); });
   const halo = new T.Sprite(new T.SpriteMaterial({ map: glow, blending: T.AdditiveBlending, transparent: true, depthWrite: false }));
   halo.scale.setScalar(1.3); g.add(halo); g.halo = halo;
+  // Eight rising embers share a single draw call and follow the reveal flare.
+  const positions=new T.BufferAttribute(new Float32Array(24),3);
+  const sparks=new T.Points(new T.BufferGeometry().setAttribute('position',positions),
+    new T.PointsMaterial({map:glow,size:.095,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
+  sparks.frustumCulled=false;
+  let time=0,last=0;
+  sparks.onBeforeRender=()=>{
+    const now=performance.now();
+    time+=Math.min(60,now-last)*.00048;last=now;
+    for(let i=0;i<8;i++){
+      const phase=(time+i*.375)%1,a=i*2.4+phase*2;
+      const radius=(.23+.14*Math.sin(phase*Math.PI))*halo.scale.x/1.3;
+      positions.setXYZ(i,radius*Math.cos(a),phase*.85-.1,radius*Math.sin(a));
+    }
+    positions.needsUpdate=true;
+    piece.material.rotation=.1*Math.sin(time*5);
+  };
+  g.add(sparks);
   return g;
 }
