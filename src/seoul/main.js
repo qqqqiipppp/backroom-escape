@@ -615,9 +615,11 @@ function applyLight(now) {
 // ---------- 루프 ----------
 const actBtn = $('act'), promptEl = $('prompt'), timeEl = $('timeText');
 let mapT = 0, bob = 0, chainD = 0;
+const plr = { x: 0, z: 0, place: 'home' };
 function frame(now) {
   const dt = Math.max(0, Math.min(WALK.maxDt, (now - last) / 1000)); last = now; // 계속하기 직후 rAF 시각이 더 이를 수 있음 → 음수 방지
   const active = canAct();
+  plr.x = P.x; plr.z = P.z; plr.place = town.place; // 연탄 괴물·도깨비불·철수에 넘기는 플레이어 위치 (매 프레임 새 객체 안 만듦)
   const riding = town.bike.riding && town.place === 'out';
   if (TOUCH) {
     if (active) { yawT -= pad.lookX * 0.005; pitchT = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitchT - pad.lookY * 0.005)); }
@@ -684,7 +686,7 @@ function frame(now) {
     }
     if (outdoor.visible && active) eve.step(dt, contacts);
     if (!sheltered) { // 도깨비불 (저녁)
-      const ev = wisp.step(dt, { x: P.x, z: P.z, place: town.place }, isEvening(hourAt(playMinutes(now))));
+      const ev = wisp.step(dt, plr, isEvening(hourAt(playMinutes(now))));
       if (ev === 'appear') sfx.wispChime();
       if (ev === 'reveal') {
         sfx.wispLaugh(); let heard = 0;
@@ -692,7 +694,7 @@ function frame(now) {
         warn(heard ? '히히히! 도깨비불이었어요. 가짜 조각이에요! 웃음소리를 듣고 망태할배가 이쪽으로 와요!' : '히히히! 도깨비불이었어요. 진짜 기차표 조각이 아니에요!', 3);
       }
     }
-    if (!sheltered && briq.step(dt, { x: P.x, z: P.z, place: town.place }, !isEvening(hourAt(playMinutes(now))))) { // 연탄 괴물: 검댕만 (하트 그대로)
+    if (!sheltered && briq.step(dt, plr, !isEvening(hourAt(playMinutes(now))))) { // 연탄 괴물: 검댕만 (하트 그대로)
       soot.splat(); sfx.soot(); updateStatus();
       warn(TOUCH ? '연탄 괴물과 부딪혀 검댕이 묻었어요! 손가락으로 문질러 닦아요.' : '연탄 괴물과 부딪혀 검댕이 묻었어요! Q를 누르고 마우스로 문질러 닦아요.', 3);
     }
@@ -701,7 +703,7 @@ function frame(now) {
   }
 
   soot.step(dt);
-  if (outdoor.visible && !pausedAt && !sack.active && startTime) friend.step(dt, { x: P.x, z: P.z, place: town.place }, ui.isOpen());
+  if (outdoor.visible && !pausedAt && !sack.active && startTime) friend.step(dt, plr, ui.isOpen());
   if (outdoor.visible) {
     cheolsu.root.position.set(friend.x, heightAt(friend.x, friend.z), friend.z); cheolsu.root.rotation.y = friend.yaw;
     cheolsu.pose(active || ui.isOpen() ? dt : 0, friend);
@@ -787,4 +789,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
