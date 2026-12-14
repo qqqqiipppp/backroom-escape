@@ -1,3 +1,4 @@
+import {stationery,stationeryFront} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
 import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
 import { poseChaser } from '../art/motion.js';
@@ -98,6 +99,7 @@ const city = (await loadModel('seoul/seoul-town')).scene;
 city.position.set(TOWN.x,0,TOWN.z);
 asawon(city);
 outdoor.add(city);
+const updateShop = stationeryFront(outdoor,city);
 const neighbors = await Promise.all([
   ['eve', .35, 28.6, 10.9], ...neighborsOutside.map(n=>[n.id,n.height,...n.at]),
 ].map(async ([name,h,x,z]) => {
@@ -132,6 +134,7 @@ async function buildInterior(id) {
   const room = model.scene;
   if (id === 'school') await schoolPosters(room);
   if (id==='chinese') asawon(room,true);
+  if(id==='stationery') stationery(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   const prop = room.getObjectByName(I.action);
@@ -669,6 +672,7 @@ function frame(now) {
     camera.position.set(P.x, y + (riding ? BIKE.eye : WALK.eye) + (riding ? 0 : Math.sin(bob) * 0.025), P.z);
   }
   interiors[town.place]?.animate(dt);
+  if(town.place==="out" && Math.hypot(P.x-20.5,P.z-35.7)<10) updateShop(now/1000);
   if (developT) { developT.t += dt; developT.m.material.opacity = Math.min(1, developT.t / 3); if (developT.t > 3) developT = null; }
   // 추격 (문제·대화 중 감지·피해 없음, 안전지대 제외, 출입 직후 보호)
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending && !sack.active) {
