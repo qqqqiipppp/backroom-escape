@@ -1,5 +1,5 @@
 import { neighborsOutside, dropPoint } from './street.js';
-import { enlargeCart, prize, schoolPosters } from './details.js';
+import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
 import { poseChaser } from '../art/motion.js';
 import { animatePet } from '../art/pets.js';
 import { createEve, EVE } from './eve.js'; // [6-D] 이브 조력자 AI
@@ -96,6 +96,7 @@ function label(text, color = '#fff3dc') {
 const outdoor = new THREE.Group(); scene.add(outdoor);
 const city = (await loadModel('seoul/seoul-town')).scene;
 city.position.set(TOWN.x,0,TOWN.z);
+asawon(city);
 outdoor.add(city);
 const neighbors = await Promise.all([
   ['eve', .35, 28.6, 10.9], ...neighborsOutside.map(n=>[n.id,n.height,...n.at]),
@@ -130,6 +131,7 @@ async function buildInterior(id) {
   const g = new THREE.Group();
   const room = model.scene;
   if (id === 'school') await schoolPosters(room);
+  if (id==='chinese') asawon(room,true);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   const prop = room.getObjectByName(I.action);
