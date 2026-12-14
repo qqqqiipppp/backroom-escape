@@ -79,3 +79,49 @@ export function arcadeSign(room){
   replace(room,'typee29885202020ebb38420eb829820eb9dbc202020ec98a420eb9dbd20ec8ba4202020e29885243957ffce53',
     enamel(1536,166,'#243957',type=>type('★    삼 보  랜 드    ★',768,82,130,'#ffce53',1440)));
 }
+
+function gupoBoard(inside=false){
+  const w=inside?1280:2048,h=inside?238:320;
+  return enamel(w,h,'#f2da7d',(type,rect,c)=>{
+    for(const y of [12,h-22])rect('#fff5c1',0,y,w,10);
+    const positions=inside?[.21,.38,.62,.79]:[.368,.48,.613,.718];
+    [...byId('store').name.replaceAll(' ','')].forEach((v,i)=>{
+      const x=w*positions[i];
+      type(v,x+4,h*.53,h*.595,'#be9e58',w*.15);
+      type(v,x,h*.49,h*.595,i<2?'#bd3023':'#29282b',w*.15);
+    });
+    if(inside)return;
+    for(const x of [552,1690]){
+      c.save();c.translate(x,160);
+      for(const [r,color] of [[98,'#294f57'],[87,'#fff4ca'],[72,'#bf3628']]){
+        c.fillStyle=color;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();
+      }
+      type('米',0,-2,119,'#fff4ca',142);c.restore();
+    }
+  });
+}
+export function marketSign(room){
+  replace(room,'typeed968920ebb3b520ec838120ed9a8c477563fff6da',gupoBoard(true));
+}
+export function gupo(outdoor,city){
+  const root=city.getObjectByName('Shop_4');
+  replace(root,'title4',gupoBoard());
+  blade(root,4,byId('store').name,'#ffeca4','#302a24');
+  const g=new T.Group();outdoor.add(g);g.position.set(20.513,0,46.298);g.rotation.y=Math.PI;
+  // Seam strips and scalloped green canvas valance.
+  box(g,0x286849,0,2.778,.76,7.418,.094,1.313).rotation.x=.295;
+  box(g,0x225b42,0,2.445,1.38,7.414,.237,.102);
+  for(let i=-8;i<=8;i++){
+    const x=i*.436;
+    box(g,0x3e805c,x-.21,2.837,.755,.021,.016,1.31).rotation.x=.295;
+    const hem=new T.Mesh(new T.SphereGeometry(1,14,8),mat('lam',0x286849));
+    hem.scale.set(.22,.084,.049);hem.position.set(x,2.33,1.393);g.add(hem);
+  }
+  box(g,0xeee2b8,0,2.357,1.441,7.417,.022,.014);
+  // Low roadside wooden display platform, inside the stand's collision bounds.
+  for(const x of [.23,2.32])for(const z of [.32,.972])box(g,0x6e432b,x,.245,z,.122,.36,.11);
+  for(const z of [.322,.972])box(g,0x8d5330,1.273,.385,z,2.38,.128,.085);
+  for(let i=0;i<7;i++)box(g,i%2?0xba8250:0xcb965d,1.273,.478,.256+i*.133,2.46,.069,.126);
+  decal(g,enamel(480,144,'#fff3c4',type=>type('과 일 · 잡 화',240,72,89,'#a52d1a',424)),1.28,.339,1.05,.88,.264);
+  bakeStatic(g);
+}

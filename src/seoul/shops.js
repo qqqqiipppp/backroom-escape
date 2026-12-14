@@ -286,25 +286,25 @@ export function market(room){
 
 // Street stand faces north, with the door left unobstructed.
 export function marketFront(outdoor,city){
-  clearDisplay(city.getObjectByName('Shop_4'),(x,y,z)=>x< -14.55&&x> -17.04&&z>4.20&&z<4.98&&y>.821&&y<1.39);
+  clearDisplay(city.getObjectByName('Shop_4'),(x,y,z)=>x< -14.51&&x> -17.04&&z>4.20&&z<5.15&&y>-.01&&y<1.39);
   const g=group(outdoor,20.513,0,46.298,Math.PI),r=makeRng(797);
   windowDisplay(g,true);
+  const stand=group(g,0,-.338,0);
   for(const [x,y,c,n] of [[.53,.85,0xd34023,3],[1.24,.85,0xf6a722,4]]){
-    block(g,0xae6534,x,y+.104,.63,.685,.214,.72);
+    block(stand,0xae6534,x,y+.104,.63,.685,.214,.72);
     for(let k=0;k<13;k++){
       const X=x+(k%4-1.5)*.146,Y=y+.215+r()*.082,Z=.39+.16*(k>>2);
-      sphere(g,c,X,Y,Z,.079).scale.y=.86;
-      block(g,0x49752f,X,Y+.074,Z,.066,.015,.034).rotation.z=r();
+      sphere(stand,c,X,Y,Z,.079).scale.y=.86;
+      block(stand,0x49752f,X,Y+.074,Z,.066,.015,.034).rotation.z=r();
     }
-    sign(g,n===3?'사과':'귤',x,1,.998,.34,.15,'#ffe597','#442a20');
+    sign(stand,n===3?'사과':'귤',x,1,.998,.34,.15,'#ffe597','#442a20');
   }
-  for(let i=0;i<5;i++)soda(g,1.75+i*.15,.85,.8,i);
+  for(let i=0;i<5;i++)soda(stand,1.75+i*.15,.85,.8,i);
   for(let i=0;i<2;i++){
     const x=1.88+i*.35;
-    block(g,0x925937,x,1.075,.442,.33,.444,.33);
-    sign(g,i?'보리차':'미숫가루',x,1.1,.61,.28,.16);
+    block(stand,0x925937,x,1.075,.442,.33,.444,.33);
+    sign(stand,i?'보리차':'미숫가루',x,1.1,.61,.28,.16);
   }
-  sign(g,'시원한  얼음  팝니다',1.29,.434,1.04,1.88,.38,'#087197');
   bakeStatic(g);
 }
 

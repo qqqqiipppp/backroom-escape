@@ -1,4 +1,4 @@
-import {sambo,arcadeSign} from './facades.js';
+import {sambo,arcadeSign,gupo,marketSign} from './facades.js';
 import {stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
 import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
@@ -103,6 +103,7 @@ outdoor.add(city);
 const updateShop = stationeryFront(outdoor,city);
 marketFront(outdoor,city);
 sambo(outdoor,city);
+gupo(outdoor,city);
 const neighbors = await Promise.all([
   ['eve', .35, 28.6, 10.9], ...neighborsOutside.map(n=>[n.id,n.height,...n.at]),
 ].map(async ([name,h,x,z]) => {
@@ -138,7 +139,7 @@ async function buildInterior(id) {
   if (id === 'school') await schoolPosters(room);
   if (id==='chinese') asawon(room,true);
   if(id==='stationery') stationery(room);
-  if(id==='store') market(room);
+  if(id==='store'){market(room);marketSign(room);}
   const updateArcade=id==="arcade" ? arcade(room) : null;
   if(id==='arcade') arcadeSign(room);
   room.position.set(I.w / 2,0,I.d / 2);

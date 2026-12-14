@@ -15,7 +15,7 @@ export function heightAt(x, z) {
   const curb = Math.abs(z - Z);
   return .09 * clamp((curb - 2.977) / .35) * clamp((5.76 - curb) / .45) + 3.4 * clamp((Z - z - 12) / 9);
 }
-const names = { home:'우리 집', school:'국민학교', stationery:'만물 문구상', photo:'사진관', hospital:'병원', store:'구멍가게', arcade:'삼보 랜드', bath:'목욕탕', chinese:'중화요리 아사원', station:'기차역' };
+const names = { home:'우리 집', school:'국민학교', stationery:'만물 문구상', photo:'사진관', hospital:'병원', store:'구포 상회', arcade:'삼보 랜드', bath:'목욕탕', chinese:'중화요리 아사원', station:'기차역' };
 export const BUILDINGS = street.buildings.map(b => {
   const id = Object.keys(INTERIORS).find(k => INTERIORS[k].model === b.key) || b.key;
   const [w, d] = Math.abs(Math.sin(b.ang)) > .5 ? [b.d, b.w] : [b.w, b.d];
@@ -33,7 +33,7 @@ export const NPCS = [ // (12-14) 사진사 없음 · 할머니는 자전거 안�
   { id: 'ticket', role: 'ticket', required: true, label: '매표원', place: 'station', at: [2.46,1.48], shape: 'capsule', color: 0x2a5a8a },
   { id: 'guide', role: 'guide', label: '문방구 주인', place: 'stationery', at: [3.65,3.285], shape: 'sphere', color: 0xd0a040 },
   { id: 'doctor', role: 'heal', label: '간호사 · 치료', place: 'hospital', at: [1.1,2.956], shape: 'capsule', color: 0xd06a7a },
-  { id: 'grocer', role: 'bikeInfo', label: '구멍가게 할머니', place: 'store', at: [3.51,1.68], shape: 'box', color: 0x5a8a4a },
+  { id: 'grocer', role: 'bikeInfo', label: '구포 상회 할머니', place: 'store', at: [3.51,1.68], shape: 'box', color: 0x5a8a4a },
   { id: 'cook', role: 'tiffin', label: '중국집 배달원', place: 'chinese', at: [8.41,1.91], shape: 'box', color: 0xe0e0e0 },
   { id: 'mom', role: 'howto', label: '조작 안내', place: 'home', at: [1.29,2.2], shape: 'sphere', color: 0xd88a6a },
 ];
