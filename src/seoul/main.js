@@ -686,7 +686,7 @@ function frame(now) {
         [0, 0.55, 1.1].forEach((a, i) => setTimeout(() => sfx.step(0.35 + i * 0.2, 0), a * 1000));
       }
     }
-    if (outdoor.visible && active) { const was = contacts.map(c => c.distractT); eve.step(dt, contacts); contacts.forEach((c, i) => { if (!was[i] && c.distractT) stats.eveSaves++; }); }
+    if (outdoor.visible && active) { const was = chasers.map(c => c.distractT); eve.step(dt, contacts); chasers.forEach((c, i) => { if (!was[i] && c.distractT) stats.eveSaves++; }); }
     if (!sheltered) { // 도깨비불 (저녁)
       const ev = wisp.step(dt, plr, isEvening(hourAt(playMinutes(now))));
       if (ev === 'appear') sfx.wispChime();

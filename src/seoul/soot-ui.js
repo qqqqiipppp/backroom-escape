@@ -1,7 +1,7 @@
 // 연탄 검댕 화면 (그리기·입력). 규칙(얼룩 모양·닦인 양)은 soot.js
 // 3D 화면 바로 위, 하트·조이스틱·버튼 아래에 놓인 캔버스. 문지른 경로를 따라 destination-out으로 지움
 // 태블릿: 얼룩 위를 누른 손가락만 닦기(다른 손가락은 이동·시점 그대로). PC: Q로 닦기 모드(마우스 커서) → 끌어서 닦기
-import { SOOT, makeSoot, densityAt, wipeSoot, remaining } from './soot.js';
+import { SOOT, makeSoot, densityAt, claimTouch, wipeSoot, remaining } from './soot.js';
 
 export function createSootUI({ view, rnd, busy, sfx, onWipeMode, onClear }) {
   const c = document.createElement('canvas'); c.id = 'soot';
@@ -79,7 +79,7 @@ export function createSootUI({ view, rnd, busy, sfx, onWipeMode, onClear }) {
     if (!f || f.cleared || busy()) return;
     if (e.target !== view && e.target !== c) return; // 버튼·조이스틱·창은 그대로
     const [x, y] = norm(e);
-    if (e.pointerType === 'mouse' ? !pc : densityAt(f, x, y) < SOOT.touchMin) return; // 깨끗한 곳 → 이동·시점 돌리기
+    if (e.pointerType === 'mouse' ? !pc : !claimTouch(f, x, y)) return; // 깨끗한 곳·조이스틱 자리 → 이동·시점 돌리기
     ptr.set(e.pointerId, [x, y]); e.stopPropagation(); e.preventDefault();
     move(e);
   }
