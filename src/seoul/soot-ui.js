@@ -33,6 +33,32 @@ export function createSootUI({ view, rnd, busy, sfx, onWipeMode, onClear }) {
         g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L * 0.6); g.stroke();
       }
     }
+    // Dry charcoal dragged across the glass, clipped to the playable stain.
+    g.save();
+    g.globalCompositeOperation = 'source-atop';
+    for (const l of f.lobes) {
+      g.save();
+      g.translate(sx(l.x),sy(l.y));
+      g.rotate(-.55+r()*.6);
+      const radius = l.r*h;
+      for (let n=0;n<110;n++) {
+        const x=(r()-.5)*radius, y=(r()*2-1)*radius;
+        g.strokeStyle = n%4 ? '#08060745' : '#b2a69c27';
+        g.lineWidth=.35+r()*1.3;
+        g.beginPath();
+        g.moveTo(x-radius*.58,y);
+        g.quadraticCurveTo(x,y-radius*.16,x+radius*.6*r(),y-radius*.1);
+        g.stroke();
+      }
+      for(let k=0;k<50;k++){
+        const x=(r()*2-1)*radius,y=(r()*2-1)*radius,d=.6+r()*radius*.065;
+        g.fillStyle='#100f12c0';
+        g.beginPath();g.moveTo(x-d,y);g.lineTo(x,y-d);g.lineTo(x+d,y+d*.4);g.lineTo(x,y+d*.65);g.fill();
+        g.fillStyle='#b5aaa060';g.fillRect(x,y-d,d,.6);
+      }
+      g.restore();
+    }
+    g.restore();
     const im = g.getImageData(0, 0, W(), H()), d = im.data; // 석탄 결: 진한 곳에만 밝고 어두운 잡티
     for (let i = 3; i < d.length; i += 4) if (d[i] > 30) { const v = (r() - 0.5) * 38; d[i - 3] = Math.max(0, d[i - 3] + v); d[i - 2] = Math.max(0, d[i - 2] + v); d[i - 1] = Math.max(0, d[i - 1] + v); }
     g.putImageData(im, 0, 0);

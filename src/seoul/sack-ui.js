@@ -11,9 +11,18 @@ export function createSackUI({ touch, makeTilt, sfx, onEnd }) {
   function build() {
     root = document.createElement('div');
     root.id = 'sack';
-    root.innerHTML = `<canvas></canvas><div class="sk wood">
+    root.innerHTML = `<style>
+      #sack .sk{margin-top:29vh;background:linear-gradient(#422619fa,#261610fa);border:3px solid #ffcd76;box-shadow:0 0 0 6px #351808,0 12px 30px #180900aa;border-radius:26px}
+      #sack .st{letter-spacing:-1px;color:#fff0c8}
+      #sack .st:before,#sack .st:after{content:' ✦ ';color:#efa345}
+      #sack .bar i{background:repeating-linear-gradient(115deg,#3cb89c 0 14px,#60d3ac 14px 28px)}
+      #sack .tb button,#sack .choose button{border:2px solid #ffc877;background:#69391d;box-shadow:0 5px #140c08}
+      #sack .choose .main,#sack:has(.l.go) .bl,#sack:has(.r.go) .br{background:#ffcb66;color:#321909;font-weight:bold}
+      #sack:not(.sk-pick) .ss{display:none}
+      @media(max-height:460px){#sack .sk{margin-top:14vh;padding:10px 18px}}
+    </style><canvas></canvas><div class="sk wood">
       <div class="st">망태할배에게 붙잡혔어요!</div>
-      <div class="ss">망태 안에 들어왔어요. 망태를 좌우로 흔들어 빠져나가요!</div>
+      <div class="ss">7초 안에 망태를 좌우로 흔들어 빠져나가요!</div>
       <div class="choose"></div>
       <div class="play">
         <div class="dirs"><b class="l">◀</b><div class="bar"><i></i></div><b class="r">▶</b></div>
@@ -26,34 +35,43 @@ export function createSackUI({ touch, makeTilt, sfx, onEnd }) {
     hold('.bl', -1); hold('.br', 1);
     $('.sw').addEventListener('click', e => { e.stopPropagation(); mode === 'tilt' ? toButtons() : useTilt(); });
   }
-  // 대나무 망태 속: 틈새 바깥 불빛 + 엇갈려 엮은 대나무 살 + 가장자리 어둡게 (한 번만 그림)
+  // Look up through a flared woven bamboo basket. Paint once per encounter.
   function paint() {
-    const c = $('canvas'), w = c.width = Math.round(innerWidth), h = c.height = Math.round(innerHeight), g = c.getContext('2d');
-    const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#ffe8a8'); sky.addColorStop(1, '#c98c40');
-    g.fillStyle = sky; g.fillRect(0, 0, w, h);
-    const band = Math.round(Math.min(w, h) / 10), gap = Math.max(5, Math.round(band * 0.2)), R = Math.hypot(w, h), step = band + gap;
-    const strip = (x, y0, len, dark) => {
-      const gr = g.createLinearGradient(x, 0, x + band, 0);
-      gr.addColorStop(0, '#2a1709'); gr.addColorStop(0.45, dark ? '#5e3b1c' : '#6e4825'); gr.addColorStop(1, '#24140a');
-      g.fillStyle = gr; g.fillRect(x, y0, band, len);
-      g.strokeStyle = 'rgba(18,9,3,.28)'; g.lineWidth = 1;
-      for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x + band * k / 4, y0); g.lineTo(x + band * k / 4, y0 + len); g.stroke(); }
+    const c=$('canvas'), w=c.width=innerWidth, h=c.height=innerHeight, g=c.getContext('2d');
+    g.translate(w/2,h*.21); g.scale(h/540,h/900);
+    const disk=(x,y,r,color)=>{g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+    const sky=g.createLinearGradient(0,-120,0,120);
+    sky.addColorStop(0,'#42768a');sky.addColorStop(1,'#ffe399');
+    disk(0,0,150,sky);disk(38,-22,36,'#fff4bf');
+    for(const x of [-110,66]) for(let i=0;i<4;i++) disk(x+i*19,33+9*Math.cos(i*2),21,'#fff2cf');
+    const sector=(a,b,r,t,fill)=>{
+      g.beginPath();g.arc(0,0,r,a,b);g.arc(0,0,t,b,a,true);g.closePath();g.fillStyle=fill;g.fill();
     };
-    for (const [dir, dark] of [[1, false], [-1, true]]) {
-      g.save(); g.translate(w / 2, h / 2); g.rotate(dir * Math.PI / 4);
-      let i = 0;
-      for (let x = -R; x < R; x += step, i++) {
-        if (dir > 0) { strip(x, -R, 2 * R, dark); continue; }
-        let j = 0; // 두 번째 방향은 한 칸씩 위·아래로 엇갈려 엮음
-        for (let y = -R; y < R; y += step, j++) if ((i + j) % 2 === 0) strip(x, y - gap / 2, step + gap, dark);
+    const da=Math.PI/18;
+    for(let r=132,j=0;r<Math.hypot(w*540/h,900);r*=1.18,j++){
+      const end=r*1.181;
+      for(let i=0;i<36;i++){
+        const a=i*da,b=a+da;
+        const across=(i+j)%2;
+        sector(a,b+.001,r,end,'#35190e');
+        const grad=across?g.createRadialGradient(0,0,r,0,0,end):
+          g.createLinearGradient(r*Math.cos(a),r*Math.sin(a),r*Math.cos(b),r*Math.sin(b));
+        const colors=across?['#4c2112','#d58b43','#ad6029','#713819','#391609']:['#431e0e','#ad5c28','#cf843b','#89431d','#462012'];
+        colors.forEach((v,k)=>grad.addColorStop([0,.12,.43,.84,1][k],v));
+        sector(a+.002,b-.002,r,end,grad);
+        for(let k=1;k<7;k++){
+          const f=k/7,col=k%2?'#ffda852b':'#36150d33';
+          if(across)sector(a,b,r*(1+.18*f),r*(1+.18*f+.004),col);
+          else sector(a+da*f,a+da*f+.003,r,end,col);
+        }
+        if((i*23+j*7)%5===0)disk(r*Math.cos(a),r*Math.sin(a),r*.012,'#ffdf8b');
       }
-      g.restore();
     }
-    const v = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, R / 2);
-    v.addColorStop(0, 'rgba(20,10,4,.15)'); v.addColorStop(1, 'rgba(10,5,2,.88)');
-    g.fillStyle = v; g.fillRect(0, 0, w, h);
+    for(let k=0;k<96;k++)sector(k*.06545,(k+1)*.06545,115,141,k%2?'#864116':'#e7a44a');
+    const glow=g.createRadialGradient(0,0,75,0,0,860);
+    glow.addColorStop(0,'#fff2ad55');glow.addColorStop(.28,'#ffbf5005');glow.addColorStop(1,'#180908ef');
+    disk(0,0,3000,glow);
   }
-
   function open() {
     if (!root) build();
     paint();

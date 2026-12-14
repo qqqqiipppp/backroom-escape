@@ -2,7 +2,7 @@ import {blocked} from './move.js';
 import {sameSpace} from './layout.js';
 
 export const neighborsOutside = [
-  {id:'collector', label:'리어카 아저씨', role:'bikeQuiz', at:[23.45,44.1], height:1.61}, // 문제를 맞히면 자전거 (12-14)
+  {id:'collector', label:'코가리개 아저씨', role:'bikeQuiz', at:[23.45,44.1], height:1.61}, // 문제를 맞히면 자전거 (12-14)
 ];
 
 // Prefer the face of the furniture the player solved the puzzle from.
