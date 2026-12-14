@@ -23,6 +23,9 @@ import { makeGuardHud } from '../guard-hud.js';
 import { initSoundPanel } from '../sound-panel.js';
 import { attachFpsHud } from '../fps-hud.js';
 import * as ui from '../ui.js?v=armor';
+import { rollSack } from './sack.js'; // [12-14] 망태 탈출 미니게임
+import { createSackUI } from './sack-ui.js';
+import { makeTilt } from '../house/tilt.js';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 if (TOUCH) document.body.classList.add('touch');
@@ -207,9 +210,11 @@ for (const c of chasers) trackMotion(c, 'mangtae', c.mesh, { maxSpeed: c.speed }
 trackMotion(eve, 'eve', neighbors[0], { maxSpeed: 2.6 });
 
 let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
+const sackRnd = makeRng(seed ^ 0x5ac4); // 망태할배 피격 분기 (시드 난수)
 // ---------- 진행 상태 ----------
 const warnEl = $('warn'); let warnT = 0;
 function warn(text, sec = 2.5) { warnEl.textContent = text; warnEl.style.opacity = 1; warnT = sec; }
+const sack = createSackUI({ touch: TOUCH, makeTilt, sfx, onEnd: endSack });
 const josa = (w, a = '을', b = '를') => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b);
 const placeName = id => id === 'out' ? '동네' : byId(id).name;
 function updateStatus() {
@@ -283,7 +288,7 @@ $('restartBtn').addEventListener('click', e => {
 });
 function openUI() { inUI = true; keys.clear(); if (!TOUCH) controls.unlock(); }
 function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
-const canAct = () => (controls.isLocked || playing) && !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0 && !town.transit && !ending;
+const canAct = () => (controls.isLocked || playing) && !!startTime && !pausedAt && !ui.isOpen() && !sack.active && !game.escaped && game.hearts > 0 && !town.transit && !ending;
 const playMinutes = now => startTime ? ((pausedAt || now) - startTime) / 60000 : 0;
 
 // ---------- 출입 (문 움직임 + 0.4초 전환) ----------
@@ -543,6 +548,7 @@ function frame(now) {
   let iz = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown'));
   let run = keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (pad.x || pad.y) { ix = pad.x; iz = -pad.y; run = pad.run; }
+  if (sack.active && !pausedAt) sack.step(dt); // 미니게임 중: 이동·추격·충돌·다른 괴물 모두 멈춤
   if (ending) endingStep(dt);
   else if (active && riding) {
     const bx = bike.x, bz = bike.z;
@@ -568,7 +574,7 @@ function frame(now) {
     if (trainHum) trainHum.vol = 0.3 + 0.7 * evening;
     sound.update({
       phase: !startTime ? 'idle' : game.escaped || game.hearts <= 0 || ending ? 'ended' : pausedAt ? 'paused' : 'play',
-      ui: ui.isOpen(), chase: chasers.some(c => c.mode === 'chase' && c.place === town.place), evening,
+      ui: ui.isOpen() || sack.active, chase: chasers.some(c => c.mode === 'chase' && c.place === town.place), evening,
       listener: { x: P.x, y: 1.5, z: P.z, yaw: camera.rotation.y, room: town.place },
     });
   }
@@ -579,7 +585,7 @@ function frame(now) {
   interiors[town.place]?.animate(dt);
   if (developT) { developT.t += dt; developT.m.material.opacity = Math.min(1, developT.t / 3); if (developT.t > 3) developT = null; }
   // 추격 (문제·대화 중 감지·피해 없음, 안전지대 제외, 출입 직후 보호)
-  if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending) {
+  if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending && !sack.active) {
     const sheltered = ui.isOpen();
     if (!wasSheltered && sheltered) for (const c of chasers) backOff(c, { place: town.place, x: P.x, z: P.z }, gridOf, rnd); // 문제·대화 창 열림 → 물러남
     if (wasSheltered && !sheltered) { invuln = Math.max(invuln, PROTECT.afterUI); hitGuard = Math.max(hitGuard, PROTECT.afterUI); } // 닫은 뒤 3초 보호 (표시함)
@@ -595,7 +601,7 @@ function frame(now) {
       }
     }
     if (outdoor.visible && active) eve.step(dt, contacts);
-    for (const c of contacts) if (invuln <= 0 && !c.distractT) takeHit(c);
+    for (const c of contacts) if (invuln <= 0 && !c.distractT && !sack.active) takeHit(c); // 이브 보호(시선 분산) → 보호 시간 → 한 번에 한 명만
     guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시 (출입 직후의 짧은 보호는 표시 안 함)
   }
 
@@ -624,7 +630,7 @@ function frame(now) {
   if (startTime && (lightT -= dt) <= 0) { lightT = 0.5; const L = applyLight(now); $('floorTag').textContent = `${clockText(hourAt(playMinutes(now)))} · ${placeName(town.place)}`; void L; }
   if (startTime && (mapT -= dt) <= 0) { mapT = 0.15; drawMap(); }
   if (startTime && !game.escaped && game.hearts > 0) { const s = Math.floor(((pausedAt || now) - startTime) / 1000); timeEl.textContent = `탐색 시간 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-  if (!NORENDER) renderer.render(scene, camera);
+  if (!NORENDER && !sack.active) renderer.render(scene, camera); // 망태 속 화면이 다 가림
   requestAnimationFrame(frame);
 }
 // 객관식 오답을 다 골라 정답을 알려 줄 때: 하트 1개 (쉴드가 있으면 쉴드가 대신). 문제 창 안내 문구를 돌려줌
@@ -635,13 +641,25 @@ function revealHit() {
   if (left <= 0) setTimeout(() => { openUI(); ui.result('lose', '하트를 모두 잃었어요', '문제를 차근차근 생각하며 다시 도전해요!', null, '다시 하기', () => (location.href = again(seed))); }, 1200);
   return '하트 1개가 줄었어요.';
 }
+// 망태할배에게 붙잡힘 (유효한 피격만 여기로 옴: 이브 보호·보호 시간·문제/대화·안전지대·전환·종료·미니게임 중은 이미 걸러짐)
+// 쉴드 → 쉴드만 사라짐(분기 없음). 아니면 50%: 일반 피격(하트 1개) / 50%: 망태 탈출 미니게임
 function takeHit(c) {
-  invuln = hitGuard = PROTECT.afterHit; sendBack(c, grids.out); // 5초 동안 피해 막음, 추격자는 바깥 제자리(멀리)로
+  invuln = hitGuard = PROTECT.afterHit; sendBack(c, grids.out); // 붙잡은 뒤 바깥 제자리(멀리)로 물러남
   if (game.shield) { hurt(game, 1); updateStatus(); return warn('쉴드가 막아 줬어요! 쉴드가 사라졌어요.', 2.4); }
+  if (rollSack(sackRnd)) { sfx.hit(); openUI(); return sack.open(); }
+  loseHeart('붙잡혔어요! 하트 1개를 잃었어요.', '너무 많이 붙잡혔어요.\n같은 동네에서 다시 도전해요!');
+}
+function loseHeart(text, loseText) {
   sfx.hit(); const left = hurt(game, 1);
   $('hurt').animate([{ opacity: 1 }, { opacity: 0 }], 600); updateStatus();
-  if (left <= 0) { openUI(); ui.result('lose', '하트를 모두 잃었어요', '너무 많이 붙잡혔어요.\n같은 동네에서 다시 도전해요!', null, '다시 하기', () => (location.href = again(seed))); }
-  else warn('붙잡혔어요! 하트 1개를 잃었어요.');
+  if (left <= 0) { openUI(); ui.result('lose', '하트를 모두 잃었어요', loseText, null, '다시 하기', () => (location.href = again(seed))); }
+  else warn(text);
+}
+function endSack(r) { // 성공: 피해 없음 / 실패: 하트 1개. 둘 다 망태할배는 이미 물러났고, 끝난 때부터 피격 후 보호 시간
+  closeUI(); last = performance.now();
+  invuln = hitGuard = PROTECT.afterHit;
+  if (r === 'win') warn('망태에서 탈출했어요!', 2.4);
+  else loseHeart('망태에서 못 빠져나왔어요. 하트 1개를 잃었어요.', '망태할배에게 너무 많이 붙잡혔어요.\n같은 동네에서 다시 도전해요!');
 }
 await buildInterior(START.place); showPlace(); applyLight(performance.now());
 const NORENDER = params.has('debug') && params.has('norender');
@@ -650,4 +668,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};

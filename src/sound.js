@@ -304,6 +304,14 @@ export const sfx = {
   hiss: limited('hiss', 1.0, () => { if (!ctx) return; noiseHit(ctx.currentTime, 0.55, 'highpass', 2800, 0.12, buses.sfx, 0.7); }),
   catCry: limited('catCry', 1.0, () => meowAt(0, 700, 1050, 0.28, 0.08)),
   grumble: limited('grumble', 2.0, () => { tone(150, 0.2, { type: 'triangle', vol: 0.08, to: 120 }); tone(130, 0.3, { type: 'triangle', vol: 0.08, to: 190, at: 0.2 }); }), // 망태할배 "어흠?"
+  // 서울 (12-14): 망태 흔들기·탈출 · 연탄 검댕·닦기 · 철가방 · 도깨비불
+  sackSwing: () => { noise(0.16, 900, 0.14); noise(0.1, 2400, 0.05, 0.05); }, // 대나무 망태 바스락
+  sackOut: () => { noise(0.25, 1400, 0.15); tone(520, 0.12, { vol: 0.1 }); tone(780, 0.18, { vol: 0.1, at: 0.1 }); }, // 빠져나옴
+  soot: () => { noise(0.45, 260, 0.3); tone(110, 0.25, { type: 'triangle', vol: 0.06, to: 70 }); }, // 퍽 (검댕)
+  wipe: limited('wipe', 0.25, () => noise(0.12, 3200, 0.035)), // 문지르기
+  tiffin: () => { tone(1250, 0.55, { type: 'triangle', vol: 0.07, to: 1190 }); tone(1870, 0.4, { type: 'triangle', vol: 0.035 }); noise(0.07, 4200, 0.12); tone(1240, 0.3, { type: 'triangle', vol: 0.035, at: 0.2 }); }, // 철가방 쨍그랑
+  wispLaugh: limited('wispLaugh', 2, () => [0, 0.15, 0.3, 0.45].forEach((a, i) => tone(900 - i * 55, 0.13, { vol: 0.045, at: a, to: 1010 - i * 55 }))), // 히히히
+  wispChime: limited('wispChime', 1.5, () => { tone(1568, 0.7, { vol: 0.03 }); tone(2093, 0.6, { vol: 0.02, at: 0.12 }); }), // 신비로운 반짝임
   bark: () => {
     for (const at of [0,.22]) {
       tone(310,.11,{type:'triangle',to:570,at,vol:.17});
