@@ -18,6 +18,7 @@ import { makeArmor, makeBaton } from './armor.js';
 import { armorPosition, armorQuestions } from './armor-challenge.js';
 import * as sound from './sound.js';
 import { initSoundPanel } from './sound-panel.js';
+import { trackMotion, updateMotionStates } from './motion-state.js'; // [6-D] 시각 상태
 import { attachFpsHud } from './fps-hud.js';
 import { buildModel, poseModel } from './models.js';
 import { isCorrect } from './questions.js';
@@ -340,6 +341,7 @@ const monsters = [ // 큰 괴물 둘 (사용자 요청 12-09). 오답이면 그 
   { kind: 'repel', m: createMonster(lv, monsterOk, makeRng(seed + 2), first), rig: monsterRig('giant'), last: 'wander', name: '털북숭이 거인' },
 ];
 const monster = first; // 검증 스크립트 호환
+for (const e of monsters) trackMotion(e.m, 'attic-monster', e.rig.g, { maxSpeed: 3.4 }); // [6-D] 시각 상태 (선생님 괴물·털북숭이 거인)
 // 이동 거리에 맞춰 보폭을 계산하고 순간 이동은 제외한다.
 function poseMonster({ m, rig }, dt) {
   const st = m.state, watching = st === 'decoy' && m.t <= 8, standing = !!m.repel || (st === 'lurk' && lurkFlow?.[m.cy * lv.size + m.cx] === 0);
@@ -1151,6 +1153,7 @@ function frame(now) {
     const t = Math.floor(((pausedAt || now) - startTime) / 1000); // 멈춘 동안은 시간이 가지 않음
     timeEl.textContent = `탐색 시간 ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   }
+  updateMotionStates(active ? dt : 0); // [6-D] 시각 상태 (게임 판정과 무관)
   if (!NORENDER) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

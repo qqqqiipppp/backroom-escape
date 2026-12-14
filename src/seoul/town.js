@@ -3,6 +3,7 @@ import { BUILDINGS, byId, INTERIORS, CLUE_ORDER, interiorSpawn, doorOutside, NPC
 import { reward, clues } from '../game.js';
 import { canMount, mountSpot, gridFlow, nearestCell, nextCell, cellPos } from './move.js';
 import { chaseDiff, PROTECT } from '../chase-tuning.js';
+import { motionAction } from '../motion-state.js';
 
 export function makeTown() {
   return { place: 'home', entered: new Set(['home']), transit: false, bike: { owned: false, riding: false }, npc: {}, lastOut: null };
@@ -95,7 +96,7 @@ export function makeChaser(grid, at, opening=false, diff='mid') {
   const c = nearestCell(grid, at[0], at[1], 3); const [x, z] = cellPos(grid, c), t = chaseDiff(diff);
   return { opening, grace:0, place: 'out', x, z, cell: c, next: -1, mode: 'patrol', alertT: 0, follow: null, stunT: 0, goal: -1, dist: null, retargetT: 0, spawn: [x, z],
     speed: CHASER_DEF.speed * t.speed, sight: CHASER_DEF.sight * t.sight, giveUp: t.giveUp, enterChance: t.enterChance,
-    clock: 0, lastEnter: -1e9, searchT: 0, lostT: 0, enters: 0, skips: 0 };
+    clock: 0, lastEnter: -1e9, searchT: 0, lostT: 0, enters: 0, skips: 0, distractT: 0, lure: null, calmT: 0 };
 }
 // 격자 위 두 점 사이가 건물·벽에 막히지 않는지 (끝 0.6m는 벽에 붙어 서 있을 수 있어 봐줌)
 export function clearLine(g, ax, az, bx, bz) {
@@ -136,6 +137,16 @@ export function stepChaser(c, ctx, dt) {
   }
   if (c.stunT > 0) { c.stunT -= dt; return false; }
   const p = ctx.player;
+  if (c.distractT > 0) { // 이브에게 시선 분산: 이브 쪽으로 천천히 걸어감, 이 동안 플레이어에게 피해 없음
+    const g = ctx.grid(c.place);
+    if ((c.retargetT -= dt) <= 0 && c.lure) { c.retargetT = 0.5; c.lureAt = { x: c.lure.x, z: c.lure.z }; c.dist = gridFlow(g, nearestCell(g, c.lure.x, c.lure.z, 3)); }
+    if (c.dist) walkFlow(c, g, dt, c.speed * 0.5);
+    if ((c.distractT -= dt) <= 0) { // 끝: 플레이어 위치를 알아내지 않고, 이브가 있던 쪽을 잠깐 수색한 뒤 순찰
+      c.distractT = 0; c.lure = null; c.mode = 'search'; c.searchT = FOLLOW.search * c.giveUp; c.calmT = 1.5; c.alertT = 0; c.retargetT = 0.5;
+      const at = c.lureAt || { x: c.x, z: c.z }; c.dist = gridFlow(g, nearestCell(g, at.x, at.z, 3));
+    }
+    return false;
+  }
   if (c.follow) {
     if ((c.follow.t -= dt) > 0) return false;
     const spot = c.follow.to === 'out' ? doorOutside(byId(c.follow.from)) : interiorSpawn(c.follow.to);
@@ -207,6 +218,13 @@ export function backOff(c, p, grid, rnd) {
     const d = gridFlow(g, cell); if (d[c.cell] > 0) { c.dist = d; c.goal = cell; }
   }
 }
-export function sendBack(c, grid) { const cell = nearestCell(grid, c.spawn[0], c.spawn[1], 3); [c.x, c.z] = cellPos(grid, cell); Object.assign(c, { place: 'out', cell, next: -1, stunT: 3, mode: 'patrol', dist: null, follow: null, alertT: 0 }); } // 붙잡은 뒤 바깥 제자리(멀리)로
+// 이브가 앞을 가로지름: 추격 중이고 밖에 있을 때만, 5초. lure = 이브(x,z가 계속 바뀜)
+export const DISTRACT = { time: 5 };
+export function distract(c, lure) {
+  if (c.place !== 'out' || c.mode !== 'chase' || c.follow || c.stunT > 0 || c.opening || c.distractT > 0) return false;
+  Object.assign(c, { mode: 'distract', distractT: DISTRACT.time, lure, retargetT: 0, next: -1, alertT: 0 }); // mode가 chase가 아니므로 건물 따라 들어가기·추격 음악도 멈춤
+  return true;
+}
+export function sendBack(c, grid) { motionAction(c, 'attack'); const cell = nearestCell(grid, c.spawn[0], c.spawn[1], 3); [c.x, c.z] = cellPos(grid, cell); Object.assign(c, { place: 'out', cell, next: -1, stunT: 3, mode: 'patrol', dist: null, follow: null, alertT: 0, distractT: 0, lure: null }); c.hits = (c.hits || 0) + 1; } // 붙잡은 뒤 바깥 제자리(멀리)로
 export const npcsIn = place => NPCS.filter(n => n.place === place);
 export { INTERIORS, BUILDINGS };

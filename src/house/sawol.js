@@ -1,6 +1,7 @@
 import { buildNav, flow, nodeAt, pathTo, isStairNode } from './nav.js';
 import { canSee, fleeDog } from './chaser.js';
 import { LEVELS } from './layout.js';
+import { motionAction } from '../motion-state.js'; // [6-D] 시각 상태용 (판정에는 쓰지 않음)
 
 // Use the same stair edges as the residents, with clearance for a standing Shiba.
 const stops = [[5.45,0,4.3],[6,LEVELS.U,5],[9,LEVELS.U,3],[8,0,3],
@@ -30,12 +31,13 @@ export function createSawol(Wd, chasers, random, signal = () => {}) {
   }
   function step(dt,player) {
     if(dt<=0)return;
+    dog.target=target; dog.following=follow>0 && !target; // [6-D] 모션 연결용으로만 내보냄
     scan-=dt; cooldown-=dt; follow-=dt; refresh-=dt;
     if(!target && scan<=0 && cooldown<=0 && !isStairNode(node)){
       scan=.2;
       const bug=chasers.find(c=>c.type==='small' && c.retreatT<=0 && c.stunT<=0 && gap(c)<3.5 && visible(c));
       if(bug && route(bug,50)){
-        target=bug; chase=4; refresh=.35; wait=0; signal('bark',dog);
+        target=bug; chase=4; refresh=.35; wait=0; signal('bark',dog); motionAction(dog,'bark',.6);
       }
     }
     if(target){

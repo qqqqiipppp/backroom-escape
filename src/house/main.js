@@ -1,5 +1,6 @@
 import { floorItem } from './pickups.js';
 import { createSawol } from './sawol.js';
+import { trackMotion, updateMotionStates } from '../motion-state.js'; // [6-D] 시각 상태
 import { animatePet } from '../art/pets.js';
 import { installRooms } from './interiors.js';
 import { installFurniture } from './furniture.js';
@@ -161,6 +162,8 @@ const dog = createSawol(Wd,chasers,makeRng(seed^31),(event,at)=>{
 });
 const walkDog = animatePet(sawol,dog,()=>dog.y+.015);
 scene.add(sawol);
+for (const c of chasers) trackMotion(c, 'house-chaser', c.g, { maxSpeed: c.speed }); // [6-D]
+trackMotion(dog, 'sawol', sawol, { maxSpeed: 1.65 }); // [6-D]
 
 // ---------- 진행 상태 ----------
 const roomName = id => ROOMS.find(r => r.id === id)?.name || id;
@@ -628,6 +631,7 @@ function frame(now) {
     const s = Math.floor(((pausedAt || now) - startTime) / 1000);
     timeEl.textContent = `탐색 시간 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
+  updateMotionStates(active ? dt : 0); // [6-D] 시각 상태 (게임 판정과 무관)
   if (!NORENDER) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
