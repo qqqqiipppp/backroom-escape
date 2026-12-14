@@ -8,6 +8,30 @@ export function tiffinModel() {
   const g = new T.Group(); g.name = 'tiffin';
   const body = mat('metal', 0xb9bec3), rim = mat('metal', 0x8d9398), dark = mat('lam', 0x5d6266), brass = mat('metal', 0xc9a24a), grime = mat('lam', 0x7d7f7a);
   const W = 0.42, H = 0.36, D = 0.3, y0 = 0.025;
+  const steel = canvasTex(512,384,(c,w,h)=>{
+    const shine=c.createLinearGradient(0,0,w,h);
+    ['#858b90','#e5e3d9','#a7b1bb','#f4f6ef','#8b9499'].forEach((color,i)=>shine.addColorStop(i/4,color));
+    c.fillStyle=shine;c.fillRect(0,0,w,h);
+    for(let i=0;i<1500;i++){
+      c.fillStyle=i%2?'#20263312':'#fff9e417';
+      c.fillRect((i*97)%w,(i*157)%h,12+i%127,.8);
+    }
+    c.translate(w/2,h/2);
+    c.fillStyle=c.strokeStyle='#a52619';c.lineWidth=9;c.lineCap='round';
+    c.beginPath();c.arc(0,0,129,0,7);c.stroke();
+    c.beginPath();c.arc(0,4,84,0,Math.PI);c.fill();
+    c.fillRect(-38,85,76,10);
+    for(const x of [-40,0,40]){
+      c.beginPath();c.moveTo(x,-15);c.bezierCurveTo(x+32,-41,x-25,-54,x,-85);c.stroke();
+    }
+    for(const x of [-228,228])for(const y of [-165,165]){
+      c.fillStyle='#596068';c.beginPath();c.arc(x,y,8,0,7);c.fill();
+      c.fillStyle='#f7f7ed';c.fillRect(x-4,y-4,8,3);
+    }
+  });
+  const plate=new T.Mesh(new T.PlaneGeometry(.327,.244),mat('metal',0xffffff,steel));
+  plate.position.set(0,.205,.165);g.add(plate);
+  const lid=plate.clone();lid.rotation.x=-Math.PI/2;lid.position.set(0,.392,0);g.add(lid);
   part(g, body, W, H, D, 0, y0 + H / 2, 0, 0.018);
   for (const y of [y0 + 0.012, y0 + H - 0.006]) part(g, rim, W + 0.016, 0.022, D + 0.016, 0, y, 0, 0.008); // 위·아래 테두리
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) part(g, rim, 0.018, H, 0.018, sx * (W / 2 + 0.002), y0 + H / 2, sz * (D / 2 + 0.002), 0.006); // 모서리 덧댐
