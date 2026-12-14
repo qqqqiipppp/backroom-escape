@@ -504,7 +504,7 @@ function lookTarget() {
   if (I.train && P.x > I.split) consider({ kind: 'train' }, TRAIN_DOOR.x, TRAIN_DOOR.z, 1.6);
   return best;
 }
-// 대화: 리어카 아저씨는 퀴즈 풀기/나중에를 고름 (선택 퀴즈 — 필수 진행·조각·틀린 횟수와 무관, 오답에도 하트 그대로)
+// 대화: 코가리개 아저씨는 퀴즈 풀기/나중에를 고름 (선택 퀴즈 — 필수 진행·조각·틀린 횟수와 무관, 오답에도 하트 그대로)
 const bonusRnd = makeRng(seed ^ 0xb1c7);
 function talkTo(npc) {
   openUI(); const r = npc.role === 'friend' ? friendTalk(game, town) : talk(npc, game, town); updateStatus();
@@ -514,15 +514,15 @@ function talkTo(npc) {
 function bikeQuiz() {
   openUI();
   const st = town.npc.collector ||= {}, q = bonusQuestion(game, cfg.pack, bonusRnd, new Set(st.skip || []));
-  if (!q) { town.bike.owned = true; updateStatus(); return ui.message('리어카 아저씨', '오늘은 문제 대신 그냥 빌려주마! 자전거 버튼(B)으로 타렴.', '확인', closeUI); }
+  if (!q) { town.bike.owned = true; updateStatus(); return ui.message('코가리개 아저씨', '오늘은 문제 대신 그냥 빌려주마! 자전거 버튼(B)으로 타렴.', '확인', closeUI); }
   (st.skip ||= []).push(JSON.stringify([q.q, q.options ?? q.items ?? q.labels ?? null, q.img ?? null, q.answer]));
   let over = false; // 오답 한 번이면 이 문제는 끝 (남은 보기 골라 맞히기 막음)
-  ui.askQuiz('리어카 아저씨 · 자전거 퀴즈', q, { lettered: false, twoStep: false }, input => {
+  ui.askQuiz('코가리개 아저씨 · 자전거 퀴즈', q, { lettered: false, twoStep: false }, input => {
     if (over) return { ok: false };
     const ok = isCorrect(q, input), res = bikeAnswer(town, q, ok);
     if (res === 'wrong') {
       over = true; // 한 문제에 한 번: 다시 말을 걸면 다른 문제로 재도전
-      setTimeout(() => { openUI(); ui.message('리어카 아저씨', '아깝다! 정답이 아니구나.\n다시 말을 걸면 다른 문제로 또 도전할 수 있단다.', '확인', closeUI); }, 650);
+      setTimeout(() => { openUI(); ui.message('코가리개 아저씨', '아깝다! 정답이 아니구나.\n다시 말을 걸면 다른 문제로 또 도전할 수 있단다.', '확인', closeUI); }, 650);
       return { ok: false };
     }
     sfx.bell(); updateStatus();

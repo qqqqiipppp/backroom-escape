@@ -110,7 +110,7 @@ export function talk(npc, game, town) {
       return { title, text: '반창고를 붙여 줄게요. 하트를 1개 채웠어요.\n오늘 치료는 이번 한 번뿐이에요.' };
     }
     case 'bikeInfo': // 구멍가게 할머니: 자전거는 주지 않고 얻는 방법을 알려 줌
-      if (!town.bike.owned) return { title, text: '자전거가 있으면 동네를 금방 돌아다닐 수 있지.\n우리 가게 앞 큰길(지도에서 큰길 왼쪽 아래)에 리어카 아저씨가 있단다.\n아저씨가 내는 문제를 맞히면 자전거를 준대.' };
+      if (!town.bike.owned) return { title, text: '자전거가 있으면 동네를 금방 돌아다닐 수 있지.\n우리 가게 앞 큰길(지도에서 큰길 왼쪽 아래)에 리어카 아저씨가 있단다. 코가리개 아저씨라고 부르지.\n아저씨가 내는 문제를 맞히면 자전거를 준대.' };
       st.n = (st.n || 0) + 1;
       return { title, text: `자전거가 생겼구나! 하나 더 알려 줄까?\n${LIFE[(st.n - 1) % LIFE.length]}` };
     case 'bikeQuiz': // 리어카 아저씨: 문제를 맞히면 자전거 (한 판 한 번)
