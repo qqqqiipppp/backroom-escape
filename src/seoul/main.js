@@ -1,4 +1,4 @@
-import {stationery,stationeryFront} from './shops.js';
+import {stationery,stationeryFront,market,marketFront} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
 import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
 import { poseChaser } from '../art/motion.js';
@@ -100,6 +100,7 @@ city.position.set(TOWN.x,0,TOWN.z);
 asawon(city);
 outdoor.add(city);
 const updateShop = stationeryFront(outdoor,city);
+marketFront(outdoor,city);
 const neighbors = await Promise.all([
   ['eve', .35, 28.6, 10.9], ...neighborsOutside.map(n=>[n.id,n.height,...n.at]),
 ].map(async ([name,h,x,z]) => {
@@ -135,6 +136,7 @@ async function buildInterior(id) {
   if (id === 'school') await schoolPosters(room);
   if (id==='chinese') asawon(room,true);
   if(id==='stationery') stationery(room);
+  if(id==='store') market(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   const prop = room.getObjectByName(I.action);
@@ -497,13 +499,14 @@ function lookTarget() {
     return best;
   }
   const I = INTERIORS[town.place];
-  consider({ kind: 'exit' }, I.door, I.d, 1.6);
   // Both the token and its source remain usable from the original solving position.
   for (const o of game.objects) {
     if(o.room!==town.place || o.picked)continue;
     const token=markers[o.id]?.token;
     if(token) consider(o,token.position.x,token.position.z,1.65);
   }
+  if (best) return best; // 바닥 재료가 가까운 NPC나 출구에 가려지지 않게 함
+  consider({ kind: 'exit' }, I.door, I.d, 1.6);
   for (const o of game.objects) if (o.room === town.place && !(o.kind === 'furniture' ? o.picked : o.solved)) consider(o, o.x, o.z, o.kind === 'furniture' ? 1.4 + Math.max(o.size[0], o.size[1]) / 2 : 1.4);
   for (const n of npcsIn(town.place)) consider(n, n.at[0], n.at[1], 2.0);
   if (town.tiffin.at?.place === town.place) consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);

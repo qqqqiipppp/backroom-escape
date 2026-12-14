@@ -133,6 +133,7 @@ function monitor(g,x,y,z,mode){
 export function stationeryFront(outdoor,city){
   clearDisplay(city.getObjectByName("Shop_0"),(x,y,z)=>x> -14.25&&x< -11.9&&z> -4.99&&z< -4.24&&y>.78&&y<1.42);
   const g=group(outdoor,20.513,-.021,35.702);
+  windowDisplay(g,false);
   hoops(g,-2.96,1.54,.37); balls(g,-.65,2.25,.57,2);balls(g,2.82,2.43,.48,2);
   const tick=[];
   for(let i=0;i<2;i++){
@@ -192,4 +193,126 @@ export function stationery(room){
   block(a,dark,0,.17,.23,.26,.12,.05);
   block(a,steel,0,.32,.24,.18,.04,.06);
   bakeStatic(g);
+}
+
+function soda(g,x,y,z,i){
+  const glass=mat('plastic',[0x21664c,0x77331b,0x469598][i%3]);
+  cyl(g,glass,.059,.059,.19,x,y+.095,z,10);
+  cyl(g,glass,.023,.059,.055,x,y+.217,z,10);
+  cyl(g,glass,.022,.022,.073,x,y+.28,z,10);
+  cyl(g,mat('lam',palette[i%8]),.026,.026,.019,x,y+.319,z,10);
+  cyl(g,mat('lam',i%2?paper:0xe64532),.061,.061,.081,x,y+.124,z,10);
+}
+function sign(g,text,x,y,z,w,h,bg='#b6312c',fg='#fff5cd'){
+  const tex=paint(text+bg,c=>{
+    c.fillStyle=bg;c.fillRect(0,0,256,256);
+    c.strokeStyle=fg;c.lineWidth=4;c.strokeRect(5,8,246,240);
+    c.font='900 164px sans-serif';c.fillStyle=fg;c.textAlign='center';c.fillText(text,128,185,231);
+  },{size:256,grain:6});
+  const f=new T.Mesh(new T.PlaneGeometry(w,h),mat('lam',0xffffff,tex));
+  f.position.set(x,y,z);g.add(f);
+}
+export function market(room){
+  const r=makeRng(1987),pack=wrappers('매운라면 꿀과자 초코볼 비빔면 옥수수 별사탕 짜장면 감자칩 땅콩 소고기면 소라빵 초코빵 국수 쌀과자 깨강정 우동'.split(' '),true);
+  const g=group(room,0,0,0);
+  clearDisplay(room.getObjectByName('Market'),(x,y,z)=>y<2.14&&x<.79&&z< -2.37);
+  // Cooler and snack bays occupy the original rack footprint.
+  const cooler=group(g,-3.14,0,-2.68);
+  block(cooler,0x98ced0,0,1.05,0,1.09,2.1,.49,.05);
+  block(cooler,0x143947,0,1,.245,.93,1.61,.025);
+  sign(cooler,'칠성 사이다',0,1.94,.259,1,.24,'#197554');
+  for(let j=0;j<4;j++){
+    const y=.23+j*.39;
+    block(cooler,paper,0,y,.208,.92,.025,.18);
+    for(let k=0;k<6;k++)if(j!==2||k!==4)soda(cooler,-.37+.146*k,y+.015,.306,j);
+  }
+  for(const s of [-1,1])block(cooler,steel,.465*s,1,.32,.039,1.63,.155);
+  block(cooler,dark,.39,1,.43,.043,.42,.065);
+  const b=group(g,-.94,0,-2.68);
+  rack(b,3.275,5,2.09,0x555136);
+  for(let j=0;j<5;j++){
+    const y=.11+j*.397;
+    for(let x=-1.58;x<1.48;){
+      const i=[0,1,2,3,4,6,7,9,12,13,14,15][Math.floor(r()*12)];
+      const width=.173+r()*.119;
+      if(x+width>1.6)break;
+      if(j===0&&x<-.15){
+        for(let k=0;k<2;k++)soda(b,x+.072,y,k*.17-.06,1);
+        x+=.148;continue;
+      }
+      if((j===2||j===4)&&r()<.52){
+        const n=2+Math.floor(3*r());
+        for(let k=0;k<n;k++)pack(b,i,x+width/2,y+.04+.082*k,.068,width,.08,.26,r()*.19);
+      }else{
+        const h=.221+r()*.135;
+        pack(b,i,x+width/2,y+h/2,.08+r()*.044,width,h,.19,r()*.33-.16).rotation.z=r()*.16-.08;
+      }
+      x+=width+.014+r()*.028;
+    }
+  }
+  for(const [x,y,t] of [[-1.14,.89,'라면  100원'],[.06,1.28,'과자  50원'],[1.07,.49,'사탕  10원']])
+    sign(b,t,x,y,.259,.53,.132,'#ffdf80','#672923');
+  const wall=group(g,-3.94,0,.24,Math.PI/2);
+  sign(wall,'여름엔  팥빙수',0,1.99,.04,1.66,.448,'#057eb1');
+  for(let k=0;k<8;k++){
+    const x=(k-3.5)*.25;
+    pack(wall,[5,4,7,1,11,13,2,14][k],x,1.51+r()*.046,.09,.222,.34,.084).rotation.z=.12-r()*.24;
+  }
+  for(const [x,y,i] of [[1.79,1.41,0],[2.53,.94,3],[3.27,.47,6]]){
+    for(let j=0;j<3;j++)pack(g,i,x-.21+j*.212,y+.123,-2.51,.201,.248,.13,r()*.3);
+  }
+  // Hanging strips at the ends keep the centre aisle and ingredient markers open.
+  for(const x of [-3.57,.54]){
+    block(g,paper,x,2.13,-2.14,.01,1.5,.01);
+    for(let i=0;i<5;i++)pack(g,x<0?1+i%2:7+i%2,x,2.49-i*.24,-2.14,.218,.29,.062).rotation.z=r()*.18-.09;
+  }
+  bakeStatic(g);
+}
+
+// Street stand faces north, with the door left unobstructed.
+export function marketFront(outdoor,city){
+  clearDisplay(city.getObjectByName('Shop_4'),(x,y,z)=>x< -14.55&&x> -17.04&&z>4.20&&z<4.98&&y>.821&&y<1.39);
+  const g=group(outdoor,20.513,0,46.298,Math.PI),r=makeRng(797);
+  windowDisplay(g,true);
+  for(const [x,y,c,n] of [[.53,.85,0xd34023,3],[1.24,.85,0xf6a722,4]]){
+    block(g,0xae6534,x,y+.104,.63,.685,.214,.72);
+    for(let k=0;k<13;k++){
+      const X=x+(k%4-1.5)*.146,Y=y+.215+r()*.082,Z=.39+.16*(k>>2);
+      sphere(g,c,X,Y,Z,.079).scale.y=.86;
+      block(g,0x49752f,X,Y+.074,Z,.066,.015,.034).rotation.z=r();
+    }
+    sign(g,n===3?'사과':'귤',x,1,.998,.34,.15,'#ffe597','#442a20');
+  }
+  for(let i=0;i<5;i++)soda(g,1.75+i*.15,.85,.8,i);
+  for(let i=0;i<2;i++){
+    const x=1.88+i*.35;
+    block(g,0x925937,x,1.075,.442,.33,.444,.33);
+    sign(g,i?'보리차':'미숫가루',x,1.1,.61,.28,.16);
+  }
+  sign(g,'시원한  얼음  팝니다',1.29,.434,1.04,1.88,.38,'#087197');
+  bakeStatic(g);
+}
+
+function windowDisplay(g,food){
+  const ink=0x223537, rand=makeRng(food?1990:1991);
+  const pane=group(g,1.28,0,.205);
+  block(pane,ink,0,1.38,0,4.38,1.52,.016);
+  for(let j=0;j<3;j++){
+    const y=.675+j*.49;
+    block(pane,0x815337,0,y,.022,4.34,.033,.071);
+    for(let x=-2.1;x<2;){
+      if(food&&j===0&&x<.22){soda(pane,x,y+.02,.04,x<-.9?1:0);x+=.151;continue}
+      const w=.19+rand()*.25,h=.2+rand()*.225;
+      if(x+w>2.12)break;
+      const col=palette[Math.floor(rand()*8)];
+      block(pane,col,x+w/2,y+h/2+.02,.028,w,h,.05);
+      block(pane,paper,x+w/2,y+h*.69,.056,w*.8,h*.23,.006);
+      x+=w+.022;
+    }
+  }
+  for(const x of [-.732,.732])block(pane,ink,x,1.38,.103,.041,1.56,.04);
+  if(food){
+    sign(pane,'쌀 · 연탄 배달',-.01,1.81,.11,1.24,.45,'#f9e6ae','#b12a1c');
+    sign(g,'우유',-2.91,1.5,.25,.9,.61,'#2670ab');
+  }else sign(pane,'준비물',1.39,1.55,.112,.85,.43,'#ecb324','#5a2921');
 }
