@@ -236,6 +236,7 @@ trackMotion(eve, 'eve', neighbors[0], { maxSpeed: 2.6 });
 
 let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
 const sackRnd = makeRng(seed ^ 0x5ac4); // 망태할배 피격 분기 (시드 난수)
+const stats = { hits: 0, normal: 0, sack: 0, sackWin: 0, sackLose: 0, shield: 0, eveSaves: 0, soot: 0, tiffin: 0, talks: 0, wisp: 0 }; // 한 판 기록 (QA·디버그 __s.stats)
 // ---------- 진행 상태 ----------
 const warnEl = $('warn'); let warnT = 0;
 function warn(text, sec = 2.5) { warnEl.textContent = text; warnEl.style.opacity = 1; warnT = sec; }
@@ -507,7 +508,7 @@ function lookTarget() {
 // 대화: 리어카 아저씨는 퀴즈 풀기/나중에를 고름 (선택 퀴즈 — 필수 진행·조각·틀린 횟수와 무관, 오답에도 하트 그대로)
 const bonusRnd = makeRng(seed ^ 0xb1c7);
 function talkTo(npc) {
-  openUI(); const r = npc.role === 'friend' ? friendTalk(game, town) : talk(npc, game, town); updateStatus();
+  openUI(); stats.talks++; const r = npc.role === 'friend' ? friendTalk(game, town) : talk(npc, game, town); updateStatus();
   if (r.offer !== 'bikeQuiz') return ui.message(r.title, r.text, '확인', closeUI);
   ui.message(r.title, r.text, '퀴즈 풀기', bikeQuiz, ['나중에', closeUI]);
 }
@@ -560,7 +561,7 @@ function useTiffin() {
   const spot = placeSpot(boxesHere(), P, fx, fz, (x, z) => sameSpace(I, P, x, z));
   const n = dropTiffin(t, town.place, spot, chasers.filter(c => c.place === town.place));
   t.at.yaw = camera.rotation.y; // 앞문이 플레이어 쪽 (표시만)
-  sfx.tiffin(); updateStatus();
+  sfx.tiffin(); stats.tiffin++; updateStatus();
   warn(n ? '쨍그랑! 망태할배가 소리를 듣고 철가방 쪽으로 가요.' : '쨍그랑! 철가방을 내려놓았어요.', 2.4);
 }
 function takeTiffin() { if (pickTiffin(town.tiffin, town.place, P)) { sfx.pick(); updateStatus(); warn('철가방을 주웠어요. 다시 쓸 수 있어요.', 1.8); } }
@@ -684,18 +685,19 @@ function frame(now) {
         [0, 0.55, 1.1].forEach((a, i) => setTimeout(() => sfx.step(0.35 + i * 0.2, 0), a * 1000));
       }
     }
-    if (outdoor.visible && active) eve.step(dt, contacts);
+    if (outdoor.visible && active) { const was = contacts.map(c => c.distractT); eve.step(dt, contacts); contacts.forEach((c, i) => { if (!was[i] && c.distractT) stats.eveSaves++; }); }
     if (!sheltered) { // 도깨비불 (저녁)
       const ev = wisp.step(dt, plr, isEvening(hourAt(playMinutes(now))));
       if (ev === 'appear') sfx.wispChime();
       if (ev === 'reveal') {
+        stats.wisp++;
         sfx.wispLaugh(); let heard = 0;
         for (const c of chasers) if (c.place === 'out' && Math.hypot(c.x - wisp.x, c.z - wisp.z) <= WISP.hear && lureTo(c, { place: 'out', x: wisp.x, z: wisp.z }, WISP.search, 0.9)) heard++;
         warn(heard ? '히히히! 도깨비불이었어요. 가짜 조각이에요! 웃음소리를 듣고 망태할배가 이쪽으로 와요!' : '히히히! 도깨비불이었어요. 진짜 기차표 조각이 아니에요!', 3);
       }
     }
     if (!sheltered && briq.step(dt, plr, !isEvening(hourAt(playMinutes(now))))) { // 연탄 괴물: 검댕만 (하트 그대로)
-      soot.splat(); sfx.soot(); updateStatus();
+      soot.splat(); sfx.soot(); stats.soot++; updateStatus();
       warn(TOUCH ? '연탄 괴물과 부딪혀 검댕이 묻었어요! 손가락으로 문질러 닦아요.' : '연탄 괴물과 부딪혀 검댕이 묻었어요! Q를 누르고 마우스로 문질러 닦아요.', 3);
     }
     for (const c of contacts) if (invuln <= 0 && !c.distractT && !sack.active) takeHit(c); // 이브 보호(시선 분산) → 보호 시간 → 한 번에 한 명만
@@ -765,9 +767,10 @@ function revealHit() {
 // 망태할배에게 붙잡힘 (유효한 피격만 여기로 옴: 이브 보호·보호 시간·문제/대화·안전지대·전환·종료·미니게임 중은 이미 걸러짐)
 // 쉴드 → 쉴드만 사라짐(분기 없음). 아니면 50%: 일반 피격(하트 1개) / 50%: 망태 탈출 미니게임
 function takeHit(c) {
-  invuln = hitGuard = PROTECT.afterHit; sendBack(c, grids.out); // 붙잡은 뒤 바깥 제자리(멀리)로 물러남
-  if (game.shield) { hurt(game, 1); updateStatus(); return warn('쉴드가 막아 줬어요! 쉴드가 사라졌어요.', 2.4); }
-  if (rollSack(sackRnd)) { sfx.hit(); openUI(); return sack.open(); }
+  invuln = hitGuard = PROTECT.afterHit; sendBack(c, grids.out); stats.hits++; // 붙잡은 뒤 바깥 제자리(멀리)로 물러남
+  if (game.shield) { stats.shield++; hurt(game, 1); updateStatus(); return warn('쉴드가 막아 줬어요! 쉴드가 사라졌어요.', 2.4); }
+  if (rollSack(sackRnd)) { stats.sack++; sfx.hit(); openUI(); return sack.open(); }
+  stats.normal++;
   loseHeart('붙잡혔어요! 하트 1개를 잃었어요.', '너무 많이 붙잡혔어요.\n같은 동네에서 다시 도전해요!');
 }
 function loseHeart(text, loseText) {
@@ -779,6 +782,7 @@ function loseHeart(text, loseText) {
 function endSack(r) { // 성공: 피해 없음 / 실패: 하트 1개. 둘 다 망태할배는 이미 물러났고, 끝난 때부터 피격 후 보호 시간
   closeUI(); last = performance.now();
   invuln = hitGuard = PROTECT.afterHit;
+  stats[r === 'win' ? 'sackWin' : 'sackLose']++;
   if (r === 'win') warn('망태에서 탈출했어요!', 2.4);
   else loseHeart('망태에서 못 빠져나왔어요. 하트 1개를 잃었어요.', '망태할배에게 너무 많이 붙잡혔어요.\n같은 동네에서 다시 도전해요!');
 }
@@ -789,4 +793,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {stats,skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
