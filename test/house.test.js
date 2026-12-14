@@ -307,3 +307,15 @@ test('바닥 재료 26종은 방 안에서 가구와 상자를 피해 서서 주
   }
   assert.equal(seen.size, 26);
 });
+
+test('1층 계단 아래에서 복도와 가족실을 왕복할 때 높이가 일정하다', () => {
+  const w=world(1), b=makeBody(1.2,0,8.5);
+  for(const [key,to] of [['z',7],['x',5.45],['z',4.4],['z',7],['x',1.2],['z',8.5]]){
+    const sign=Math.sign(to-b[key]);
+    for(let i=0;i<480 && sign*(to-b[key])>.02;i++){
+      step(w,b,{mx:0,mz:0,['m'+key]:sign},1/60);
+      assert.ok(Math.abs(b.y)<.01);
+    }
+    assert.ok(Math.abs(b[key]-to)<.05,key+' '+b[key]);
+  }
+});

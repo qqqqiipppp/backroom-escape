@@ -1,3 +1,5 @@
+import { neighborsOutside, dropPoint } from './street.js';
+import { enlargeCart, prize, schoolPosters } from './details.js';
 import { poseChaser } from '../art/motion.js';
 import { animatePet } from '../art/pets.js';
 import { createEve, EVE } from './eve.js'; // [6-D] 이브 조력자 AI
@@ -83,13 +85,21 @@ const city = (await loadModel('seoul/seoul-town')).scene;
 city.position.set(TOWN.x,0,TOWN.z);
 outdoor.add(city);
 const neighbors = await Promise.all([
-  ['eve', .35, 28.6, 10.9], ['collector', 1.61, 23.45, 44.1], ['briquette', 1.56, 33.44, 16],
+  ['eve', .35, 28.6, 10.9], ...neighborsOutside.map(n=>[n.id,n.height,...n.at]),
 ].map(async ([name,h,x,z]) => {
   const m = await actor(name,h);
   m.position.set(x,heightAt(x,z),z);
   outdoor.add(m);
   return m;
 }));
+enlargeCart(neighbors[1]);
+neighbors[1].rotation.y = Math.PI/2; // Keep the wheels aligned along the pavement.
+const streetLabels = neighborsOutside.map((n,i)=>{
+  const tag=label(n.label);
+  tag.position.y=n.height+.18;
+  neighbors[i+1].add(tag);
+  return tag;
+});
 const streetMaterials = new Set();
 city.traverse(m => { if (m.isMesh) streetMaterials.add(m.material); });
 const interiors = {};
@@ -106,6 +116,7 @@ async function buildInterior(id) {
   ]);
   const g = new THREE.Group();
   const room = model.scene;
+  if (id === 'school') await schoolPosters(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   const prop = room.getObjectByName(I.action);
@@ -311,6 +322,31 @@ function go(to) { // to = 건물 id(들어가기) 또는 'out'(나가기)
 
 // ---------- 문제 기물 (다락방과 같은 2단계 + 복습) ----------
 const lurk = () => { const c = chasers.find(c => c.place === town.place); if (c) { c.alertT = 8; c.retargetT = 0; warn('누군가 소리를 듣고 다가와요!', 2.2); } };
+function updateMarkers(now) {
+  for(const o of game.objects){
+    const mk=markers[o.id];
+    if(!mk)continue;
+    const here=o.room===town.place && sameSpace(INTERIORS[o.room],P,o.x,o.z);
+    mk.g.visible=here && !o.solved;
+    if(mk.g.visible){
+      mk.gem.material.color.setHex(sealed(game,o)||extraSeal(game,o)?0x8a8a8a:0x5fd0c4);
+      mk.gem.rotation.y=now/600;
+      mk.tag.visible=Math.hypot(o.x-P.x,o.z-P.z)<4;
+    }
+    if(o.kind!=='furniture'||!o.solved)continue;
+    if(here && !o.picked && !mk.token){
+      const interior=interiors[o.room];
+      const at=dropPoint(o,P,INTERIORS[o.room],interior.boxes);
+      mk.token=prize(o.item,label);
+      mk.token.position.set(at.x,.055,at.z);
+      interior.g.add(mk.token);
+    }
+    if(mk.token){
+      mk.token.visible=here && !o.picked;
+      if(mk.token.visible)mk.token.position.y=.055+.015*Math.sin(now*.004);
+    }
+  }
+}
 function pickPart(f) {
   if (!pick(game, f)) return;
   sfx.pick(); updateStatus();
@@ -322,7 +358,7 @@ function investigate(o) {
   if (o.kind === 'furniture' && o.solved && !o.picked) return pickPart(o);
   openUI();
   const title = `${byId(o.room).name} · ${o.name}`;
-  const rewardText = () => o.kind === 'furniture' ? (o.picked ? `${o.item}${josa(o.item)} 주웠어요.` : `안에 ${o.item}${josa(o.item, '이', '가')} 있어요. 재료 줍기를 눌러 주워요.`)
+  const rewardText = () => o.kind === 'furniture' ? (o.picked ? `${o.item}${josa(o.item)} 주웠어요.` : `바닥에 ${o.item}${josa(o.item, '이', '가')} 떨어졌어요. 아래를 보고 주워요.`)
     : o.kind === 'clue' ? `기차표 조각 ${o.no}번을 얻었어요! (정답판에 기록)` : '승차 준비를 마쳤어요! 발권 담당에게 표를 받아요.';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   if (sealed(game, o)) { const left = furnitureOf(game, o).filter(f => !f.picked).length; return ui.message(title, `봉인되어 있어요.\n이 건물 재료를 먼저 모아요. ${left}개 남았어요.`, '확인', closeUI); }
@@ -409,11 +445,18 @@ function lookTarget() {
   if (town.place === 'out') {
     if (town.bike.riding) return null;
     for (const b of BUILDINGS) if (b.enter) { const p = doorPoint(b); consider({ kind: 'door', b }, p.x, p.z, 2.0); }
+    for (const n of neighborsOutside) consider(n,...n.at,2.1);
     if (eve.canPet()) consider({ kind: 'eve' }, eve.x, eve.z, EVE.petRange); // [6-D] 쓰다듬기 (문보다 가까우면 우선)
     return best;
   }
   const I = INTERIORS[town.place];
   consider({ kind: 'exit' }, I.door, I.d, 1.6);
+  // Both the token and its source remain usable from the original solving position.
+  for (const o of game.objects) {
+    if(o.room!==town.place || o.picked)continue;
+    const token=markers[o.id]?.token;
+    if(token) consider(o,token.position.x,token.position.z,1.65);
+  }
   for (const o of game.objects) if (o.room === town.place && !(o.kind === 'furniture' ? o.picked : o.solved)) consider(o, o.x, o.z, o.kind === 'furniture' ? 1.4 + Math.max(o.size[0], o.size[1]) / 2 : 1.4);
   for (const n of npcsIn(town.place)) consider(n, n.at[0], n.at[1], 2.0);
   if (I.train && P.x > I.split) consider({ kind: 'train' }, TRAIN_DOOR.x, TRAIN_DOOR.z, 1.6);
@@ -540,30 +583,38 @@ function frame(now) {
     if (wasSheltered && !sheltered) { invuln = Math.max(invuln, PROTECT.afterUI); hitGuard = Math.max(hitGuard, PROTECT.afterUI); } // 닫은 뒤 3초 보호 (표시함)
     wasSheltered = sheltered;
     if (!sheltered) { invuln = Math.max(0, invuln - dt); hitGuard = Math.max(0, hitGuard - dt); }
+    const contacts = [];
     if (!sheltered) for (const c of chasers) {
       const hit = stepChaser(c, { player: { place: town.place, x: P.x, z: P.z }, grid: gridOf, rnd, sheltered }, dt);
-      if (hit && invuln <= 0) takeHit(c);
+      if (hit) contacts.push(c);
       if (c.follow && c.follow.to === town.place && !c.follow.told && c.follow.t <= FOLLOW.warnAt) { // 들어오기 직전 예고
         c.follow.told = true; warn('문밖에서 무거운 발소리가 다가와요…', 2.4);
         [0, 0.55, 1.1].forEach((a, i) => setTimeout(() => sfx.step(0.35 + i * 0.2, 0), a * 1000));
       }
     }
+    if (outdoor.visible && active) eve.step(dt, contacts);
+    for (const c of contacts) if (invuln <= 0 && !c.distractT) takeHit(c);
     guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시 (출입 직후의 짧은 보호는 표시 안 함)
   }
-  if (outdoor.visible && active) eve.step(dt);
+
   updateMotionStates(active ? dt : 0);
   if (outdoor.visible) {
     walkCat(active ? dt : 0,getMotionState(eve));
-    for (let i=1;i<neighbors.length;i++) neighbors[i].tick(dt,P);
+    for (let i=1;i<neighbors.length;i++) neighbors[i].tick(dt,i===1 ? null : P);
   }
   for (const c of chasers) { c.mesh.visible = c.place === town.place && !c.follow && !ending; c.mesh.position.set(c.x, (c.place === 'out' ? heightAt(c.x, c.z) : 0), c.z); c.mesh.rotation.y = c.yaw || 0; poseChaser(c,active && c.mesh.visible ? dt : 0,P,getMotionState(c)); }
   // 표시
+  streetLabels.forEach((tag,i)=>{
+    const [x,z]=neighborsOutside[i].at;
+    tag.visible=active && town.place==='out' && Math.hypot(x-P.x,z-P.z)<4.5;
+  });
   const t = active ? lookTarget() : null;
   heart.visible = t?.kind === 'eve';
   if (heart.visible) heart.position.y = .59 + .014*Math.sin(now*.004);
-  for (const o of game.objects) { const mk = markers[o.id]; if (!mk) continue; mk.g.visible = o.room === town.place && sameSpace(INTERIORS[o.room],P,o.x,o.z) && !(o.kind === 'furniture' ? o.picked : o.solved); mk.gem.material.color.setHex(o.kind === 'furniture' && o.solved ? 0xffd27a : sealed(game, o) || extraSeal(game, o) ? 0x8a8a8a : 0x5fd0c4); mk.gem.rotation.y = now / 600; mk.tag.visible = Math.hypot(o.x - P.x, o.z - P.z) < 4; }
+  updateMarkers(now);
   let label = '조사하기';
-  if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
+  if (neighborsOutside.includes(t)) label = t.label+' · 말 걸기';
+  else if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = t.item+' 줍기';
   actBtn.textContent = label; actBtn.style.display = t && TOUCH ? 'block' : 'none';
   const hint = t ? `E · ${label}${t.kind === 'door' ? ` (${t.b.name})` : ''}` : '';
   promptEl.textContent = hint; promptEl.style.display = hint && !TOUCH ? 'block' : 'none';
@@ -589,4 +640,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};

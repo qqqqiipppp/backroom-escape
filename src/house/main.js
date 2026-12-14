@@ -1,3 +1,4 @@
+import { bedroom } from './bedroom.js';
 import { poseChaser } from '../art/motion.js';
 import { floorItem } from './pickups.js';
 import { createSawol } from './sawol.js';
@@ -50,7 +51,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfd8e8);
 const camera = new THREE.PerspectiveCamera(75, 1, 0.01, 40);
 camera.rotation.order = 'YXZ';
-camera.rotation.y = START.yaw;
+camera.rotation.set(.24, START.yaw, 0);
 const hemi = new THREE.HemisphereLight(0xfff6e6, 0x8a7a66, 1.6); scene.add(hemi);
 // 지하: 창이 없어 낮빛을 줄이고 천장 전구 두 개로 국소 조명 (보일러실·세탁실) — 6-B
 for (const [x, z] of [[3, 2.5], [9, 4.5]]) { const l = new THREE.PointLight(0xffd9a0, 1.4, 6, 1.6); l.position.set(x, -0.45, z); scene.add(l); }
@@ -72,11 +73,7 @@ bakeStatic(structure); // 움직이지 않는 상자를 재질별로 합침 (그
 const dress = dressHouse(scene, Wd);
 await installFurniture(scene, dress.petDoor);
 const showFloor = await installRooms(scene,dress.petDoor);
-// 창문 (바깥벽에 밝은 판): 낮 분위기
-for (const [x, y, z, ry] of [[3,4,0.01,0],[.01,4,2.2,Math.PI/2]]) {
-  const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.0), new THREE.MeshBasicMaterial({ color: 0xdff2ff }));
-  w.position.set(x, y, z); w.rotation.y = ry; scene.add(w);
-}
+const startRoom = bedroom(scene);
 // 뒷마당 (펫도어를 지난 뒤 처음 보임)
 const yard = new THREE.Group();
 const grass = new THREE.Mesh(new THREE.PlaneGeometry(10, 12), new THREE.MeshLambertMaterial({ color: 0x6fae5a }));
@@ -455,7 +452,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 const pad = setupTouch(renderer.domElement, $('stick'), $('knob'));
 const LOOK = 0.005;
-let yawT = START.yaw, pitchT = 0;
+let yawT = START.yaw, pitchT = .24;
 const setLook = (yaw, pitch = 0) => { yawT = yaw; pitchT = pitch; camera.rotation.set(pitch, yaw, 0); }; // 검증·연출용
 
 // ---------- 지도 (지금 층) ----------
@@ -554,6 +551,7 @@ function frame(now) {
   { const under = body.y < -1, k = Math.min(1, dt * 2); hemi.intensity += ((under ? 0.8 : 1.6) - hemi.intensity) * k; sun.intensity += ((under ? 0.25 : 1.2) - sun.intensity) * k; }
   const pd = dress.petDoor.pivot.rotation; pd.z += (petSwing - pd.z) * Math.min(1, dt * 5);
   camera.position.set(body.x, body.y + eyeHeight(body) - dip + Math.sin(bob) * PHYS.shake, body.z);
+  startRoom.visible = camera.position.y > LEVELS.U-.12;
   showFloor(camera.position.y, seenRooms(body));
   near.position.copy(camera.position);
   if (active) dog.step(dt, ride ? null : body);
