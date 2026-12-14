@@ -15,7 +15,7 @@ export function heightAt(x, z) {
   const curb = Math.abs(z - Z);
   return .09 * clamp((curb - 2.977) / .35) * clamp((5.76 - curb) / .45) + 3.4 * clamp((Z - z - 12) / 9);
 }
-const names = { home:'우리 집', school:'국민학교', stationery:'만물 문구상', photo:'사진관', hospital:'병원', store:'구멍가게', arcade:'오락실', bath:'목욕탕', chinese:'중화요리 아사원', station:'기차역' };
+const names = { home:'우리 집', school:'국민학교', stationery:'만물 문구상', photo:'사진관', hospital:'병원', store:'구멍가게', arcade:'삼보 랜드', bath:'목욕탕', chinese:'중화요리 아사원', station:'기차역' };
 export const BUILDINGS = street.buildings.map(b => {
   const id = Object.keys(INTERIORS).find(k => INTERIORS[k].model === b.key) || b.key;
   const [w, d] = Math.abs(Math.sin(b.ang)) > .5 ? [b.d, b.w] : [b.w, b.d];

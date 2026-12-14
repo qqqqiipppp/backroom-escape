@@ -1,3 +1,4 @@
+import {sambo,arcadeSign} from './facades.js';
 import {stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
 import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
@@ -101,6 +102,7 @@ asawon(city);
 outdoor.add(city);
 const updateShop = stationeryFront(outdoor,city);
 marketFront(outdoor,city);
+sambo(outdoor,city);
 const neighbors = await Promise.all([
   ['eve', .35, 28.6, 10.9], ...neighborsOutside.map(n=>[n.id,n.height,...n.at]),
 ].map(async ([name,h,x,z]) => {
@@ -138,6 +140,7 @@ async function buildInterior(id) {
   if(id==='stationery') stationery(room);
   if(id==='store') market(room);
   const updateArcade=id==="arcade" ? arcade(room) : null;
+  if(id==='arcade') arcadeSign(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   const prop = room.getObjectByName(I.action);
@@ -599,7 +602,10 @@ function drawMap() {
     mg.strokeStyle = '#211811'; mg.lineWidth = 1; mg.strokeRect(b.x0 * MS, b.z0 * MS, (b.x1 - b.x0) * MS, (b.z1 - b.z0) * MS);
     if (st === 'facade') continue;
     const cx = (b.x0 + b.x1) / 2 * MS, cz = (b.z0 + b.z1) / 2 * MS;
-    mg.fillStyle = '#fff3dc'; mg.fillText(mapName(game, town, b.id), cx, cz);
+    mg.fillStyle = '#fff3dc'; const name=mapName(game, town, b.id);
+    if ((b.id==='store'||b.id==='arcade') && name.includes(' ')) {
+      name.split(' ').forEach((line,i)=>mg.fillText(line,cx,cz-5+i*10,23));
+    } else mg.fillText(name,cx,cz);
     if (st === 'done') { mg.beginPath(); mg.arc(cx + 9, cz - 7, 6, 0, 7); mg.strokeStyle = '#e05a4a'; mg.lineWidth = 2; mg.stroke(); }
     const dp = doorPoint(b); mg.fillStyle = '#ffe9a8'; mg.fillRect(dp.x * MS - 2, dp.z * MS - 1, 4, 2);
   }
