@@ -118,3 +118,14 @@ test('검수: 조이스틱 자리(왼쪽 아래)로 얼룩이 번지지 않아 �
     assert.ok(f.cleared, `seed ${s}: 손가락으로 다 닦임 (${n}번)`);
   }
 });
+
+test('닦는 동안 검댕을 덮어쓰지 않고 닦은 직후에도 다시 달려들지 않는다',()=>{
+  const b=createBriquette(grid,makeRng(11));
+  b.grace=0;
+  const near=()=>({place:'out',x:b.x,z:b.z});
+  for(let i=0;i<600;i++)assert.equal(b.step(1/30,near(),true,true),false);
+  assert.equal(b.cooldownT,4);
+  for(let i=0;i<119;i++)assert.equal(b.step(1/30,near()),false);
+  for(let i=0;i<15;i++)b.step(1/30,near());
+  assert.equal(b.hits,1);
+});

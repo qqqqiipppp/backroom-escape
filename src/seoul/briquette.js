@@ -48,10 +48,12 @@ export function createBriquette(grid, rnd, start = BRIQ_STOPS[3]) {
   }
   const sees = p => p.place === 'out' && Math.hypot(p.x - b.x, p.z - b.z) < BRIQ.notice && clearLine(grid, b.x, b.z, p.x, p.z);
   // 한 프레임. p = { x, z, place }, day = 낮인지. 반환: 이번에 부딪혔으면 true
-  function step(dt, p, day = true) {
+  function step(dt, p, day = true, wiping = false) {
     if (b.gone || !(dt > 0)) return false;
     if (p.place === 'out' && b.grace > 0) b.grace = Math.max(0, b.grace - dt);
     b.cooldownT = Math.max(0, b.cooldownT - dt); b.restT = Math.max(0, b.restT - dt); plan -= dt;
+    // 닦는 동안 새 얼룩이 덮이지 않도록 하고, 다 닦은 뒤 4초 동안 다시 접근하지 않음.
+    if (wiping) b.cooldownT = Math.max(4, b.cooldownT);
     const d = Math.hypot(p.x - b.x, p.z - b.z);
     if (!day && b.mode !== 'leave') { b.mode = 'leave'; away(p, BRIQ.hide + 4); }
     let sp = 0, hit = false;
@@ -62,7 +64,7 @@ export function createBriquette(grid, rnd, start = BRIQ_STOPS[3]) {
       sp = walk(BRIQ.walk, dt);
     } else if (b.mode === 'approach') {
       b.approachT -= dt;
-      if (p.place !== 'out' || d > BRIQ.lose || b.approachT <= 0) { b.mode = 'roam'; dist = null; b.restT = BRIQ.rest; }
+      if (wiping || p.place !== "out" || d > BRIQ.lose || b.approachT <= 0) { b.mode = 'roam'; dist = null; b.restT = BRIQ.rest; }
       else if (d < BRIQ.hit) { // 부딪힘 → 검댕, 물러남
         hit = true; b.hits++; b.cooldownT = BRIQ.cooldown; b.mode = 'retreat'; away(p, BRIQ.retreat);
       } else {

@@ -714,7 +714,7 @@ function frame(now) {
         warn(heard ? '히히히! 도깨비불이었어요. 가짜 조각이에요! 웃음소리를 듣고 망태할배가 이쪽으로 와요!' : '히히히! 도깨비불이었어요. 진짜 기차표 조각이 아니에요!', 3);
       }
     }
-    if (!sheltered && briq.step(dt, plr, !isEvening(hourAt(playMinutes(now))))) { // 연탄 괴물: 검댕만 (하트 그대로)
+    if (!sheltered && briq.step(dt, plr, !isEvening(hourAt(playMinutes(now))), soot.active)) { // 연탄 괴물: 검댕만 (하트 그대로)
       soot.splat(); sfx.soot(); stats.soot++; updateStatus();
       warn(TOUCH ? '연탄 괴물과 부딪혀 검댕이 묻었어요! 손가락으로 문질러 닦아요.' : '연탄 괴물과 부딪혀 검댕이 묻었어요! Q를 누르고 마우스로 문질러 닦아요.', 3);
     }

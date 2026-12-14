@@ -45,7 +45,7 @@ export function play(seed, diff, bot, pk = pack) {
     st.time += dt; invuln = Math.max(0, invuln - dt);
     const player = { place: town.place, x: p.x, z: p.z }, contacts = [];
     for (const k of chasers) if (S.stepChaser(k, { player, grid, rnd }, dt)) contacts.push(k);
-    if (town.place === 'out' && !eveOff) { const before = chasers.map(k => k.distractT); eve.step(dt, contacts); chasers.forEach((k, i) => { if (!before[i] && k.distractT && contacts.includes(k)) st.eveSaves++; }); }
+    if (town.place === 'out' && !eveOff) { const before = chasers.map(k => k.distractT); eve.step(dt, contacts); chasers.forEach((k, i) => { if (!before[i] && k.distractT) st.eveSaves++; }); }
     for (const k of contacts) {
       if (invuln > 0 || k.distractT) continue;
       if (S.isSafe(town.place)) throw Error('안전지대에서 피격');
@@ -54,7 +54,7 @@ export function play(seed, diff, bot, pk = pack) {
       if (rollSack(sackRnd)) { st.sack++; runSack(); }
       else { st.normal++; if (!hurt(g, 1)) throw Error('하트 소진'); }
     }
-    if (briq.step(dt, player, !isEvening(hour()))) { // 연탄 괴물: 검댕만
+    if (briq.step(dt, player, !isEvening(hour()), !!sootField)) { // 연탄 괴물: 검댕만
       const h = g.hearts; sootField = makeSoot(makeRng(seed + st.soot), 1.6); st.soot++; sootT = 0;
       st.sootMaxCover = Math.max(st.sootMaxCover, coverOf(sootField.grid)); assert.equal(g.hearts, h, '검댕은 하트 그대로');
     }
