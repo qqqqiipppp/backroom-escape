@@ -26,12 +26,14 @@ import { attachFpsHud } from '../fps-hud.js';
 import * as ui from '../ui.js?v=armor';
 import { rollSack } from './sack.js'; // [12-14] 망태 탈출 미니게임
 import { createSackUI } from './sack-ui.js';
+import { lureTo } from './town.js';
 import { makeTilt } from '../house/tilt.js';
 import { createBriquette } from './briquette.js'; // [12-14] 연탄 괴물 · 검댕
 import { createSootUI } from './soot-ui.js';
 import { isEvening } from './night.js';
 import { TIFFIN, canDrop, placeSpot, dropTiffin, nearTiffin, pickTiffin, tickTiffin, keepReachable } from './tiffin.js'; // [12-14] 철가방
-import { tiffinModel } from './props.js';
+import { tiffinModel, wispLure } from './props.js';
+import { createWisp, WISP } from './wisp.js'; // [12-14] 도깨비불
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 if (TOUCH) document.body.classList.add('touch');
@@ -218,6 +220,12 @@ const briq = createBriquette(grids.out, makeRng(seed ^ 0xb71c));
 const briqMesh = await actor('briquette', 1.35); outdoor.add(briqMesh);
 const briqMats = []; briqMesh.traverse(m => { if (m.isMesh) briqMats.push(m.material); });
 const tiffinMesh = tiffinModel(); tiffinMesh.visible = false; scene.add(tiffinMesh);
+// [12-14] 도깨비불: 저녁(오후 6시 30분~)에만, 가짜 기차표 조각으로 유인 → 정체를 드러내면 근처 망태할배가 그 자리를 수색. 모형은 assets/cast/wisp.glb
+const wisp = createWisp(grids.out, makeRng(seed ^ 0x3157), ['home', 'hospital', 'station'].map(id => doorOutside(byId(id))));
+const wispMesh = await actor('wisp', 0.6), wispFx = wispLure(TICKET[Math.floor(makeRng(seed ^ 9)() * TICKET.length)]);
+wispMesh.add(wispFx); wispMesh.visible = false; outdoor.add(wispMesh);
+const wispMats = []; wispMesh.traverse(m => { if (m.material && !wispMats.includes(m.material)) wispMats.push(m.material); });
+for (const m of wispMats) { m.transparent = true; m.depthWrite = false; }
 trackMotion(eve, 'eve', neighbors[0], { maxSpeed: 2.6 });
 
 let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
@@ -668,6 +676,15 @@ function frame(now) {
       }
     }
     if (outdoor.visible && active) eve.step(dt, contacts);
+    if (!sheltered) { // 도깨비불 (저녁)
+      const ev = wisp.step(dt, { x: P.x, z: P.z, place: town.place }, isEvening(hourAt(playMinutes(now))));
+      if (ev === 'appear') sfx.wispChime();
+      if (ev === 'reveal') {
+        sfx.wispLaugh(); let heard = 0;
+        for (const c of chasers) if (c.place === 'out' && Math.hypot(c.x - wisp.x, c.z - wisp.z) <= WISP.hear && lureTo(c, { place: 'out', x: wisp.x, z: wisp.z }, WISP.search, 0.9)) heard++;
+        warn(heard ? '히히히! 도깨비불이었어요. 가짜 조각이에요! 웃음소리를 듣고 망태할배가 이쪽으로 와요!' : '히히히! 도깨비불이었어요. 진짜 기차표 조각이 아니에요!', 3);
+      }
+    }
     if (!sheltered && briq.step(dt, { x: P.x, z: P.z, place: town.place }, !isEvening(hourAt(playMinutes(now))))) { // 연탄 괴물: 검댕만 (하트 그대로)
       soot.splat(); sfx.soot(); updateStatus();
       warn(TOUCH ? '연탄 괴물과 부딪혀 검댕이 묻었어요! 손가락으로 문질러 닦아요.' : '연탄 괴물과 부딪혀 검댕이 묻었어요! Q를 누르고 마우스로 문질러 닦아요.', 3);
@@ -677,6 +694,15 @@ function frame(now) {
   }
 
   soot.step(dt);
+  wispMesh.visible = town.place === 'out' && wisp.alpha > 0 && !ending;
+  if (wispMesh.visible) {
+    wispMesh.position.set(wisp.x, heightAt(wisp.x, wisp.z) + wisp.y - 0.3, wisp.z); wispMesh.lookAt(camera.position.x, wispMesh.position.y, camera.position.z);
+    const rv = wisp.mode === 'reveal', k = rv ? Math.min(1, wisp.t / 0.6) : 0;
+    for (const m of wispMats) m.opacity = wisp.alpha;
+    wispFx.piece.material.opacity = wisp.alpha * (1 - k); wispFx.piece.scale.set(0.44 * (1 - 0.6 * k), 0.22 * (1 - 0.6 * k), 1); // 정체를 드러내면 조각이 타 없어짐
+    wispFx.halo.material.opacity = wisp.alpha * (0.55 + 0.2 * Math.sin(now * 0.006)) * (rv ? 1.6 : 1); wispFx.halo.scale.setScalar(rv ? 1.3 + 0.9 * k : 1.3);
+    wispMesh.tick(active ? dt : 0);
+  }
   if (active) tickTiffin(town.tiffin, dt);
   { const at = town.tiffin.at; tiffinMesh.visible = !!at && at.place === town.place && !town.transit && !ending; if (tiffinMesh.visible) { tiffinMesh.position.set(at.x, at.place === 'out' ? heightAt(at.x, at.z) : 0, at.z); tiffinMesh.rotation.y = at.yaw || 0; } }
   briqMesh.visible = town.place === 'out' && !briq.gone && !ending;
@@ -748,4 +774,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};

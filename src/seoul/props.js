@@ -30,3 +30,20 @@ export function tiffinModel() {
   g.traverse(m => { if (m.isMesh) m.castShadow = false; });
   return g;
 }
+
+// 도깨비불 곁의 가짜 기차표 조각(진짜와 비슷하게, 번호는 ?) + 푸른 빛무리. 실시간 광원 없이 더하기 섞기 스프라이트만
+const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; };
+export function wispLure(char = '울') {
+  const g = new T.Group(); g.name = 'wisp-lure';
+  const paper = canvasTex(256, 128, (c, w, h) => {
+    c.fillStyle = '#efe2b8'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8a6a3a'; c.lineWidth = 4; c.setLineDash([9, 6]); c.strokeRect(4, 4, w - 8, h - 8);
+    c.fillStyle = '#af4939'; c.font = 'bold 50px "Noto Sans KR", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(char, w / 2, h / 2 - 10);
+    c.font = '16px "Noto Sans KR", sans-serif'; c.fillStyle = '#6a5a3a'; c.fillText('승차권 ?/8', w / 2, h - 20);
+  });
+  const piece = new T.Sprite(new T.SpriteMaterial({ map: paper, color: 0xd8ecff, transparent: true, depthWrite: false }));
+  piece.scale.set(0.44, 0.22, 1); piece.position.set(0, -0.3, 0); g.add(piece); g.piece = piece;
+  const glow = canvasTex(64, 64, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(150,210,255,.9)'); r.addColorStop(0.4, 'rgba(70,140,255,.35)'); r.addColorStop(1, 'rgba(40,80,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); });
+  const halo = new T.Sprite(new T.SpriteMaterial({ map: glow, blending: T.AdditiveBlending, transparent: true, depthWrite: false }));
+  halo.scale.setScalar(1.3); g.add(halo); g.halo = halo;
+  return g;
+}
