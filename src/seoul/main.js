@@ -12,8 +12,9 @@ import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
 import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint } from './layout.js';
 import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
-import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, extraSeal, onReward, talk, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
+import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, bonusQuestion, bikeAnswer, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
+import { isCorrect } from '../questions.js';
 import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../game.js';
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
@@ -110,7 +111,7 @@ const streetMaterials = new Set();
 city.traverse(m => { if (m.isMesh) streetMaterials.add(m.material); });
 const interiors = {};
 const people = {
-  mom:['parent',1.48], grocer:['granny',1.48], printer:['photo',1.57],
+  mom:['parent',1.48], grocer:['granny',1.48],
   ticket:['ticket',1.62], guide:['stationer',1.65], cook:['chef',1.57], doctor:['doctor',1.58],
 };
 const markers = {};
@@ -346,7 +347,7 @@ function updateMarkers(now) {
     const here=o.room===town.place && sameSpace(INTERIORS[o.room],P,o.x,o.z);
     mk.g.visible=here && !o.solved;
     if(mk.g.visible){
-      mk.gem.material.color.setHex(sealed(game,o)||extraSeal(game,o)?0x8a8a8a:0x5fd0c4);
+      mk.gem.material.color.setHex(sealed(game,o)?0x8a8a8a:0x5fd0c4);
       mk.gem.rotation.y=now/600;
       mk.tag.visible=Math.hypot(o.x-P.x,o.z-P.z)<4;
     }
@@ -376,10 +377,9 @@ function investigate(o) {
   openUI();
   const title = `${byId(o.room).name} · ${o.name}`;
   const rewardText = () => o.kind === 'furniture' ? (o.picked ? `${o.item}${josa(o.item)} 주웠어요.` : `바닥에 ${o.item}${josa(o.item, '이', '가')} 떨어졌어요. 아래를 보고 주워요.`)
-    : o.kind === 'clue' ? `기차표 조각 ${o.no}번을 얻었어요! (정답판에 기록)` : '승차 준비를 마쳤어요! 발권 담당에게 표를 받아요.';
+    : o.kind === 'clue' ? `기차표 조각 ${o.no}번을 얻었어요! (정답판에 기록)` : '승차 준비를 마쳤어요! 매표원에게 표를 받아요.';
   if (o.solved) return ui.message(title, `이미 풀었어요. ${rewardText()}`, '확인', closeUI);
   if (sealed(game, o)) { const left = furnitureOf(game, o).filter(f => !f.picked).length; return ui.message(title, `봉인되어 있어요.\n이 건물 재료를 먼저 모아요. ${left}개 남았어요.`, '확인', closeUI); }
-  if (extraSeal(game, o)) return ui.message(title, '암실은 함부로 쓰면 안 돼요.\n인화 담당에게 먼저 말을 걸어요.', '확인', closeUI);
   const solved = r => {
     sfx.open(); onReward(game, o, r); updateStatus();
     if (o.kind === 'furniture') setTimeout(() => warn(`${o.item}${josa(o.item)} 주워요!`, 2), 400);
@@ -418,7 +418,7 @@ function investigate(o) {
 }
 let developT = null;
 // ---------- 기차 탑승 · 마무리 ----------
-const BOARD_TEXT = { 'need-clues': n => `기차표 조각 ${n}/8개예요. 서로 다른 조각 8개가 필요해요.`, 'need-flag:finalPrep': () => '역 안의 승차 준비 서류함을 먼저 정리해요.', 'need-flag:npc': () => '아직 표가 없어요. 매표소의 발권 담당에게 표를 받아요.' };
+const BOARD_TEXT = { 'need-clues': n => `기차표 조각 ${n}/8개예요. 서로 다른 조각 8개가 필요해요.`, 'need-flag:finalPrep': () => '역 안의 승차 준비 서류함을 먼저 정리해요.', 'need-flag:npc': () => '아직 표가 없어요. 매표소의 매표원에게 표를 받아요.' };
 let ending = null;
 function board() {
   const r = tryExit(game);
@@ -481,6 +481,31 @@ function lookTarget() {
   if (I.train && P.x > I.split) consider({ kind: 'train' }, TRAIN_DOOR.x, TRAIN_DOOR.z, 1.6);
   return best;
 }
+// 대화: 리어카 아저씨는 퀴즈 풀기/나중에를 고름 (선택 퀴즈 — 필수 진행·조각·틀린 횟수와 무관, 오답에도 하트 그대로)
+const bonusRnd = makeRng(seed ^ 0xb1c7);
+function talkTo(npc) {
+  openUI(); const r = talk(npc, game, town); updateStatus();
+  if (r.offer !== 'bikeQuiz') return ui.message(r.title, r.text, '확인', closeUI);
+  ui.message(r.title, r.text, '퀴즈 풀기', bikeQuiz, ['나중에', closeUI]);
+}
+function bikeQuiz() {
+  openUI();
+  const st = town.npc.collector ||= {}, q = bonusQuestion(game, cfg.pack, bonusRnd, new Set(st.skip || []));
+  if (!q) { town.bike.owned = true; updateStatus(); return ui.message('리어카 아저씨', '오늘은 문제 대신 그냥 빌려주마! 자전거 버튼(B)으로 타렴.', '확인', closeUI); }
+  (st.skip ||= []).push(JSON.stringify([q.q, q.options ?? q.items ?? q.labels ?? null, q.img ?? null, q.answer]));
+  let over = false; // 오답 한 번이면 이 문제는 끝 (남은 보기 골라 맞히기 막음)
+  ui.askQuiz('리어카 아저씨 · 자전거 퀴즈', q, { lettered: false, twoStep: false }, input => {
+    if (over) return { ok: false };
+    const ok = isCorrect(q, input), res = bikeAnswer(town, q, ok);
+    if (res === 'wrong') {
+      over = true; // 한 문제에 한 번: 다시 말을 걸면 다른 문제로 재도전
+      setTimeout(() => { openUI(); ui.message('리어카 아저씨', '아깝다! 정답이 아니구나.\n다시 말을 걸면 다른 문제로 또 도전할 수 있단다.', '확인', closeUI); }, 650);
+      return { ok: false };
+    }
+    sfx.bell(); updateStatus();
+    return { ok: true, reward: res === 'bike' ? '자전거를 받았어요! 밖에서 자전거 버튼(B)으로 타고 내려요. 건물에 들어가면 자동으로 보관돼요.' : '자전거는 이미 받았어요.' };
+  }, closeUI);
+}
 function interact() {
   if (!canAct()) return;
   const t = lookTarget(); if (!t) return;
@@ -488,7 +513,7 @@ function interact() {
   if (t.kind === 'door') return go(t.b.id);
   if (t.kind === 'exit') return go('out');
   if (t.kind === 'train') return board();
-  if (t.role) { openUI(); const r = talk(t, game, town); updateStatus(); return ui.message(r.title, r.text, '확인', closeUI); }
+  if (t.role) return talkTo(t);
   investigate(t);
 }
 $('act').addEventListener('click', e => { e.stopPropagation(); interact(); });
@@ -694,4 +719,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};

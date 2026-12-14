@@ -116,7 +116,6 @@ function play(theme,seed,diff){
   for(const b of g.bundles){
    const I=L.INTERIORS[town.place];walk(I.door,I.d,1.3);transit('out');
    const id=g.objects[b.main].room,door=L.doorOutside(L.byId(id));walk(door.x,door.z,.3);transit(id);
-   if(id==='photo')npc('photo');
    for(const i of [...b.subs,b.main]){const o=g.objects[i];walk(o.x,o.z,1.25+(o.size?Math.max(...o.size)/2:0));solve(o)}
   }
   npc('ticket');walk(L.TRAIN_DOOR.x,L.TRAIN_DOOR.z,1.4);

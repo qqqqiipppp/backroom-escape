@@ -29,13 +29,12 @@ export const doorOutside = b => ({ x:X+b.entry[0], z:Z+b.entry[1], yaw:b.angle+M
 export const CLUE_ORDER = ['school', 'stationery', 'photo', 'hospital', 'store', 'arcade', 'bath', 'chinese'];
 export const TRAIN_DOOR = { x:14.1, z:5 };
 export const interiorSpawn = id => ({ x:INTERIORS[id].door, z:INTERIORS[id].d-.646, yaw:0 });
-export const NPCS = [
-  { id: 'printer', role: 'photo', required: true, label: '인화 담당', place: 'photo', at: [1.57,4.93], shape: 'capsule', color: 0x6a4a8a },
-  { id: 'ticket', role: 'ticket', required: true, label: '발권 담당', place: 'station', at: [2.46,1.48], shape: 'capsule', color: 0x2a5a8a },
+export const NPCS = [ // (12-14) 사진사 없음 · 할머니는 자전거 안내 · 중국집 배달원은 철가방 · 필수는 매표원뿐
+  { id: 'ticket', role: 'ticket', required: true, label: '매표원', place: 'station', at: [2.46,1.48], shape: 'capsule', color: 0x2a5a8a },
   { id: 'guide', role: 'guide', label: '문방구 주인', place: 'stationery', at: [3.65,3.285], shape: 'sphere', color: 0xd0a040 },
-  { id: 'doctor', role: 'heal', label: '회복', place: 'hospital', at: [1.1,2.956], shape: 'capsule', color: 0xd06a7a },
-  { id: 'grocer', role: 'bike', label: '자전거', place: 'store', at: [3.51,1.68], shape: 'box', color: 0x5a8a4a },
-  { id: 'cook', role: 'hint', label: '힌트', place: 'chinese', at: [8.41,1.91], shape: 'box', color: 0xe0e0e0 },
+  { id: 'doctor', role: 'heal', label: '간호사 · 치료', place: 'hospital', at: [1.1,2.956], shape: 'capsule', color: 0xd06a7a },
+  { id: 'grocer', role: 'bikeInfo', label: '구멍가게 할머니', place: 'store', at: [3.51,1.68], shape: 'box', color: 0x5a8a4a },
+  { id: 'cook', role: 'tiffin', label: '중국집 배달원', place: 'chinese', at: [8.41,1.91], shape: 'box', color: 0xe0e0e0 },
   { id: 'mom', role: 'howto', label: '조작 안내', place: 'home', at: [1.29,2.2], shape: 'sphere', color: 0xd88a6a },
 ];
 
