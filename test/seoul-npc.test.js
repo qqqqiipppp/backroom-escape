@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { setupGameFrom, answer, pick, progress, tryExit, clues } from '../src/game.js';
 import { isCorrect } from '../src/questions.js';
 import { arrange, NPCS, byId } from '../src/seoul/layout.js';
-import { makeTown, talk, bonusQuestion, bikeAnswer, progressHint, whereIs, pieces, onReward } from '../src/seoul/town.js';
+import { makeTown, talk, nextTrivia, answerTrivia, progressHint, whereIs, pieces, onReward } from '../src/seoul/town.js';
 import { neighborsOutside } from '../src/seoul/street.js';
 import { makeRng } from '../src/maze.js';
 
@@ -21,36 +21,36 @@ test('배치: 사진사 없음, 고물상=자전거 퀴즈, 할머니=안내, �
   assert.deepEqual(['store', 'stationery', 'hospital', 'chinese', 'station'], ['bikeInfo', 'guide', 'heal', 'tiffin', 'ticket'].map(r => role(r).place));
 });
 
-test('리어카 아저씨: 퀴즈 제안 → 오답은 하트·틀린 횟수·진도 그대로, 정답이면 자전거 한 번만', () => {
-  const g = mk(3), town = makeTown(), c = role('bikeQuiz');
-  const r1 = talk(c, g, town); assert.equal(r1.offer, 'bikeQuiz'); assert.equal(town.bike.owned, false, '말만 걸어서는 안 줌');
-  const before = { hearts: g.hearts, wrong: g.wrong, prog: progress(g), pieces: pieces(g) };
-  const q = bonusQuestion(g, pack, makeRng(1));
-  const bad = q.type === 'choice' ? (q.answer + 1) % q.options.length : '-999';
-  assert.equal(bikeAnswer(town, q, isCorrect(q, bad)), 'wrong');
-  assert.deepEqual({ hearts: g.hearts, wrong: g.wrong, prog: progress(g), pieces: pieces(g) }, before);
-  assert.equal(town.bike.owned, false);
-  assert.match(talk(c, g, town).text, /다른 문제/, '나중에 다시 도전');
-  assert.equal(bikeAnswer(town, q, isCorrect(q, key(q))), 'bike'); assert.ok(town.bike.owned);
-  assert.equal(bikeAnswer(town, q, true), 'owned', '다시 맞혀도 재지급 없음');
-  assert.equal(talk(c, g, town).offer, undefined);
-  assert.deepEqual(progress(g), before.prog, '선택 퀴즈는 27문제 진도와 무관');
-});
-
-test('리어카 아저씨 문제는 이번 판 필수·복습 문제와 겹치지 않는 것부터, 같은 팩에서', () => {
-  for (const seed of [1, 2, 5, 9]) {
-    const g = mk(seed), K = q => JSON.stringify([q.q, q.answer]);
-    const used = new Set(g.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean).map(K));
-    const all = new Set([...pack.main, ...pack.sub].map(K));
-    const skip = new Set();
-    for (let i = 0; i < 6; i++) {
-      const q = bonusQuestion(g, pack, makeRng(seed * 10 + i), skip);
-      assert.ok(all.has(K(q)), '같은 팩'); assert.ok(!used.has(K(q)), '필수 문제와 안 겹침'); assert.notEqual(q.type, 'word');
-      skip.add(JSON.stringify([q.q, q.options ?? q.items ?? q.labels ?? null, q.img ?? null, q.answer]));
-    }
+for(const id of ['collector','doctor'])test(id+' 정답 누적, 오답 후 교체, 3개 보상 1회',()=>{
+  const g=mk(3),t=makeTown(),rnd=makeRng(42),npc=role(id==='doctor'?'heal':'bikeQuiz');
+  g.hearts=3;
+  const before=progress(g),wrong=g.wrong;
+  assert.ok(talk(npc,g,t).offer);
+  for(const correct of [true,false,true,true]){
+    const q=nextTrivia(t,id,rnd);
+    assert.notEqual(q.q,t.npc[id].last);
+    assert.equal(nextTrivia(t,id,rnd),q);
+    assert.equal(g.hearts,3);assert.equal(t.bike.owned,false);
+    const result=answerTrivia(t,g,id,q,correct?q.answer:(q.answer+1)%3);
+    assert.equal(answerTrivia(t,g,id,q,q.answer),'done');
+    if(!correct){assert.equal(result,'wrong');assert.equal(t.npc[id].solved.length,1)}
   }
+  assert.equal(t.bike.owned,id==='collector');
+  assert.equal(g.hearts,id==='doctor'?4:3);
+  assert.equal(talk(npc,g,t).offer,undefined);
+  assert.equal(g.wrong,wrong);assert.deepEqual(progress(g),before);
 });
-
+test('두 상식 퀴즈의 누적 정답은 독립적이며 오답으로 문제가 소진되지 않는다',()=>{
+ const g=mk(1), t=makeTown(),r=makeRng(5);g.hearts=2;
+ for(const id of ['collector','doctor']){
+   for(let i=0;i<26;i++){
+     const q=nextTrivia(t,id,r);assert.notEqual(q.q,t.npc[id].last);
+     answerTrivia(t,g,id,q,i===0?q.answer:-1);
+   }
+   assert.equal(t.npc[id].solved.length,1);
+ }
+ assert.equal(g.hearts,2);assert.equal(t.bike.owned,false);
+});
 test('구멍가게 할머니: 자전거를 주지 않고 리어카 아저씨를 안내, 자전거가 있으면 생활 힌트', () => {
   const g = mk(1), town = makeTown(), gr = role('bikeInfo');
   for (let i = 0; i < 3; i++) assert.match(talk(gr, g, town).text, /리어카 아저씨/);
@@ -74,7 +74,9 @@ test('문방구 주인: 길 안내 + 주요 건물 방향 + 진행에 맞는 힌
 test('간호사: 하트가 가득이면 쓰지 않고, 다쳤을 때 한 판에 한 번 1개 회복', () => {
   const g = mk(1), town = makeTown(), d = role('heal');
   assert.match(talk(d, g, town).text, /다친 데는 없/); assert.equal(g.hearts, 5); assert.equal(g.shield, 0, '가득일 때 쉴드도 안 씀');
-  g.hearts = 3; talk(d, g, town); assert.equal(g.hearts, 4);
+  g.hearts = 3; assert.equal(talk(d,g,town).offer,'healQuiz');
+  for(let i=0;i<3;i++){const q=nextTrivia(town,'doctor',makeRng(i));answerTrivia(town,g,'doctor',q,q.answer)}
+  assert.equal(g.hearts,4);
   g.hearts = 2; assert.match(talk(d, g, town).text, /끝났/); assert.equal(g.hearts, 2, '두 번째는 회복 없음');
 });
 

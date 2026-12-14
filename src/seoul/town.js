@@ -66,23 +66,57 @@ export function progressHint(game, town) {
   const target = left.find(id => town.entered.has(id)) || left[0];
   return `${byId(target).name}(${whereIs(target)})에 아직 기차표 조각이 남아 있어요.${left.length > 1 ? ` 남은 조각은 ${left.length}개예요.` : ''}`;
 }
-// 리어카 아저씨 선택 퀴즈: 지금 고른 교과·단원 팩에서, 이번 판 필수·복습 문제와 겹치지 않는 문제를 먼저 고름 (필수 진행·조각·틀린 횟수와 무관)
-export function bonusQuestion(game, pack, rnd, skip = new Set()) {
-  const key = q => JSON.stringify([q.q, q.options ?? q.items ?? q.labels ?? null, q.img ?? null, q.answer]); // learning.js sameKey와 같음
-  const taken = new Set(game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean).map(key));
-  const seen = new Set(), all = [];
-  for (const q of [...(pack.main || pack.questions || []), ...(pack.sub || [])]) { const k = key(q); if (q.type !== 'word' && !seen.has(k)) { seen.add(k); all.push(q); } }
-  const pools = [all.filter(q => !taken.has(key(q)) && !skip.has(key(q))), all.filter(q => !skip.has(key(q))), all];
-  const pool = pools.find(p => p.length) || [];
-  return pool.length ? pool[Math.floor(rnd() * pool.length)] : null;
+// Optional town trivia uses separate decks for each neighbour.
+const trivia = {
+  doctor: [
+    ['냄새를 맡는 데 쓰는 곳은?', '코','눈','귀'],
+    ['밤하늘에서 스스로 빛을 내는 것은?', '별','달','지구'],
+    ['어른의 영구치가 나기 전에 쓰는 이는?', '젖니','사랑니','송곳니'],
+    ['올챙이가 자라면 무엇이 될까요?', '개구리','나비','잠자리'],
+    ['사람의 몸에서 피를 온몸으로 보내는 곳은?', '심장','위','폐'],
+    ['다음 중 알을 낳는 동물은?', '펭귄','고양이','토끼'],
+    ['물고기는 주로 무엇으로 숨을 쉴까요?', '아가미','비늘','꼬리'],
+    ['체온을 재는 도구는?', '체온계','저울','나침반'],
+    ['씨앗이 싹틀 때 필요한 것은?', '물','소금','모래'],
+    ['박쥐는 어떤 동물 무리에 속할까요?', '포유류','조류','곤충'],
+  ],
+  collector: [
+    ['해가 뜨는 쪽은 어느 방향일까요?', '동쪽','서쪽','북쪽'],
+    ['우리나라의 국기 이름은?', '태극기','무궁화','애국가'],
+    ['일 년 중 날짜 수가 가장 적은 달은?', '2월','4월','12월'],
+    ['자전거를 세울 때 사용하는 장치는?', '브레이크','안장','전조등'],
+    ['나침반의 N은 어느 방향일까요?', '북쪽','남쪽','동쪽'],
+    ['서울을 가로지르는 강은?', '한강','낙동강','영산강'],
+    ['훈민정음을 만든 왕은?', '세종대왕','태조','정조'],
+    ['한글날은 몇 월일까요?', '10월','3월','8월'],
+    ['옛날에 시간을 재던 도구는?', '해시계','측우기','청동 거울'],
+    ['다음 중 우리나라의 섬은?', '제주도','강원도','경기도'],
+  ],
+};
+export function nextTrivia(town,id,rnd) {
+  const st=town.npc[id] ||= {};
+  if(st.pending) return st.pending;
+  if(!st.deck?.length) st.deck=trivia[id].filter(row=>!st.solved?.includes(row[0]));
+  const choices=st.deck.filter(row=>row[0]!==st.last);
+  const row=choices[Math.floor(rnd()*choices.length)];
+  st.deck.splice(st.deck.indexOf(row),1);
+  const options=row.slice(1);
+  for(let i=2;i>0;i--){
+    const j=Math.floor(rnd()*(i+1));[options[i],options[j]]=[options[j],options[i]];
+  }
+  return st.pending={q:row[0],type:'choice',options,answer:options.indexOf(row[1])};
 }
-// 리어카 아저씨 퀴즈 답. 반환 'bike'(처음 맞힘) | 'owned'(이미 있음) | 'wrong'(하트·틀린 횟수 그대로, 다음엔 다른 문제)
-export function bikeAnswer(town, q, ok) {
-  const st = (town.npc.collector ||= {});
-  (st.asked ||= []).push(JSON.stringify([q.q, q.answer]));
-  if (town.bike.owned) return 'owned';
-  if (!ok) { st.wrong = (st.wrong || 0) + 1; return 'wrong'; }
-  town.bike.owned = true; return 'bike';
+export function answerTrivia(town,game,id,q,input) {
+  const st=town.npc[id];
+  if(!st || st.pending!==q || st.used || (id==='collector' && town.bike.owned))return 'done';
+  st.pending=null;st.last=q.q;
+  if(input!==q.answer)return 'wrong';
+  (st.solved ||= []).push(q.q);
+  if(st.solved.length<3)return 'more';
+  st.used=true;
+  if(id==='collector'){town.bike.owned=true;return 'bike'}
+  game.hearts=Math.min(MAX_HEARTS,game.hearts+1);
+  return 'heal';
 }
 const LIFE = [ // 구멍가게 할머니 생활 힌트 (자전거가 있을 때)
   '연탄 괴물과 부딪혀 검댕이 묻으면 손으로 문질러 닦으렴.',
@@ -106,16 +140,15 @@ export function talk(npc, game, town) {
     case 'heal': {
       if (st.used) return { title, text: '오늘 치료는 끝났어요. 조심해서 다녀요!' };
       if (game.hearts >= MAX_HEARTS) return { title, text: '어디 다친 데는 없네요! 다치면 그때 다시 와요.\n치료는 한 번만 할 수 있어요.' }; // 가득일 때는 쓰지 않음
-      game.hearts = Math.min(MAX_HEARTS, game.hearts + 1); st.used = true;
-      return { title, text: '반창고를 붙여 줄게요. 하트를 1개 채웠어요.\n오늘 치료는 이번 한 번뿐이에요.' };
+      return {title,offer:'healQuiz',text:`상식 퀴즈를 3개 맞히면 하트를 1개 채워 줄게요. 지금까지 ${st.solved?.length||0}개 맞혔어요.`};
     }
     case 'bikeInfo': // 구멍가게 할머니: 자전거는 주지 않고 얻는 방법을 알려 줌
-      if (!town.bike.owned) return { title, text: '자전거가 있으면 동네를 금방 돌아다닐 수 있지.\n우리 가게 앞 큰길(지도에서 큰길 왼쪽 아래)에 리어카 아저씨가 있단다. 코가리개 아저씨라고 부르지.\n아저씨가 내는 문제를 맞히면 자전거를 준대.' };
+      if (!town.bike.owned) return { title, text: '자전거가 있으면 동네를 금방 돌아다닐 수 있지.\n우리 가게 앞 큰길(지도에서 큰길 왼쪽 아래)에 리어카 아저씨가 있단다. 코가리개 아저씨라고 부르지.\n상식 퀴즈를 3개 맞히면 자전거를 준대.' };
       st.n = (st.n || 0) + 1;
       return { title, text: `자전거가 생겼구나! 하나 더 알려 줄까?\n${LIFE[(st.n - 1) % LIFE.length]}` };
     case 'bikeQuiz': // 리어카 아저씨: 문제를 맞히면 자전거 (한 판 한 번)
       if (town.bike.owned) return { title, text: n === CLUE_ORDER.length ? '기차역은 큰길 오른쪽 끝이란다. 역 앞에서 자전거를 내리렴.' : '자전거는 잘 타고 있니? 넓은 길에서 타렴.\n길을 모르면 만물 문구상 주인에게 물어보렴.' };
-      return { title, offer: 'bikeQuiz', text: st.wrong ? '다시 왔구나! 이번엔 다른 문제를 내 줄게.\n맞히면 이 자전거를 주마.' : '고물 자전거를 고쳐 놨는데, 탈 사람이 필요하구나.\n내 문제를 맞히면 이 자전거를 주마. 지금 풀어 볼래?' };
+      return {title,offer:'bikeQuiz',text:`상식 퀴즈를 3개 맞히면 자전거를 주마. 지금까지 ${st.solved?.length||0}개 맞혔구나.`};
     case 'tiffin': { // 중국집 배달원: 철가방을 빌려줌 (한 판 하나, 중복 지급 없음)
       const t = town.tiffin;
       if (!t.owned) { t.owned = true; t.at = null; return { title, text: '철가방 하나 빌려줄게!\n바닥에 내려놓으면(철가방 버튼, PC는 G) 쨍그랑 소리가 나서 근처 망태할배가 그쪽으로 가 본대.\n다시 가까이 가서 주우면 또 쓸 수 있어.' }; }

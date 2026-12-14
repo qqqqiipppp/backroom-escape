@@ -12,9 +12,9 @@ import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
 import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
 import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
-import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, bonusQuestion, bikeAnswer, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
+import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, nextTrivia, answerTrivia, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
-import { isCorrect } from '../questions.js';
+
 import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../game.js';
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
@@ -510,26 +510,25 @@ function lookTarget() {
 const bonusRnd = makeRng(seed ^ 0xb1c7);
 function talkTo(npc) {
   openUI(); const r = npc.role === 'friend' ? friendTalk(game, town) : talk(npc, game, town); updateStatus();
-  if (r.offer !== 'bikeQuiz') return ui.message(r.title, r.text, '확인', closeUI);
-  ui.message(r.title, r.text, '퀴즈 풀기', bikeQuiz, ['나중에', closeUI]);
+  if (!['bikeQuiz','healQuiz'].includes(r.offer)) return ui.message(r.title, r.text, '확인', closeUI);
+  ui.message(r.title, r.text, '퀴즈 풀기', ()=>rewardQuiz(npc.id), ['나중에', closeUI]);
 }
-function bikeQuiz() {
+function bikeQuiz(){rewardQuiz('collector')}
+function rewardQuiz(id){
   openUI();
-  const st = town.npc.collector ||= {}, q = bonusQuestion(game, cfg.pack, bonusRnd, new Set(st.skip || []));
-  if (!q) { town.bike.owned = true; updateStatus(); return ui.message('코가리개 아저씨', '오늘은 문제 대신 그냥 빌려주마! 자전거 버튼(B)으로 타렴.', '확인', closeUI); }
-  (st.skip ||= []).push(JSON.stringify([q.q, q.options ?? q.items ?? q.labels ?? null, q.img ?? null, q.answer]));
-  let over = false; // 오답 한 번이면 이 문제는 끝 (남은 보기 골라 맞히기 막음)
-  ui.askQuiz('코가리개 아저씨 · 자전거 퀴즈', q, { lettered: false, twoStep: false }, input => {
-    if (over) return { ok: false };
-    const ok = isCorrect(q, input), res = bikeAnswer(town, q, ok);
-    if (res === 'wrong') {
-      over = true; // 한 문제에 한 번: 다시 말을 걸면 다른 문제로 재도전
-      setTimeout(() => { openUI(); ui.message('코가리개 아저씨', '아깝다! 정답이 아니구나.\n다시 말을 걸면 다른 문제로 또 도전할 수 있단다.', '확인', closeUI); }, 650);
-      return { ok: false };
+  const q=nextTrivia(town,id,bonusRnd), st=town.npc[id];
+  const again=()=>rewardQuiz(id), count=()=>st.solved?.length||0;
+  const name=id==='doctor'?'간호사':'코가리개 아저씨';
+  ui.askQuiz(name+' · 상식 퀴즈 '+count()+'/3',q,{},input=>{
+    const result=answerTrivia(town,game,id,q,input);
+    if(result==='wrong'){
+      ui.message(name+' · '+count()+'/3','정답은 ‘'+q.options[q.answer]+'’예요. 맞힌 개수는 그대로예요.','다른 문제',again,['나중에',closeUI]);
+      return {ok:false};
     }
-    sfx.bell(); updateStatus();
-    return { ok: true, reward: res === 'bike' ? '자전거를 받았어요! 밖에서 자전거 버튼(B)으로 타고 내려요. 건물에 들어가면 자동으로 보관돼요.' : '자전거는 이미 받았어요.' };
-  }, closeUI);
+    if(result==='more')return {ok:true,reward:count()+'개 맞혔어요!',then:['다음 문제',again]};
+    sfx.bell();updateStatus();
+    return {ok:true,reward:result==='bike'?'세 문제를 맞혀 자전거를 받았어요! 밖에서 자전거 버튼(B)으로 타요.':'세 문제를 맞혀 하트를 1개 회복했어요!'};
+  },closeUI);
 }
 function interact() {
   if (!canAct()) return;
