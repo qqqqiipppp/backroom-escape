@@ -236,3 +236,26 @@
 | 철가방 설치 | 도깨비불 (오후 7시 19분) | 동네 친구 철수 |
 |---|---|---|
 | ![](seoul-tiffin.webp) | ![](seoul-wisp.webp) | ![](seoul-cheolsu.webp) |
+
+## 11. 12-14 오후 실동작 검수 (추가)
+
+- 결과 문서:
+  - `docs/qa/gameplay-audit.md`: 방법, 버그 4개, 기능별 실측, 가시성 전수, 해상도
+  - `docs/qa/feature-checklist.md`: 기능별 상태
+  - `docs/qa/playtest-60.csv`: 자동 60판 + 실제 브라우저 4세션
+  - `docs/qa/screenshots/`: 필수 24장 + 해상도 12장
+- **검수에서 고친 것:**
+  1. 이브 보호 뒤 망태할배가 이브를 따라 플레이어 곁까지 와서 곧바로 붙잡던 문제 (`eve.js`)
+  2. 검댕 가장자리 문지르기가 시점 돌리기로 넘어가던 문제 (`soot.js` `claimTouch`)
+  3. 조이스틱 자리로 번진 검댕을 닦을 수 없던 문제 (`soot.js` `makeSoot`)
+  4. 미니게임 중 다른 앱·탭으로 가도 시간이 줄던 문제 (`sack-ui.js`) — 이건 main에 이미 있음
+- **QA 도구:**
+  - `__s.stats`: 한 판 기록 (피격·미니게임·이브 보호·검댕·철가방·대화·도깨비불)
+  - `qa/playtest60.mjs`
+- **ChatGPT에게 전달할 것:**
+  - main에서 바꾼 '상식 퀴즈 3개' 흐름 때문에 생긴 일:
+    - `town.js`의 `bonusQuestion`·`bikeAnswer`가 쓰이지 않게 됨.
+    - 원래 지시인 '현재 단원 문제 활용'과 달라짐.
+    - 오답 때 알려 준 정답이 다시 나올 수 있음.
+  - `chef.glb`·`doctor.glb`도 쓰이지 않게 됨.
+  - 어느 쪽으로 갈지 정해 주세요.
