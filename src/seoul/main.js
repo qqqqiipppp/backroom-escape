@@ -497,8 +497,8 @@ function lookTarget() {
   const [fx, fz] = face(); let best = null, bd = Infinity;
   const consider = (t, x, z, range) => { if (!sameSpace(INTERIORS[town.place],P,x,z)) return; const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); if (d < range && d < bd && (d < 0.5 || (dx * fx + dz * fz) / d > 0.6)) { best = t; bd = d; } };
   if (town.place === 'out') {
-    if (town.bike.riding) return null;
     for (const b of BUILDINGS) if (b.enter) { const p = doorPoint(b); consider({ kind: 'door', b }, p.x, p.z, 2.0); }
+    if (town.bike.riding) return best ? { kind: 'dismount', b: best.b } : null;
     for (const n of neighborsOutside) consider(n,...n.at,2.1);
     consider(FRIEND_NPC, friend.x, friend.z, 2.1);
     if (eve.canPet()) consider({ kind: 'eve' }, eve.x, eve.z, EVE.petRange); // [6-D] 쓰다듬기 (문보다 가까우면 우선)
@@ -547,6 +547,7 @@ function rewardQuiz(id){
 function interact() {
   if (!canAct()) return;
   const t = lookTarget(); if (!t) return;
+  if (t.kind === 'dismount') return toggleBike();
   if (t.kind === 'eve') return eve.pet(); // [6-D]
   if (t.kind === 'tiffin') return takeTiffin();
   if (t.kind === 'door') return go(t.b.id);
@@ -762,10 +763,11 @@ function frame(now) {
   if (heart.visible) heart.position.y = .59 + .014*Math.sin(now*.004);
   updateMarkers(now);
   let label = '조사하기';
-  if (neighborsOutside.includes(t) || t === FRIEND_NPC) label = t.label+' · 말 걸기';
+  if (t?.kind === 'dismount') label = '입구 · 자전거 내리기';
+  else if (neighborsOutside.includes(t) || t === FRIEND_NPC) label = t.label+' · 말 걸기';
   else if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'tiffin') label = '철가방 줍기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = t.item+' 줍기';
   actBtn.textContent = label; actBtn.style.display = t && TOUCH ? 'block' : 'none';
-  const hint = t ? `E · ${label}${t.kind === 'door' ? ` (${t.b.name})` : ''}` : '';
+  const hint = t ? `E · ${label}${t.kind === 'door' || t.kind === 'dismount' ? ` (${t.b.name})` : ''}` : '';
   promptEl.textContent = hint; promptEl.style.display = hint && !TOUCH ? 'block' : 'none';
   if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
   if (startTime && (lightT -= dt) <= 0) { lightT = 0.5; const L = applyLight(now); $('floorTag').textContent = `${clockText(hourAt(playMinutes(now)))} · ${placeName(town.place)}`; void L; }
