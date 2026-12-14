@@ -37,7 +37,7 @@ function fitDetails(id,group,mesh) {
       if(mesh.material.name==='sky'||mesh.material.name==='glass') pos.setZ(i,z+.119);
     }
     if(group==='Counter' && x < -2.3 && z > -1.2) pos.setZ(i,z*.78+2.05);
-    if(group==='Den' && x>2.31 && z>.79){
+    if(group==='Den' && x>2.31 && z>.85){
       pos.setX(i,1.2+z-1.472);
       pos.setZ(i,2.06+x-2.626);
     }

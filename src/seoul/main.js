@@ -1,3 +1,4 @@
+import { landscape } from './landscape.js';
 import {sambo,arcadeSign,gupo,marketSign} from './facades.js';
 import {stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
@@ -99,6 +100,7 @@ const outdoor = new THREE.Group(); scene.add(outdoor);
 const city = (await loadModel('seoul/seoul-town')).scene;
 city.position.set(TOWN.x,0,TOWN.z);
 asawon(city);
+landscape(city);
 outdoor.add(city);
 const updateShop = stationeryFront(outdoor,city);
 marketFront(outdoor,city);

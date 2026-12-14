@@ -48,8 +48,12 @@ function walls(x0,x1,z0,z1) {
   return [[x0-1,x0,z0-1,z1+1],[x1,x1+1,z0-1,z1+1],[x0,x1,z0-1,z0],[x0,x1,z1,z1+1]]
     .map(([x0,x1,z0,z1]) => ({x0,x1,z0,z1,kind:'wall'}));
 }
+// The 56 trunks are consecutive in the exported collision list. Stagger opposite sidewalks.
+const trees = street.blocks.slice(56,112);
+export const avenues = trees.filter((_,i)=>i<44 ? i%2===0 : [45,46,48,50,53,55].includes(i));
+const blocks = [...street.blocks.slice(0,56),...avenues,...street.blocks.slice(112)];
 export function outdoorBoxes() {
-  const out = [...walls(X-26.51, X+24.04, Z-39.33, Z+11.33), ...bounds(street.blocks,X,Z)];
+  const out = [...walls(X-26.51, X+24.04, Z-39.33, Z+11.33), ...bounds(blocks,X,Z)];
   for (const sign of [-1,1]) {
     out.push(...bounds([[sign*2.4,-16.49,.19,4.56],[sign*25.56,-25,2,14.74],[sign*25.8,9,2,2.39]],X,Z));
   }
