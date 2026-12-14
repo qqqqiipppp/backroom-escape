@@ -24,8 +24,8 @@ const pack = JSON.parse(readFileSync(new URL('../data/packs/m5-1-1.json', import
 const key = q => q.type === 'multi' ? q.answer.map(String) : ['order', 'choice'].includes(q.type) ? q.answer : String([].concat(q.answer)[0]);
 const dt = 1 / 30, CLOCK = +(process.env.CLOCK || 4);
 
-function play(seed, diff, bot) {
-  const a = L.arrange(seed), g = setupGameFrom(a.spec, pack, seed, diff, { gameTheme: 'seoul', scope: 'unit' });
+export function play(seed, diff, bot, pk = pack) {
+  const a = L.arrange(seed), g = setupGameFrom(a.spec, pk, seed, diff, { gameTheme: 'seoul', scope: 'unit' });
   const town = S.makeTown(), out = L.outdoorBoxes(), rnd = makeRng(seed ^ 0x5e01);
   const grids = { out: buildGrid(out, 68, 54, 0.5, 0.4) }, grid = id => grids[id] ??= buildGrid(L.interiorBoxes(id), L.INTERIORS[id].w, L.INTERIORS[id].d, 0.25, 0.4);
   const streets = buildGrid(out, 68, 54, 0.25, 0.45);
@@ -122,13 +122,14 @@ function play(seed, diff, bot) {
   return { seed, diff, bot: bot.name, result, sec: Math.round(st.time), hearts: g.hearts, ...progress(g), ...st, sootMaxCover: +st.sootMaxCover.toFixed(2) };
 }
 
-const N = +(process.env.N || 24), DIFFS = ['easy', 'mid', 'hard'];
-const BOTS = [ // 조작 속도(초/흔들기: 7번을 7초 안에 → 1초 넘게 걸리면 실패)·선택 요소 사용
+export const N = +(process.env.N || 24), DIFFS = ['easy', 'mid', 'hard'];
+export const BOTS = [ // 조작 속도(초/흔들기: 7번을 7초 안에 → 1초 넘게 걸리면 실패)·선택 요소 사용
   { name: '빠름·철가방', swing: 0.5, tiffin: true, bait: true, friend: true },
   { name: '보통·선택없음', swing: 0.7, tiffin: false, bait: false, friend: false },
   { name: '느림·속음', swing: 1.05, tiffin: false, bait: true, friend: true },
   { name: '보통·철가방', swing: 0.8, tiffin: true, bait: false, friend: false },
 ];
+if (import.meta.url === `file://${process.argv[1]}`) {
 const rows = Array.from({ length: N }, (_, i) => play(1000 + i * 37, DIFFS[i % 3], BOTS[i % BOTS.length]));
 const show = ({ seed, diff, bot, result, sec, hearts, done, hits, normal, sack, sackWin, sackLose, eveSaves, soot, wiped, drops, picks, lured, wispReveal, wispLured, briqGone }) => ({ seed, diff, bot, result, sec, hearts, done, hits, normal, sack, sackWin, sackLose, eveSaves, soot, wiped, drops, picks, lured, wispReveal, wispLured, briqGone });
 console.table(rows.map(show));
@@ -138,3 +139,4 @@ console.log(`피격 ${sum('hits')} = 일반 ${sum('normal')} + 망태 ${sum('sac
 console.log(`검댕 ${sum('soot')}번(다 닦음 ${sum('wiped')}, 최대 가림 ${Math.max(...rows.map(r => r.sootMaxCover))}) · 철가방 내려놓기 ${sum('drops')}·줍기 ${sum('picks')}·유인 ${sum('lured')} · 도깨비불 등장 ${sum('wispAppear')}·정체 ${sum('wispReveal')}·망태할배 수색 ${sum('wispLured')} · 연탄 괴물 퇴장 ${rows.filter(r => r.briqGone).length}판 · 철수 대화 ${sum('friendTalks')}`);
 if (process.env.V) for (const r of rows) console.log(JSON.stringify(r));
 if (rows.some(r => !['탈출', '하트 소진'].includes(r.result))) process.exitCode = 1;
+}

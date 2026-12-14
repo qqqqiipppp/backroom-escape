@@ -17,9 +17,9 @@ import {buildGrid,nearestCell,cellPos,nextCell,gridFlow,stepWalk} from '../src/s
 const pack=JSON.parse(readFileSync(new URL('../data/packs/m5-1-1.json',import.meta.url)));
 const key=q=>q.type==='multi'?q.answer.map(String):['order','choice'].includes(q.type)?q.answer:String([].concat(q.answer)[0]);
 const dt=1/30;
-function play(theme,seed,diff){
+export function play(theme,seed,diff,pk=pack){
  const attic=theme==='attic',house=theme==='house',lv=attic&&generateLevel(seed),a=attic?null:(house?H:L).arrange(seed);
- const g=attic?setupGame(lv,pack,seed,diff):setupGameFrom(a.spec,pack,seed,diff,{gameTheme:theme,scope:'unit'});
+ const g=attic?setupGame(lv,pk,seed,diff):setupGameFrom(a.spec,pk,seed,diff,{gameTheme:theme,scope:'unit'});
  const encounters=[],occupy={};
  let time=0,hits=0,shield=0,cs=[],c=null,P=null,GRID=null,RND=null;
  const town=S.makeTown();
@@ -132,6 +132,7 @@ function play(theme,seed,diff){
   who:JSON.stringify(by(1)),where:JSON.stringify(by(2)),enters:c?.enters??null,skips:c?.skips??null,
   occupy:Object.fromEntries(Object.entries(occupy).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>[k,Math.round(v)]))};
 }
+if(import.meta.url===`file://${process.argv[1]}`){ // 직접 실행할 때만 (qa/playtest60.mjs는 play만 가져다 씀)
 const SEEDS=[1,7,13,23,31,42,64,97];
 // RUN="house:501:easy,seoul:502:mid" → 그 판만 자세히 (피격 시각·추격자·장소)
 if(process.env.RUN){
@@ -151,3 +152,4 @@ if(process.env.EXTRA){
  if(extra.some(r=>!['탈출','하트 소진'].includes(r.result)))process.exitCode=1;
 }
 if(rows.some(r=>!['탈출','하트 소진'].includes(r.result)))process.exitCode=1;
+}

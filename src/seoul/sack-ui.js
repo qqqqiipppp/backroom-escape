@@ -156,6 +156,13 @@ export function createSackUI({ touch, makeTilt, sfx, onEnd }) {
     onEnd(r);
   }
   addEventListener('pagehide', () => tilt.stop());
+  // 다른 앱·탭으로 갔다 오면: 숨어 있는 동안 남은 시간이 줄지 않음 (센서 준비 중 멈춤과 따로 기억)
+  let hiddenPause = false;
+  document.addEventListener('visibilitychange', () => {
+    if (phase !== 'play' || !s) return;
+    if (document.hidden) { if (!s.paused) { s.paused = true; hiddenPause = true; } }
+    else if (hiddenPause) { hiddenPause = false; s.paused = mode === 'tilt' && !tilt.ready; }
+  });
   return {
     open, step,
     get active() { return phase !== 'off'; },
