@@ -416,6 +416,14 @@ function nearSignal(dt) {
   sfx.step(level, Math.max(-1, Math.min(1, (dx * -fwd.z + dz * fwd.x) / len))); // 오른쪽 = (-앞.z, 앞.x)
 }
 initSoundPanel();
+// 객관식 오답을 다 골라 정답을 알려 줄 때: 하트 1개 (쉴드가 있으면 쉴드가 대신). 문제 창 안내 문구를 돌려줌
+function revealHit() {
+  if (game.shield) { hurt(game, 1); updateStatus(); sfx.clack(); return '쉴드가 대신 막아 줬어요.'; }
+  sfx.hit(); const left = hurt(game, 1);
+  document.getElementById('hurt').animate([{ opacity: 1 }, { opacity: 0 }], 600); updateStatus();
+  if (left <= 0) setTimeout(() => { openUI(); ui.result('lose', '하트를 모두 잃었어요', '문제를 차근차근 생각하며 다시 도전해요!', null, '다시 하기', () => (location.href = again(seed))); }, 1200);
+  return '하트 1개가 줄었어요.';
+}
 // 피격 공통: 하트 감소, 빨간 테두리, 0이면 다시 도전
 function takeHit(amount, text) {
   invuln = 2;
@@ -867,6 +875,7 @@ function investigate(o) {
     const rv = o.review;
     ui.askQuiz(`${title} · 복습 문제`, rv.question, { choices: rv.choices, lettered: false, twoStep: false }, input => {
       const r = answer(game, o, input);
+      if (r?.revealed) ui.markRevealed(revealHit());
       if (!r?.ok) { lurkAt(o); return { ok: false }; }
       solved();
       return { ok: true, reward: rewardText() };
@@ -895,6 +904,7 @@ function investigate(o) {
   const view = { choices: o.choices, lettered: o.mode === 'keys', twoStep: needsAction(o) };
   ui.askQuiz(title, o.question, view, input => {
     const r = answer(game, o, input);
+    if (r?.revealed) ui.markRevealed(revealHit());
     if (!r?.ok) { lurkAt(o); return { ok: false }; }
     if (r.review) return reviewNext();
     if (!r.next) solved();

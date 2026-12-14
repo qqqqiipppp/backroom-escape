@@ -192,6 +192,8 @@
   .armorQuiz .choices { grid-template-columns: 1fr }
   .armorQuiz .choice { min-height: 62px }
   .armorQuiz .rightChoice { opacity: 1; background: #d6efc6; border-color: #7db28c }
+  .choices .choice.triedChoice { opacity: .45; text-decoration: line-through } /* 이미 고른 오답 */
+  .choices .choice.rightChoice { opacity: 1; background: #d6efc6; border-color: #7db28c; color: #2b3a2b }
   .armorReward { width: fit-content; padding: 8px 14px; border: 1px solid currentColor; border-radius: 9px; font-size: 24px; font-weight: bold }
   .armorReward.blue { color: #a7d4ff }
   .armorReward.pink { color: #ffc5dc }

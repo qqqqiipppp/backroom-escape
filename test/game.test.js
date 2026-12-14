@@ -148,3 +148,23 @@ test('난이도: 비율대로 뽑고, 모자란 수준은 가까운 수준에서
   assert.equal(easy.length, 23); assert.deepEqual(count(easy), [12, 11, 0]); // 쉬움 12개뿐 → 레벨1로 채움
   assert.equal(hard[0].lv, 2); // 어려운 문제가 앞(메인 오브젝트)으로
 });
+
+test('객관식: 서로 다른 오답을 보기 수-1개 고르면 정답 공개(풀림, revealed), 같은 오답 반복은 세지 않음, 숫자 입력은 해당 없음', () => {
+  const g = { objects: [], wrong: 0, hearts: MAX_HEARTS, shield: 0, items: new Set() };
+  const choice = { id: 'a', kind: 'clue', mode: 'board', no: 1, digit: 3, question: { type: 'choice', q: '?', options: ['1', '2', '3', '4'], answer: 2 } };
+  const two = { id: 't', kind: 'clue', mode: 'board', no: 2, digit: 4, question: { type: 'choice', q: '?', options: ['O', 'X'], answer: 0 } };
+  const word = { id: 'w', kind: 'clue', mode: 'board', no: 3, digit: 5, choices: ['가나', '다라', '마바', '사아'], question: { type: 'word', q: '?', answer: '다라' } };
+  const num = { id: 'n', kind: 'clue', mode: 'board', no: 4, digit: 6, question: { type: 'number', q: '?', answer: 7 } };
+  g.objects.push(choice, two, word, num);
+  assert.equal(answer(g, choice, 0).ok, false);
+  assert.equal(answer(g, choice, 0).ok, false, '같은 오답 다시: 세지 않음');
+  assert.equal(answer(g, choice, 1).ok, false);
+  const r = answer(g, choice, 3);
+  assert.equal(r.ok, true); assert.equal(r.revealed, true, '오답 3개 → 정답 공개'); assert.equal(choice.solved, true);
+  assert.equal(answer(g, two, 1).revealed, true, '2지선다는 오답 1개로 공개');
+  assert.equal(answer(g, word, '가나').ok, false); assert.equal(answer(g, word, '마바').ok, false);
+  assert.equal(answer(g, word, '사아').revealed, true, '단어 보기도 같음');
+  for (const v of [1, 2, 3, 4, 5]) assert.equal(answer(g, num, v).ok, false, '숫자 입력은 계속 틀림');
+  assert.equal(answer(g, num, 7).revealed, false, '맞히면 공개 아님');
+  assert.equal(g.wrong, 13, '틀린 횟수는 그대로 셈 (정답이 공개된 마지막 오답 포함)');
+});

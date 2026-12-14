@@ -273,6 +273,14 @@ function takeHit(c) {
     ui.result('lose', '하트를 모두 잃었어요', `${c.def.label}에게 너무 많이 붙잡혔어요.\n같은 집에서 다시 도전해요!`, null, '다시 하기', () => (location.href = again(seed)));
   } else warn(`${c.def.label}에게 붙잡혔어요! 하트 1개를 잃었어요.`);
 }
+// 객관식 오답을 다 골라 정답을 알려 줄 때: 하트 1개 (쉴드가 있으면 쉴드가 대신). 문제 창 안내 문구를 돌려줌
+function revealHit() {
+  if (game.shield) { hurt(game, 1); updateStatus(); return '쉴드가 대신 막아 줬어요.'; }
+  sfx.hit(); const left = hurt(game, 1);
+  $('hurt').animate([{ opacity: 1 }, { opacity: 0 }], 600); updateStatus();
+  if (left <= 0) setTimeout(() => { openUI(); tilt.stop(); ui.result('lose', '하트를 모두 잃었어요', '문제를 차근차근 생각하며 다시 도전해요!', null, '다시 하기', () => (location.href = again(seed))); }, 1200);
+  return '하트 1개가 줄었어요.';
+}
 const lurk = () => { const c = alertNearest(chasers, body); if (c) warn(`${c.def.label}가 소리를 듣고 다가와요!`, 2.4); };
 
 // ---------- 문제 기물 조사 (다락방과 같은 2단계 + 복습) ----------
@@ -303,6 +311,7 @@ function investigate(o) {
     const rv = o.review;
     ui.askQuiz(`${title} · 복습 문제`, rv.question, { choices: rv.choices, lettered: false, twoStep: false }, input => {
       const r = answer(game, o, input);
+      if (r?.revealed) ui.markRevealed(revealHit());
       if (!r?.ok) { lurk(); return { ok: false }; }
       solved();
       return { ok: true, reward: rewardText() };
@@ -323,6 +332,7 @@ function investigate(o) {
   if (o.answered) return action();
   ui.askQuiz(title, o.question, { choices: o.choices, lettered: o.mode === 'keys', twoStep: needsAction(o) }, input => {
     const r = answer(game, o, input);
+    if (r?.revealed) ui.markRevealed(revealHit());
     if (!r?.ok) { lurk(); return { ok: false }; }
     if (r.review) return reviewNext();
     if (!r.next) solved();

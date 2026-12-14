@@ -337,6 +337,7 @@ function investigate(o) {
     openUI();
     ui.askQuiz(`${title} · 복습 문제`, o.review.question, { choices: o.review.choices, lettered: false, twoStep: false }, input => {
       const r = answer(game, o, input);
+      if (r?.revealed) ui.markRevealed(revealHit());
       if (!r?.ok) { lurk(); return { ok: false }; }
       solved(r); return { ok: true, reward: rewardText() };
     }, closeUI);
@@ -355,6 +356,7 @@ function investigate(o) {
   if (o.answered) return action();
   ui.askQuiz(title, o.question, { choices: o.choices, lettered: o.mode === 'keys', twoStep: needsAction(o) }, input => {
     const r = answer(game, o, input);
+    if (r?.revealed) ui.markRevealed(revealHit());
     if (!r?.ok) { lurk(); return { ok: false }; }
     if (r.review) return reviewNext();
     if (!r.next) solved(r);
@@ -573,6 +575,14 @@ function frame(now) {
   if (startTime && !game.escaped && game.hearts > 0) { const s = Math.floor(((pausedAt || now) - startTime) / 1000); timeEl.textContent = `탐색 시간 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   if (!NORENDER) renderer.render(scene, camera);
   requestAnimationFrame(frame);
+}
+// 객관식 오답을 다 골라 정답을 알려 줄 때: 하트 1개 (쉴드가 있으면 쉴드가 대신). 문제 창 안내 문구를 돌려줌
+function revealHit() {
+  if (game.shield) { hurt(game, 1); updateStatus(); return '쉴드가 대신 막아 줬어요.'; }
+  sfx.hit(); const left = hurt(game, 1);
+  $('hurt').animate([{ opacity: 1 }, { opacity: 0 }], 600); updateStatus();
+  if (left <= 0) setTimeout(() => { openUI(); ui.result('lose', '하트를 모두 잃었어요', '문제를 차근차근 생각하며 다시 도전해요!', null, '다시 하기', () => (location.href = again(seed))); }, 1200);
+  return '하트 1개가 줄었어요.';
 }
 function takeHit(c) {
   invuln = hitGuard = PROTECT.afterHit; sendBack(c, grids.out); // 5초 동안 피해 막음, 추격자는 바깥 제자리(멀리)로
