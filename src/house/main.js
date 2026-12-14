@@ -374,9 +374,15 @@ function rideStart(def, fromEnd) {
   const L = pathLength(def.path);
   ride = { def, kind: def.id === 'slide' ? 'slide' : def.id === 'rope' ? 'rope' : 'chute', L, s: fromEnd ? L : 0, v: 0, oneWay: def.oneWay };
   body.crouch = false; body.vx = body.vz = 0;
+  if (ride.kind === 'rope') {
+    ride.up = fromEnd;
+    ride.elapsed = 0;
+    ride.origin = [body.x, body.y, body.z];
+    return;
+  }
   if (def.tilt) {
     tiltBox.classList.add('on');
-    const [l, r] = ride.kind === 'rope' ? ['◀ 올라가기', '내려가기 ▶'] : ['◀ 천천히', '빠르게 ▶'];
+    const [l, r] = ['◀ 천천히', '빠르게 ▶'];
     $('leanL').textContent = l; $('leanR').textContent = r;
     if (TOUCH) { tiltBox.classList.remove('touchmode'); tiltBox.querySelector('.tt').textContent = '태블릿을 좌우로 기울여 보세요!'; tilt.start(); } // 사용자 입력(버튼) 안에서 권한 요청
     else { tiltBox.classList.add('touchmode', 'pc'); tiltBox.querySelector('.tt').textContent = '← → 방향키로 조절해요'; }
@@ -432,17 +438,24 @@ let ctx = null, target = null;
 function currentContext() {
   if (ride || body.climb) return null;
   const rh = rideHere();
-  if (rh) return { type: 'ride', label: rh.r.label, ...rh };
+  if (rh) return { type: 'ride', label: rh.r.id === 'rope' ? '봉 잡기' : rh.r.label, ...rh };
   return contextAction(Wd, body, face());
 }
+function takeRide({ r, fromEnd }) {
+  if (r.id !== 'rope') return rideStart(r, fromEnd);
+  openUI();
+  ui.chooseFloor(fromEnd, () => { rideStart(r, fromEnd); closeUI(); }, closeUI);
+}
+
 function useContext() {
   if (!canAct() || !ctx) return;
-  if (ctx.type === 'ride') return rideStart(ctx.r, ctx.fromEnd);
+  if (ctx.type === 'ride') return takeRide(ctx);
   if (!doContext(Wd, body, ctx)) warn('여기서는 일어설 수 없어요.', 1.6);
 }
 function interact() {
   if (!canAct() || ride) return;
   const t = lookTarget();
+  if (!t && ctx?.r?.id === 'rope') return takeRide(ctx);
   if (!t) return;
   if (t.kind === 'pet') return petDoor();
   if (t.role) { openUI(); const r = talk(t, game, npcState[t.id]); updateStatus(); return ui.message(r.title, r.text, '확인', closeUI); }
@@ -533,8 +546,21 @@ function frame(now) {
     body.x = clearAnim.from.x + (-1.2 - clearAnim.from.x) * t; body.z = clearAnim.from.z + (7.0 - clearAnim.from.z) * t;
     camera.rotation.y += (Math.PI / 2 - camera.rotation.y) * Math.min(1, dt * 3);
   } else if (ride && active) {
-    const res = stepRide(ride, ride.def.tilt ? leanValue() : 0, dt);
-    const p = pathPoint(ride.def.path, ride.s);
+    let res, p;
+    if (ride.kind === 'rope') {
+      // 봉에 다가가기, 수직 이동, 안전한 바닥으로 내리기
+      const path = ride.def.path, up = ride.up;
+      const points = [ride.origin, path[up ? 2 : 1], path[up ? 1 : 2], path[up ? 0 : 3]];
+      const t = ride.elapsed = Math.min(3, ride.elapsed + dt);
+      const i = t < .5 ? 0 : t < 2.5 ? 1 : 2;
+      const u = i === 0 ? t * 2 : i === 1 ? (t - .5) / 2 : (t - 2.5) * 2;
+      p = points[i].map((v, j) => v + (points[i + 1][j] - v) * u * u * (3 - 2 * u));
+      ride.v = i === 1 ? 1 : 0;
+      if (t >= 3) res = up ? 'start' : 'end';
+    } else {
+      res = stepRide(ride, ride.def.tilt ? leanValue() : 0, dt);
+      p = pathPoint(ride.def.path, ride.s);
+    }
     body.x = p[0]; body.y = p[1]; body.z = p[2];
     if (ride.kind === 'chute') { const P = ride.def.path, a = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]), b = a + Math.abs(P[2][1] - P[1][1]); chuteEl.classList.toggle('on', ride.s > a + 0.05 && ride.s < b - 0.05); } // 투입구 안(층 사이)은 어둡게: 바닥 속을 보이지 않게
     if (ride?.kind === 'rope' && Math.abs(ride.v) > 0.05 && (ropeT -= dt) <= 0) { ropeT = 0.35; sfx.rope(); } // 줄 마찰
@@ -625,7 +651,7 @@ function frame(now) {
   ctxBtn.textContent = ctx?.label || '';
   ctxBtn.style.display = ctx && TOUCH ? 'block' : 'none';
   $('jumpBtn').style.display = TOUCH && active && !ride ? 'block' : 'none';
-  const hint = [t && `E · ${label}`, ctx && `Q · ${ctx.label}`].filter(Boolean).join('   ');
+  const hint = [t && `E · ${label}`, ctx && `${!t && ctx.r?.id === "rope" ? "E" : "Q"} · ${ctx.label}`].filter(Boolean).join('   ');
   promptEl.textContent = hint; promptEl.style.display = hint && !TOUCH ? 'block' : 'none';
   if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
   sound.update({

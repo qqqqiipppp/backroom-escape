@@ -68,6 +68,7 @@ const feedback = (fb, ok, text) => {
 // 숫자 키패드 (칸 여러 개 가능). 반환: { vals, reset }
 function keypad(area, labels, maxLen, autoNext = false) {
   const vals = labels.map(() => ''), row = el('div', 'kp');
+  if (autoNext) row.classList.add('passcode');
   const fields = el('div', 'fields');
   let cur = 0;
   const fs = labels.map((lb, i) => {
@@ -99,7 +100,7 @@ function keypad(area, labels, maxLen, autoNext = false) {
   row.append(left, pad);
   area.append(row);
   onKey = e => {
-    if (/^[0-9.]$/.test(e.key)) press(e.key);
+    if (/^[0-9]$/.test(e.key) || (!autoNext && e.key === '.')) press(e.key);
     else if (e.key === 'Backspace') press('←');
   };
   render();
@@ -404,6 +405,7 @@ export function askCode(title, len, text, check, onClose) {
   w.body.append(area);
   const k = keypad(area, Array(len).fill(''), 1, true);
   w.primary('탈출하기', () => {
+    if (k.vals.includes('')) return feedback(w.fb, false, `${len}칸을 모두 채워 주세요.`);
     const msg = check(k.vals.join(''));
     if (msg) { feedback(w.fb, false, msg); k.reset(); }
   });
@@ -428,6 +430,17 @@ export function cheerNote(text, gainText, onClose) {
 }
 
 // 짧은 안내 창. second: [글자, 할 일]
+export function chooseFloor(up, depart, cancel) {
+  const w = frame(up ? '이동 봉 · 지하 세탁실' : '이동 봉 · 1층 주방', cancel, { board: false });
+  w.box.classList.add('transit');
+  const go = w.primary(up ? '↑ 주방으로 올라가기' : '↓ 지하로 내려가기', () => { close(); depart(); });
+  onKey = e => {
+    if (e.repeat) return;
+    if (e.key === (up ? 'ArrowUp' : 'ArrowDown')) { e.preventDefault(); go.click(); }
+    if (e.key === 'Escape') w.x.click();
+  };
+}
+
 export function message(title, text, button = '확인', onClick, second) {
   const w = frame(title, second ? second[1] : onClick, { board: false });
   w.body.append(el('div', 'q', text));

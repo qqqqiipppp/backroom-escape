@@ -206,6 +206,12 @@
     font: bold 36px sans-serif; display: flex; align-items: center; justify-content: center; border: 3px solid transparent }
   .fields:has(.field:only-child) .field { min-width: 228px }
   .field::after { content: attr(data-unit); font: 20px sans-serif; color: #7a6040; margin-left: 6px }
+  .kp.passcode { gap: 24px }
+  .passcode .fields { gap: 8px }
+  .passcode .field { min-width: 0; width: 58px; padding: 0 }
+  .passcode .field::after { display: none }
+  .box.transit { width: 480px; height: auto }
+  .transit .body, .transit .fb { display: none }
   .field.on { border-color: var(--uv) }
   .clear { width: 120px; height: 64px; font-size: 20px }
   .pad { display: grid; grid-template-columns: repeat(3, 80px); grid-auto-rows: 58px; gap: 10px }
