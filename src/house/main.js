@@ -278,14 +278,21 @@ $('restartBtn').addEventListener('click', e => {
   }, ['아니오', () => (pausedAt ? (inUI = false) : closeUI())]);
 });
 function openUI() { inUI = true; keys.clear(); if (!TOUCH) controls.unlock(); }
-function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
+function closeUI() {
+  inUI = false;
+  protectAfterUI();
+  if (!TOUCH) controls.lock();
+}
 const canAct = () => (controls.isLocked || playing) && !!startTime && !pausedAt && !ui.isOpen() && !game.escaped && game.hearts > 0;
 
 // ---------- 피해 ----------
-let hitGuard = 0, invuln = 0, wasSheltered = false;
-const SAFE_AFTER_UI = PROTECT.afterUI, guardHud = makeGuardHud();
+let invuln = 0, wasSheltered = false;
+const guardHud = makeGuardHud();
+function protectAfterUI() {
+  invuln = Math.max(invuln, PROTECT.afterUI);
+}
 function takeHit(c) {
-  invuln = hitGuard = PROTECT.afterHit; afterHit(c, body); // 5초 동안 모든 추격자 피해 막음, 붙잡은 추격자는 걸어서 멀어짐
+  invuln = PROTECT.afterHit; afterHit(c, body); // 5초 동안 모든 추격자 피해 막음, 붙잡은 추격자는 걸어서 멀어짐
   if (game.shield) { hurt(game, 1); updateStatus(); return warn('쉴드가 막아 줬어요! 쉴드가 사라졌어요.', 2.4); }
   sfx.hit();
   const left = hurt(game, 1);
@@ -630,15 +637,16 @@ function frame(now) {
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
     const sheltered = ui.isOpen();
     if (!wasSheltered && sheltered) backOff(chasers, body); // 문제·대화 창 열림 → 쫓던 추격자 물러남
-    if (wasSheltered && !sheltered) { invuln = Math.max(invuln, SAFE_AFTER_UI); hitGuard = Math.max(hitGuard, SAFE_AFTER_UI); } // 닫은 뒤 3초 보호 (표시함)
+    if (wasSheltered && !sheltered) protectAfterUI(); // 정답판처럼 closeUI를 거치지 않는 창도 포함
     wasSheltered = sheltered;
-    if (!sheltered) {
-      invuln = Math.max(0, invuln - dt); hitGuard = Math.max(0, hitGuard - dt);
+    if (active) {
+      // PC 포인터 잠금이 돌아올 때까지 추격과 보호 시간은 멈춰 둠
       const room = roomAt(body.x, body.y, body.z);
       const hit = stepChasers(chasers, { x: body.x, y: body.y, z: body.z, hidden: !!ride || room?.safe }, dt);
       if (hit && invuln <= 0 && !ride && !room?.safe) takeHit(hit);
+      else invuln = Math.max(0, invuln - dt);
     }
-    guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시
+    guardHud(invuln); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시
   }
   scuttleCue(dt);
   for (const n of npcs) {
