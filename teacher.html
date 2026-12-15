@@ -104,7 +104,11 @@ $('unlock').onclick = async () => {
   unlocked = true; try { sessionStorage.setItem('teacherOk', '1'); } catch {}
   $('ansMsg').textContent = ''; showAnswers(c.current());
 };
-$('code').onkeydown = e => e.key === 'Enter' && $('unlock').click();
+$('code').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  if (!e.repeat) $('unlock').click();
+});
 const c = chooser($('pick'), cat.units, new URLSearchParams(location.search).get('pack'), show);
 show(c.current());
 $('copy').onclick = async () => { if (!url) return; try { await navigator.clipboard.writeText(url); $('copy').textContent = '복사했어요'; } catch { prompt('링크를 복사하세요', url); } setTimeout(() => ($('copy').textContent = '링크 복사'), 1500); };
