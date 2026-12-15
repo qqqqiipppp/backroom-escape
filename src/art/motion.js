@@ -30,7 +30,7 @@ function petPose(j,w,t,a,move,fast,cat,jump){
   const beat=sin(t*17), blink=max(0,1-abs((t%3.85)-3.5)*12);
   const bark=w.bark*(.5+.5*beat);
   const lean=-1.22*sit-.39*groom + .36*stretch + .13*play + .035*fast*sin(2*a);
-  const drop=.21*jump-(cat? .072:.15)*tuck-.10*sit-.073*groom+.012*lift
+  const drop=.21*jump-(cat? .072:.15)*tuck-.022*affection-.10*sit-.073*groom+.012*lift
     +.009*abs(sin(a))*move+.003*sin(t*3)+.021*bark;
   const hipY=cat? .19:.285,hipZ=cat?-.17:-.15;
   for(const p of [j.Body,j.Head,j.Tail,j.FrontR,j.FrontL,j.HindR,j.HindL])tilt(p,lean,hipY,hipZ,drop);
@@ -60,25 +60,45 @@ function petPose(j,w,t,a,move,fast,cat,jump){
     hind.n.position.z+=.045*sit;
     front.n.position.y+=.014*move*max(0,s*cos(a));
     hind.n.position.y+=.014*move*max(0,-s*cos(a));
+    // Keep the front paws close, with the hind paws tucked forward under the hips.
+    if(!cat && affection>.001){
+      const curl=w.belly, lie=w.cuddle;
+      front.n.rotation.x+=.22*lie+(1.72+.09*sin(t*7+i))*curl;
+      front.n.rotation.z-=s*(.26*lie+.23*curl);
+      hind.n.rotation.x-=1.89*lie+(1.77+.05*sin(t*6+i))*curl;
+      hind.n.rotation.z-=s*(.03*lie+.16*curl);
+      hind.n.position.z-=.024*affection;
+      front.n.position.x-=s*.009*lie;
+    }
     // Fold rigid legs under the chest; never push the paws through the floor.
     for(const leg of [front,hind]){
       const f=leg===front;
       const length=cat? .187:f? .292:.284;
       const angle=leg.n.rotation.x;
       const extent=length*max(0,cos(angle))+.036*abs(sin(angle));
-      leg.n.scale.y*=min(1,max(.38,leg.n.position.y/max(.001,extent)));
+      const room=leg.n.position.y/max(.001,extent);
+      if(!cat && affection>.001){
+        // Compact the rigid leg segments as the dog folds them. Free the paws during the roll.
+        const folded=1-(f ? .28 : .56)*w.cuddle-(f ? .46 : .48)*w.belly;
+        leg.n.scale.y*=min(folded,max(.32,room+.26*w.belly*w.belly));
+      }else leg.n.scale.y*=min(1,max(.38,room));
     }
   }
   // Roll the folded body about its long axis. Head, tail and paws share the pivot.
   if(w.belly>.001){
-    const angle=(1.71+.075*sin(t*5))*w.belly;
+    const roll=w.belly*w.belly*(3-2*w.belly);
+    const angle=(1.76+.045*sin(t*5))*roll;
+    // Lower the shoulder onto the floor and keep the lower ear clear.
+    const pivot=.137, settle=.036*roll*roll;
+    j.Head.n.position.x+=.044*roll;
+    j.Head.n.rotation.z*=1-.8*roll;
     for(const p of [j.Body,j.Head,j.Tail,j.FrontR,j.FrontL,j.HindR,j.HindL]){
-      const pos=p.n.position, x=pos.x, y=pos.y-.15;
+      const pos=p.n.position, x=pos.x, y=pos.y-pivot;
       pos.x=x*cos(angle)-y*sin(angle);
-      pos.y=.15+x*sin(angle)+y*cos(angle)+.035*w.belly;
+      pos.y=pivot+x*sin(angle)+y*cos(angle)-settle;
       p.n.rotateOnWorldAxis({x:0,y:0,z:1},angle);
     }
-    j.FrontL.n.rotateX(.24*w.belly*sin(t*9));
+
   }
   if(j.lids)j.lids(max(blink,rub,tuck*.87));
 }
