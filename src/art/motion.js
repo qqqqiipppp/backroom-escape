@@ -2,7 +2,7 @@
 const {sin,cos,abs,PI,max,min}=Math;
 const clamp=x=>min(1,max(0,x));
 const damp=(a,b,rate,dt)=>a+(b-a)*(1-Math.exp(-rate*dt));
-const names=['sit','loaf','nap','groom','watch','pet','hiss','bark','stretch','sniff','distract','follow','chaseRoach','flee','search','distracted','stunned','retreat','patrol'];
+const names=['cuddle','belly','sit','loaf','nap','groom','watch','pet','hiss','bark','stretch','sniff','distract','follow','chaseRoach','flee','search','distracted','stunned','retreat','patrol'];
 const sides=['R','L'];
 
 // The GLBs use sibling parts. Rotate each attachment about the same hip pivot.
@@ -24,8 +24,9 @@ function seek(p,x,y=0,z=0){
   p.n.rotation.set(x,y,z);
 }
 function petPose(j,w,t,a,move,fast,cat,jump){
-  const sit=cat?w.sit:0, tuck=w.loaf+w.nap, groom=w.groom;
-  const lift=max(w.hiss,jump), stretch=w.stretch, rub=w.pet, play=w.chaseRoach;
+  const affection=w.cuddle+w.belly;
+  const sit=cat?w.sit:0, tuck=w.loaf+w.nap+affection, groom=w.groom;
+  const lift=max(w.hiss,jump), stretch=w.stretch, rub=w.pet+.72*affection, play=w.chaseRoach;
   const beat=sin(t*17), blink=max(0,1-abs((t%3.85)-3.5)*12);
   const bark=w.bark*(.5+.5*beat);
   const lean=-1.22*sit-.39*groom + .36*stretch + .13*play + .035*fast*sin(2*a);
@@ -44,7 +45,7 @@ function petPose(j,w,t,a,move,fast,cat,jump){
     .27*w.watch*sin(t*2.1)+.23*rub*sin(t*5)+.16*groom);
   const tail=j.Tail;
   seek(tail,.08*sin(t*2)-.36*fast+.17*lift,
-    (.24+.55*(cat?rub:play+move*.6))*sin(t*(cat?2:6))+.76*tuck+.68*sit,.13*sin(t*3));
+    (.24+.55*(cat?rub:play+move*.6))*sin(t*(cat?2:6))+.65*affection*sin(t*12)+.76*(tuck-affection)+.68*sit,.13*sin(t*3));
   tail.n.scale.multiplyScalar(1+.22*lift);
   for(let i=0;i<2;i++){
     const s=i?1:-1,side=sides[i],front=j['Front'+side],hind=j['Hind'+side];
@@ -67,6 +68,17 @@ function petPose(j,w,t,a,move,fast,cat,jump){
       const extent=length*max(0,cos(angle))+.036*abs(sin(angle));
       leg.n.scale.y*=min(1,max(.38,leg.n.position.y/max(.001,extent)));
     }
+  }
+  // Roll the folded body about its long axis. Head, tail and paws share the pivot.
+  if(w.belly>.001){
+    const angle=(1.71+.075*sin(t*5))*w.belly;
+    for(const p of [j.Body,j.Head,j.Tail,j.FrontR,j.FrontL,j.HindR,j.HindL]){
+      const pos=p.n.position, x=pos.x, y=pos.y-.15;
+      pos.x=x*cos(angle)-y*sin(angle);
+      pos.y=.15+x*sin(angle)+y*cos(angle)+.035*w.belly;
+      p.n.rotateOnWorldAxis({x:0,y:0,z:1},angle);
+    }
+    j.FrontL.n.rotateX(.24*w.belly*sin(t*9));
   }
   if(j.lids)j.lids(max(blink,rub,tuck*.87));
 }

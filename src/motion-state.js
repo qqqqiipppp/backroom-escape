@@ -91,6 +91,7 @@ export const RESOLVE = {
   },
   // 집 사월이: src/house/sawol.js (pose: walk·play·sniff·nap·watch, target = 쫓는 바퀴벌레)
   sawol(d, m, ms) {
+    if (d.petT>0) return d.pose;
     if (d.target) return 'chaseRoach';
     if (d.pose === 'nap') return 'nap';
     if (ms.state === 'nap' || (ms.state === 'stretch' && ms.stateTime < 0.9)) return 'stretch'; // 낮잠 뒤 기지개 (보이기만)

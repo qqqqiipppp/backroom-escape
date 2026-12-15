@@ -160,8 +160,34 @@ const dog = createSawol(Wd,chasers,makeRng(seed^31),(event,at)=>{
 });
 const walkDog = animatePet(sawol,dog,()=>dog.y+.015);
 scene.add(sawol);
+function petHeart() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.beginPath();
+  ctx.moveTo(48,85);
+  ctx.bezierCurveTo(40,78,6,56,6,33);
+  ctx.bezierCurveTo(6,9,34,3,48,23);
+  ctx.bezierCurveTo(62,3,90,9,90,33);
+  ctx.bezierCurveTo(90,56,56,78,48,85);
+  ctx.fillStyle = '#ff5376';
+  ctx.fill();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#fff9eb';
+  ctx.stroke();
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const icon = new THREE.Sprite(new THREE.SpriteMaterial({map, depthWrite:false, toneMapped:false}));
+  icon.name = 'sawol-pet-heart';
+  icon.visible = false;
+  icon.position.y = .59;
+  icon.scale.setScalar(.115);
+  return icon;
+}
+const heart = petHeart();
+sawol.add(heart);
 for (const c of chasers) trackMotion(c, 'house-chaser', c.g, { maxSpeed: c.speed }); // [6-D]
-trackMotion(dog, 'sawol', sawol, { maxSpeed: 1.65 }); // [6-D]
+trackMotion(dog, 'sawol', sawol, { maxSpeed: 2.1 }); // [6-D]
 
 // ---------- 진행 상태 ----------
 const roomName = id => ROOMS.find(r => r.id === id)?.name || id;
@@ -424,6 +450,10 @@ function lookTarget() {
   for (const o of game.objects) { if (o.kind === 'furniture' ? o.picked : o.solved) continue; consider(o, o.x, o.y, o.z, 0.55); }
   for (const n of npcs) consider(n, n.at[0], n.at[1], n.at[2], 0.6);
   consider({ kind: 'pet' }, PET_DOOR.front[0], PET_DOOR.y, PET_DOOR.front[1], 0.5);
+  if (!best && dog.canPet(body)) {
+    bd = 1.3;
+    consider({ kind:'sawol' }, dog.x, dog.y, dog.z, 1.3);
+  }
   return best;
 }
 function rideHere() { // 지름길 출발점 (줄은 양쪽 끝)
@@ -457,6 +487,11 @@ function interact() {
   const t = lookTarget();
   if (!t && ctx?.r?.id === 'rope') return takeRide(ctx);
   if (!t) return;
+  if (t.kind === 'sawol') {
+    const message = dog.pet(body);
+    if (message) warn(message);
+    return;
+  }
   if (t.kind === 'pet') return petDoor();
   if (t.role) { openUI(); const r = talk(t, game, npcState[t.id]); updateStatus(); return ui.message(r.title, r.text, '확인', closeUI); }
   investigate(t);
@@ -645,7 +680,10 @@ function frame(now) {
   }
   ctx = active ? currentContext() : null;
   let label = '조사하기';
-  if (t?.role) label = '말 걸기'; else if (t?.kind === 'pet') label = '펫도어'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
+  heart.visible = t?.kind === 'sawol' || dog.petT > 0;
+  if (heart.visible) heart.position.y = (dog.petT > 0 ? .5 : .65) + .016*Math.sin(now*.005);
+  if (t?.kind === 'sawol') label = '쓰다듬기';
+  else if (t?.role) label = '말 걸기'; else if (t?.kind === 'pet') label = '펫도어'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
   actBtn.textContent = label;
   actBtn.style.display = t && TOUCH ? 'block' : 'none';
   ctxBtn.textContent = ctx?.label || '';
