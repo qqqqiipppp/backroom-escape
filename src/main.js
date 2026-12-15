@@ -18,6 +18,8 @@ import { makeArmor, makeBaton } from './armor.js';
 import { armorPosition, armorQuestions } from './armor-challenge.js';
 import * as sound from './sound.js';
 import { initSoundPanel } from './sound-panel.js';
+import { PROTECT } from './chase-tuning.js';
+import { makeGuardHud } from './guard-hud.js';
 import { trackMotion, updateMotionStates, getMotionState } from './motion-state.js'; // [6-D] 시각 상태
 import { attachFpsHud } from './fps-hud.js';
 import { buildModel, poseModel } from './models.js';
@@ -328,7 +330,10 @@ scene.add(bogus.group, otter.group);
 const showBogusDialogue = makeBogusDialogue(document.getElementById('bogusDialogue'), bogus, monsterOk, lv.size);
 const NO_PATH = new Float32Array(lv.size * lv.size).fill(Infinity);
 let toPlayer = NO_PATH, lurkFlow = null, flowT = 0, invuln = 0, wasSheltered = false;
-const SAFE_AFTER_UI = 1.5; // 창을 닫고 나서 보호 시간(초)
+const guardHud = makeGuardHud();
+function protectAfterUI() {
+  invuln = Math.max(invuln, PROTECT.afterUI);
+}
 // 큰 괴물 둘 (11-3d-quality.md 1차): 선생님 괴물(안경·양복·지시봉, 2.05m) · 털북숭이 거인(빅풋 느낌 독자 디자인, 2.3m). 관절 13개
 function monsterRig(key) {
   const model = buildModel(key);
@@ -373,7 +378,6 @@ function updateMonster(dt, sheltered) {
     const px = Math.floor(camera.position.x / CELL), py = Math.floor(camera.position.z / CELL);
     toPlayer = monsterOk[py * lv.size + px] ? flowField(lv, monsterOk, px, py) : NO_PATH;
   }
-  invuln -= dt;
   for (const e of monsters) {
     const { m, rig } = e;
     if (sheltered && m.state === 'chase') { m.state = 'wander'; m.t = 0; }
@@ -800,7 +804,11 @@ document.getElementById('restartBtn').addEventListener('click', e => {
 
 // 창을 열 때 PC는 마우스 잠금을 풀고, 닫을 때 다시 잠금
 function openUI() { inUI = true; if (!TOUCH) controls.unlock(); }
-function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
+function closeUI() {
+  inUI = false;
+  protectAfterUI();
+  if (!TOUCH) controls.lock();
+}
 
 const josa = (w, a = '을', b = '를') => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b); // 받침 있으면 을·이
 const NAMES = { // 메인 오브젝트 이름 (창 제목·봉인 해제 알림)
@@ -1055,7 +1063,7 @@ const vel = { x: 0, z: 0 }; // 걷기 속도 (가속·감속)
 const timeEl = document.getElementById('timeText');
 let mapT = 0;
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
 
   const active = canInteract();
   if (!active) pad.lookX = pad.lookY = 0;
@@ -1095,10 +1103,16 @@ function frame(now) {
 
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
     const sheltered = ui.isOpen() || ui.isArmorQuizOpen(); // 문제·대화 중에는 감지·피해 없음 (2단계)
-    if (wasSheltered && !sheltered) invuln = Math.max(invuln, SAFE_AFTER_UI); // 창을 닫은 직후 바로 다치지 않게
+    if (wasSheltered && !sheltered) protectAfterUI(); // 정답판처럼 closeUI를 거치지 않는 창도 포함
     wasSheltered = sheltered;
-    updateMonster(dt, sheltered);
-    updateCreatures(dt, now, sheltered);
+    // 창이 열려 있으면 오답을 들은 괴물이 문 앞으로 올 수 있음. 창을 닫으면 조작 복귀까지 대기.
+    if (active || sheltered) {
+      const protectedAtStart = invuln > 0;
+      updateMonster(dt, sheltered);
+      updateCreatures(dt, now, sheltered);
+      if (active && protectedAtStart) invuln = Math.max(0, invuln - dt);
+    }
+    guardHud(invuln);
     bogus.update(dt);
     otter.update(dt, camera);
   }

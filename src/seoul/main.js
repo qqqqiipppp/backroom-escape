@@ -251,6 +251,10 @@ const friendTag = label(FRIEND_NPC.label); friendTag.position.y = 1.52; cheolsu.
 trackMotion(eve, 'eve', neighbors[0], { maxSpeed: 2.6 });
 
 let hitGuard = 0, invuln = 0, wasSheltered = false; const guardHud = makeGuardHud();
+function protectAfterUI() {
+  invuln = Math.max(invuln, PROTECT.afterUI);
+  hitGuard = Math.max(hitGuard, PROTECT.afterUI);
+}
 const sackRnd = makeRng(seed ^ 0x5ac4); // 망태할배 피격 분기 (시드 난수)
 const stats = { hits: 0, normal: 0, sack: 0, sackWin: 0, sackLose: 0, shield: 0, eveSaves: 0, soot: 0, tiffin: 0, talks: 0, wisp: 0 }; // 한 판 기록 (QA·디버그 __s.stats)
 // ---------- 진행 상태 ----------
@@ -336,7 +340,11 @@ $('restartBtn').addEventListener('click', e => {
   ui.message('처음부터 다시', '다시 시작하시겠습니까?\n테마와 난이도부터 다시 골라요.', '예', () => { location.href = `${location.pathname}?pack=${encodeURIComponent(cfg.unitId)}`; }, ['아니오', () => (pausedAt ? (inUI = false) : closeUI())]);
 });
 function openUI() { inUI = true; keys.clear(); if (!TOUCH) controls.unlock(); }
-function closeUI() { inUI = false; if (!TOUCH) controls.lock(); }
+function closeUI() {
+  inUI = false;
+  protectAfterUI();
+  if (!TOUCH) controls.lock();
+}
 const canAct = () => (controls.isLocked || playing || wipeMode) && !!startTime && !pausedAt && !ui.isOpen() && !sack.active && !game.escaped && game.hearts > 0 && !town.transit && !ending;
 const playMinutes = now => startTime ? ((pausedAt || now) - startTime) / 60000 : 0;
 
@@ -694,20 +702,20 @@ function frame(now) {
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending && !sack.active) {
     const sheltered = ui.isOpen();
     if (!wasSheltered && sheltered) for (const c of chasers) backOff(c, { place: town.place, x: P.x, z: P.z }, gridOf, rnd); // 문제·대화 창 열림 → 물러남
-    if (wasSheltered && !sheltered) { invuln = Math.max(invuln, PROTECT.afterUI); hitGuard = Math.max(hitGuard, PROTECT.afterUI); } // 닫은 뒤 3초 보호 (표시함)
+    if (wasSheltered && !sheltered) protectAfterUI(); // 정답판처럼 closeUI를 거치지 않는 창도 포함
     wasSheltered = sheltered;
-    if (!sheltered) { invuln = Math.max(0, invuln - dt); hitGuard = Math.max(0, hitGuard - dt); }
-    const contacts = [];
-    if (!sheltered) for (const c of chasers) {
-      const hit = stepChaser(c, { player: { place: town.place, x: P.x, z: P.z }, grid: gridOf, rnd, sheltered }, dt);
-      if (hit) contacts.push(c);
-      if (c.follow && c.follow.to === town.place && !c.follow.told && c.follow.t <= FOLLOW.warnAt) { // 들어오기 직전 예고
-        c.follow.told = true; warn('문밖에서 무거운 발소리가 다가와요…', 2.4);
-        [0, 0.55, 1.1].forEach((a, i) => setTimeout(() => sfx.step(0.35 + i * 0.2, 0), a * 1000));
+    if (active) { // PC 포인터 잠금이 돌아올 때까지 추격과 보호 시간은 멈춰 둠
+      const contacts = [];
+      for (const c of chasers) {
+        const hit = stepChaser(c, { player: { place: town.place, x: P.x, z: P.z }, grid: gridOf, rnd, sheltered }, dt);
+        if (hit) contacts.push(c);
+        if (c.follow && c.follow.to === town.place && !c.follow.told && c.follow.t <= FOLLOW.warnAt) { // 들어오기 직전 예고
+          c.follow.told = true; warn('문밖에서 무거운 발소리가 다가와요…', 2.4);
+          [0, 0.55, 1.1].forEach((a, i) => setTimeout(() => sfx.step(0.35 + i * 0.2, 0), a * 1000));
+        }
       }
-    }
-    if (outdoor.visible && active) { const was = chasers.map(c => c.distractT); eve.step(dt, contacts); chasers.forEach((c, i) => { if (!was[i] && c.distractT) stats.eveSaves++; }); }
-    if (!sheltered) { // 도깨비불 (저녁)
+      if (outdoor.visible) { const was = chasers.map(c => c.distractT); eve.step(dt, contacts); chasers.forEach((c, i) => { if (!was[i] && c.distractT) stats.eveSaves++; }); }
+      // 도깨비불 (저녁)
       const ev = wisp.step(dt, plr, isEvening(hourAt(playMinutes(now))));
       if (ev === 'appear') sfx.wispChime();
       if (ev === 'reveal') {
@@ -716,12 +724,18 @@ function frame(now) {
         for (const c of chasers) if (c.place === 'out' && Math.hypot(c.x - wisp.x, c.z - wisp.z) <= WISP.hear && lureTo(c, { place: 'out', x: wisp.x, z: wisp.z }, WISP.search, 0.9)) heard++;
         warn(heard ? '히히히! 도깨비불이었어요. 가짜 조각이에요! 웃음소리를 듣고 망태할배가 이쪽으로 와요!' : '히히히! 도깨비불이었어요. 진짜 기차표 조각이 아니에요!', 3);
       }
+      if (briq.step(dt, plr, !isEvening(hourAt(playMinutes(now))), soot.active)) { // 연탄 괴물: 검댕만 (하트 그대로)
+        soot.splat(); sfx.soot(); stats.soot++; updateStatus();
+        warn(TOUCH ? '연탄 괴물과 부딪혀 검댕이 묻었어요! 손가락으로 문질러 닦아요.' : '연탄 괴물과 부딪혀 검댕이 묻었어요! Q를 누르고 마우스로 문질러 닦아요.', 3);
+      }
+      if (invuln > 0) {
+        invuln = Math.max(0, invuln - dt);
+        hitGuard = Math.max(0, hitGuard - dt);
+      } else {
+        const hit = contacts.find(c => !c.distractT); // 이브가 막아 준 추격자는 제외
+        if (hit) takeHit(hit);
+      }
     }
-    if (!sheltered && briq.step(dt, plr, !isEvening(hourAt(playMinutes(now))), soot.active)) { // 연탄 괴물: 검댕만 (하트 그대로)
-      soot.splat(); sfx.soot(); stats.soot++; updateStatus();
-      warn(TOUCH ? '연탄 괴물과 부딪혀 검댕이 묻었어요! 손가락으로 문질러 닦아요.' : '연탄 괴물과 부딪혀 검댕이 묻었어요! Q를 누르고 마우스로 문질러 닦아요.', 3);
-    }
-    for (const c of contacts) if (invuln <= 0 && !c.distractT && !sack.active) takeHit(c); // 이브 보호(시선 분산) → 보호 시간 → 한 번에 한 명만
     guardHud(hitGuard > 0 ? invuln : 0); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시 (출입 직후의 짧은 보호는 표시 안 함)
   }
 
