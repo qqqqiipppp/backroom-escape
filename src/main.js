@@ -6,7 +6,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { generateLevel, isWall, makeRng } from './maze.js';
 import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
-import { setupGame, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, LETTERS, sealed, furnitureOf, pick, reward, DIFF } from './game.js';
+import { setupGame, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, LETTERS, sealed, furnitureOf, pick, reward, DIFF } from './game.js';
 import { THEMES } from './rooms.js';
 import { makeRoomProp } from './room-props.js';
 import { makeDust } from './dust.js';
@@ -27,7 +27,7 @@ import { isCorrect } from './questions.js';
 import { getConfig } from './session-config.js';
 const { sfx } = sound;
 import { walkable, flowField, createMonster, stepMonster, repelMonster, alertLurk, banish, doorOutside, MONSTER_HIT_RANGE } from './monster.js?v=armor';
-import * as ui from './ui.js?v=armor';
+import * as ui from './ui.js?v=answer-board';
 import { makeObject, makeTable, makeNote, makeSeal, makeDecor, makeSetRoom, makeRockingHorse, roomPoint } from './objects.js';
 import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMice, makeTrap, WEB_SLOW, DUST_HURT } from './creatures.js';
 import { dollForDifficulty } from './doll-variants.js';
@@ -748,16 +748,10 @@ function drawParts() {
 }
 updateStatus();
 // 정답판 내용: 방마다 확인한 정답과 모은 단서
-ui.setBoard(() => game.objects.filter(o => o.question).flatMap(o => {
-  const row = {
-    room: o.kind === 'furniture' ? `${THEMES[o.theme].name} ${o.name}` : o.kind === 'clue' ? `${THEMES[o.theme].name} (단서 ${o.no})` : '화장실 잠긴 상자',
-    answer: answerText(o),
-    digit: !o.solved ? (o.baseDone ? '복습' : '?') : o.kind === 'furniture' ? (o.picked ? o.item : '열림') : o.kind === 'clue' ? String(o.digit) : '열쇠',
-  };
-  if (!o.review) return [row];
-  const rv = o.review; // 복습 문제는 따로 한 줄 (조작 방식 없이 답만 적음)
-  return [row, { room: `${row.room} · 복습`, answer: answerText({ question: rv.question, mode: rv.mode === 'keys' ? 'quiz' : rv.mode, answered: rv.answered }), digit: rv.answered ? '✓' : '?' }];
-}));
+ui.setGameBoard(game, {
+  roomName: o => THEMES[o.theme].name,
+  objectName: o => o.kind === 'furniture' ? o.name : '잠긴 상자',
+});
 document.getElementById('boardBtn').addEventListener('click', () => ui.openBoard());
 
 // ---------- 조작 ----------

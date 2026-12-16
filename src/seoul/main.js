@@ -20,7 +20,7 @@ import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, 
 import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, nextTrivia, answerTrivia, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
 
-import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../game.js';
+import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, sealed, furnitureOf, pick } from '../game.js';
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
 import { sfx } from '../sound.js';
@@ -28,7 +28,7 @@ import { PROTECT } from '../chase-tuning.js';
 import { makeGuardHud } from '../guard-hud.js';
 import { initSoundPanel } from '../sound-panel.js';
 import { attachFpsHud } from '../fps-hud.js';
-import * as ui from '../ui.js?v=armor';
+import * as ui from '../ui.js?v=answer-board';
 import { rollSack } from './sack.js'; // [12-14] 망태 탈출 미니게임
 import { createSackUI } from './sack-ui.js';
 import { lureTo } from './town.js';
@@ -306,14 +306,11 @@ function drawParts() {
     <div class="slots">${fs.map((f, i) => f.picked ? `<div class="s on">${f.item}<i>✓</i></div>` : `<div class="s">${i + 1}</div>`).join('')}</div>`;
 }
 updateStatus();
-ui.setBoard(() => game.objects.filter(o => o.question).flatMap(o => {
-  const nm = byId(o.room).name;
-  const row = { room: o.kind === 'furniture' ? `${nm} ${o.name}` : o.kind === 'clue' ? `${nm} (조각 ${o.no})` : `${nm} 승차 준비`, answer: answerText(o),
-    digit: !o.solved ? (o.baseDone ? '복습' : '?') : o.kind === 'furniture' ? (o.picked ? o.item : '열림') : o.kind === 'clue' ? `조각 ${o.no} '${TICKET[o.no - 1]}'` : '준비 완료' };
-  if (!o.review) return [row];
-  const rv = o.review;
-  return [row, { room: `${row.room} · 복습`, answer: answerText({ question: rv.question, mode: rv.mode === 'keys' ? 'quiz' : rv.mode, answered: rv.answered }), digit: rv.answered ? '✓' : '?' }];
-}));
+ui.setGameBoard(game, {
+  roomName: o => byId(o.room).name,
+  objectName: o => o.kind === 'furniture' ? o.name : '승차 준비',
+  ticketPieces: TICKET,
+});
 $('boardBtn').addEventListener('click', () => ui.openBoard());
 initSoundPanel();
 

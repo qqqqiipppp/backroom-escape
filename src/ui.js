@@ -1,6 +1,6 @@
 // 창 UI (docs/design/04-ui.md): 1280×800 기준 800×624 창
 // 공통 틀: 제목 + 닫기 / 구분선 / 문제 글 / 조작 영역 / 피드백 줄 / 아래 줄(정답판 · 주 버튼)
-import { LETTERS } from './game.js';
+import { LETTERS, answerText, clues } from './game.js';
 import { sfx } from './sound.js';
 import { isCorrect } from './questions.js';
 
@@ -10,6 +10,7 @@ let pendingReveal = null;  // 오답을 다 고른 뒤 정답을 알려 줄 때 
 export const markRevealed = (note = '') => { pendingReveal = note; };
 export let onBoard = null; // 정답판 내용을 만들어 주는 함수 (main에서 설정)
 export const setBoard = fn => (onBoard = fn);
+export const setGameBoard = (game, labels) => setBoard(() => boardData(game, labels));
 
 export const isOpen = () => panel.style.display === 'flex' || boardEl.style.display === 'flex';
 export const isArmorQuizOpen = () => panel.style.display === 'flex' && panel.firstElementChild?.classList.contains('armorQuiz');
@@ -468,33 +469,134 @@ export function result(kind, title, text, stats, button, onClick) {
   panel.append(box);
 }
 
-// 정답판: 지금 창 위에 겹쳐 열고, 돌아가면 아래 창의 입력이 그대로 남음
-export function openBoard() {
-  const rows = onBoard ? onBoard() : [];
-  boardEl.innerHTML = '';
-  boardEl.style.display = 'flex';
-  const box = el('div', 'box'), head = el('div', 'head'), body = el('div', 'body'), foot = el('div', 'foot');
-  const x = el('button', 'x', '닫기');
-  const back = () => (boardEl.style.display = 'none');
-  x.onclick = back;
-  head.append(el('div', 'title', '정답판'), x);
-  body.append(el('div', 'desc', '문제에서 확인한 정답과 모은 단서를 다시 볼 수 있어요.'));
-  const table = el('div', 'rows');
-  table.append(Object.assign(el('div', 'row hdr'), { innerHTML: '<span>방</span><span>확인한 정답</span><span>얻은 것</span>' }));
-  for (const r of rows) {
-    const d = el('div', 'row');
-    d.append(el('span', null, r.room), el('span', 'ans', r.answer), el('span', 'dig', r.digit));
-    table.append(d);
+// 정답판은 문제 창을 그대로 두고 그 위에 열어 입력값을 보존한다.
+function boardData(game, { roomName, objectName, ticketPieces }) {
+  const isTicket = Boolean(ticketPieces);
+  const slots = clues(game).sort((a, b) => a.no - b.no).map(o => ({
+    no: o.no,
+    place: o.solved ? roomName(o) : '',
+    value: o.solved ? (isTicket ? ticketPieces[o.no - 1] : String(o.digit)) : null,
+  }));
+
+  const entries = [];
+  for (const o of game.objects) {
+    if (!o.question || (!o.answered && !o.review?.answered)) continue;
+    const name = o.kind === 'clue' ? `단서 ${o.no}번 문제` : objectName(o);
+    const label = `${roomName(o)} · ${name}`;
+    if (o.answered) entries.push({ label, value: answerText(o) });
+    const review = o.review;
+    if (review?.answered) {
+      const mode = review.mode === 'keys' ? 'quiz' : review.mode;
+      entries.push({ label: `${label} · 복습`, value: answerText({ ...review, mode }) });
+    }
   }
-  body.append(table);
-  const b = el('button', 'main', '돌아가기');
-  b.onclick = back;
-  foot.append(el('span'), b);
-  box.append(head, el('div', 'rule'), body, foot);
-  boardEl.append(box);
+  return { isTicket, slots, entries };
+}
+
+function appendClues(scroller, { isTicket, slots }) {
+  const section = el('section', isTicket ? 'board-tickets' : 'board-codes');
+  const head = el('div', 'board-clue-head');
+  const foundCount = slots.filter(slot => slot.value !== null).length;
+  head.append(
+    el('h3', null, isTicket ? '기차표 조각' : '탈출 단서'),
+    el('span', 'board-count', `${slots.length}개 중 ${foundCount}개 발견`),
+  );
+  const guide = isTicket
+    ? '조각을 모아 서울역에서 승차권을 받아요.'
+    : '출구에서 1번부터 차례대로 입력해요.';
+  const list = el('ol', slots.length === 6 ? 'board-clues six' : 'board-clues');
+  for (const slot of slots) {
+    const found = slot.value !== null;
+    const card = el('li', found ? 'board-clue found' : 'board-clue');
+    card.append(
+      el('span', 'board-clue-no', `${slot.no}번`),
+      el('strong', 'board-clue-value', found ? slot.value : '—'),
+      el('span', 'board-clue-place', found ? slot.place : '미발견'),
+    );
+    list.append(card);
+  }
+  section.append(head, el('p', 'board-guide', guide), list);
+  scroller.append(section);
+}
+
+function appendAnswers(scroller, entries) {
+  const section = el('section', 'board-answers');
+  section.append(el('h3', null, '확인한 문제 정답'));
+  if (!entries.length) {
+    section.append(el('p', 'board-empty', '아직 기록된 정답이 없어요.'));
+  } else {
+    const list = el('ul', 'board-list');
+    for (const entry of entries) {
+      const row = el('li', 'board-answer');
+      row.append(el('span', null, entry.label), el('strong', null, entry.value));
+      list.append(row);
+    }
+    section.append(list);
+  }
+  scroller.append(section);
+}
+
+let boardOpener = null;
+function closeBoard() {
+  boardEl.style.display = 'none';
+  boardOpener?.focus({ preventScroll: true });
+  boardOpener = null;
+}
+
+export function openBoard() {
+  if (!onBoard || boardEl.style.display === 'flex') return;
+  const data = onBoard();
+  const sheet = el('section', 'board-sheet');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  sheet.setAttribute('aria-labelledby', 'board-heading');
+
+  const header = el('header', 'board-head');
+  const title = el('h2', null, '정답판');
+  title.id = 'board-heading';
+  header.append(title);
+
+  const scroller = el('div', 'board-scroll');
+  scroller.tabIndex = 0;
+  scroller.setAttribute('role', 'group');
+  scroller.setAttribute('aria-label', '단서와 문제 정답');
+  if (Array.isArray(data)) { // 이전 버전 테마 모듈이 브라우저에 캐시돼 있을 때도 정답과 단서를 표시한다.
+    const entries = data.filter(row => row.answer !== '아직 안 풀었어요').map(row => ({
+      label: row.digit && row.digit !== '?' ? `${row.room} · ${row.digit}` : row.room,
+      value: row.answer,
+    }));
+    appendAnswers(scroller, entries);
+  } else {
+    appendClues(scroller, data);
+    appendAnswers(scroller, data.entries);
+  }
+
+  const footer = el('footer', 'board-foot');
+  const back = el('button', 'board-back', panel.style.display === 'flex' ? '이전 화면으로 돌아가기' : '탐색 계속하기');
+  back.type = 'button';
+  back.onclick = closeBoard;
+  footer.append(back);
+
+  sheet.append(header, scroller, footer);
+  boardOpener = document.activeElement;
+  boardEl.replaceChildren(sheet);
+  boardEl.style.display = 'flex';
+  scroller.focus({ preventScroll: true });
 }
 
 addEventListener('keydown', e => {
-  if (boardEl.style.display === 'flex') { if (e.key === 'Escape' || e.key === 'Enter') boardEl.style.display = 'none'; e.stopPropagation(); return; }
+  if (boardEl.style.display === 'flex') {
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault();
+      closeBoard();
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const back = boardEl.querySelector('.board-back');
+      const target = document.activeElement === back ? boardEl.querySelector('.board-scroll') : back;
+      target.focus();
+    }
+    return;
+  }
   if (panel.style.display === 'flex' && onKey) { onKey(e); e.stopPropagation(); }
 }, true);

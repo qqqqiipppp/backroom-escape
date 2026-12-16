@@ -20,13 +20,13 @@ import { makeGuardHud } from '../guard-hud.js';
 import { makeTilt } from './tilt.js';
 import { talk } from './npc.js';
 import { dressHouse, hiddenBox, structureMat } from './dress.js';
-import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, answerText, sealed, furnitureOf, pick } from '../game.js';
+import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, sealed, furnitureOf, pick } from '../game.js';
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
 import { sfx } from '../sound.js';
 import { initSoundPanel } from '../sound-panel.js';
 import { attachFpsHud } from '../fps-hud.js';
-import * as ui from '../ui.js?v=armor';
+import * as ui from '../ui.js?v=answer-board';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 if (TOUCH) document.body.classList.add('touch');
@@ -219,16 +219,10 @@ function drawParts() { // 지금 있는 방의 묶음 재료 칸
     <div class="slots">${fs.map((f, i) => f.picked ? `<div class="s on" aria-label="${f.item}, 수집 완료">${f.item}<i>✓</i></div>` : `<div class="s" aria-label="${i + 1}번 미수집">${i + 1}</div>`).join('')}</div>`;
 }
 updateStatus();
-ui.setBoard(() => game.objects.filter(o => o.question).flatMap(o => {
-  const row = {
-    room: o.kind === 'furniture' ? `${roomName(o.room)} ${o.item}` : o.kind === 'clue' ? `${roomName(o.room)} (단서 ${o.no})` : `${roomName(o.room)} 공구 상자`,
-    answer: answerText(o),
-    digit: !o.solved ? (o.baseDone ? '복습' : '?') : o.kind === 'furniture' ? (o.picked ? o.item : '줍기') : o.kind === 'clue' ? String(o.digit) : '도구',
-  };
-  if (!o.review) return [row];
-  const rv = o.review;
-  return [row, { room: `${row.room} · 복습`, answer: answerText({ question: rv.question, mode: rv.mode === 'keys' ? 'quiz' : rv.mode, answered: rv.answered }), digit: rv.answered ? '✓' : '?' }];
-}));
+ui.setGameBoard(game, {
+  roomName: o => roomName(o.room),
+  objectName: o => o.kind === 'furniture' ? o.item : '공구 상자',
+});
 $('boardBtn').addEventListener('click', () => ui.openBoard());
 initSoundPanel();
 
