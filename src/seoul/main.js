@@ -38,6 +38,7 @@ import { TIFFIN, canDrop, placeSpot, dropTiffin, nearTiffin, pickTiffin, tickTif
 import { tiffinModel, wispLure } from './props.js';
 import { createWisp, WISP } from './wisp.js'; // [12-14] 도깨비불
 import { createFriend, friendTalk, FRIEND_NPC } from './friend.js'; // [12-14] 동네 친구 철수
+import { furnish } from './interiors88.js';
 import { setTables } from './tables.js';
 import { makeCheolsu, makeMother, makeClerk } from '../art/cheolsu.js';
 
@@ -147,6 +148,7 @@ async function buildInterior(id) {
   if(id==='store'){market(room);marketSign(room);}
   const updateArcade=id==="arcade" ? arcade(room) : null;
   if(id==='arcade') arcadeSign(room);
+  const fan=furnish(room,id);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   const prop = room.getObjectByName(I.action);
@@ -182,6 +184,7 @@ async function buildInterior(id) {
   function animate(dt) {
     updateArcade?.(dt);
     updateSteam?.(dt,P);
+    if(fan)fan.rotation.z-=dt*7;
     actors.forEach((m,i) => {
       m.tick(dt,P);
       labels[i].visible = sameSpace(I,P,m.position.x,m.position.z);
