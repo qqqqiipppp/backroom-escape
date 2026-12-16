@@ -240,5 +240,5 @@ const signCache = new Map();
 function signTexture(text, bg) { const k = text + bg; if (signCache.has(k)) return signCache.get(k); const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, 512, 128); x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(0, 0, 512, 40); x.fillStyle = bg === '#f2ead8' ? '#3a2a1a' : '#f6efdc'; x.font = 'bold 64px "Noto Sans KR", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 256, 68); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; signCache.set(k, t); return t; }
 
 // 기차표 조각 8개 = 한 장의 기차표 (정답판·인화지에서 같은 그림을 나눠 씀)
-export const TICKET = ['서울', '→', '바다', '행', '특급', '1988', '8월', '어린이'];
+export const TICKET = ['다온', '→', '부산', '행', '무궁화호', '1988', '8월', '어린이'];
 export function ticketPieceTex(n) { return paint(`ticket${n}`, (g, r, S) => { g.fillStyle = '#efe2b8'; g.fillRect(0, 0, S, S / 2); g.strokeStyle = '#8a6a3a'; g.lineWidth = 6; g.setLineDash([14, 10]); g.strokeRect(6, 6, S - 12, S / 2 - 12); g.fillStyle = '#af4939'; g.font = 'bold 92px "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(TICKET[n - 1], S / 2, S / 4); g.font = '28px "Noto Sans KR", sans-serif'; g.fillStyle = '#6a5a3a'; g.fillText(`승차권 ${n}/8`, S / 2, S / 2 - 30); }, { grain: 6 }); }

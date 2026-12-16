@@ -54,7 +54,7 @@ export function createFriend(grid, rnd) {
 export function friendTalk(game, town) {
   const st = (town.npc.cheolsu ||= {}), n = pieces(game), total = CLUE_ORDER.length, title = FRIEND_NPC.label;
   st.n = (st.n || 0) + 1;
-  if (n >= total) return { title, text: `우아, 기차표 조각 ${total}개를 다 모았구나!\n기차역은 ${whereIs('station')}이야. 매표원 아저씨한테 표 받고 기차 타!` };
+  if (n >= total) return { title, text: `우아, 기차표 조각 ${total}개를 다 모았구나!\n기차역은 ${whereIs('station')}이야. 매표원한테 표 받고 기차 타!` };
   if (st.n === 1) return { title, text: `안녕! 나는 철수야. 이 동네는 내가 제일 잘 알지!\n지도 보는 법: 하얀 세모가 너고, 뾰족한 쪽이 보는 방향이야.\n?는 아직 안 가 본 곳, 빨간 동그라미는 다 끝낸 곳!\n기차역은 ${whereIs('station')}이야.` };
   return { title, text: `지금 기차표 조각 ${n}/${total}개 모았네!\n${progressHint(game, town)}${n >= total - 2 ? '\n조금만 더! 다 모으면 기차역으로 가자.' : ''}` };
 }

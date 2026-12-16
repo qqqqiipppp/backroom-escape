@@ -72,17 +72,17 @@ export function mountSpot(boxes, x, z) {
   return null;
 }
 
-// 시간대: 실제 플레이 0·5·10·15·20분 → 오후 4·5·6·7시·초저녁(7시 45분), 그 뒤로 유지
-const CLOCK = [[0, 16], [5, 17], [10, 18], [15, 19], [20, 19.75]];
+// 시간대: 실제 플레이 0·5·10·15·20분 → 1988년 여름 오후 5시 30분~9시 15분, 그 뒤로 유지
+const CLOCK = [[0, 17.5], [5, 18.5], [10, 19.5], [15, 20.5], [20, 21.25]];
 export function hourAt(min) {
-  if (min <= 0) return 16;
+  if (min <= 0) return CLOCK[0][1];
   for (let i = 1; i < CLOCK.length; i++) if (min <= CLOCK[i][0]) { const [m0, h0] = CLOCK[i - 1], [m1, h1] = CLOCK[i]; return h0 + (h1 - h0) * (min - m0) / (m1 - m0); }
   return CLOCK[CLOCK.length - 1][1];
 }
 // 시각 → 하늘·해·주변광·가로등(0~1). 초저녁에도 탐색 가능한 밝기
 const SKY = [ // [시, 하늘색, 해 밝기, 해 색, 주변광, 가로등]
-  [16, 0x9cc8ec, 1.6, 0xfff2d8, 1.3, 0], [17, 0xa8c4e0, 1.4, 0xffe2b8, 1.2, 0], [18, 0xe8b088, 1.0, 0xffb878, 1.0, 0.2],
-  [19, 0xc87868, 0.55, 0xff8a58, 0.8, 0.8], [19.75, 0x4a4a78, 0.25, 0xd08070, 0.65, 1],
+  [17.5, 0x9cc8ec, 1.6, 0xfff2d8, 1.3, 0], [18.5, 0xa8c4e0, 1.4, 0xffe2b8, 1.2, 0], [19.5, 0xe8b088, 1.0, 0xffb878, 1.0, 0.2],
+  [20.5, 0xc87868, 0.55, 0xff8a58, 0.8, 0.8], [21.25, 0x4a4a78, 0.25, 0xd08070, 0.65, 1],
 ];
 const mix = (a, b, t) => { const ca = [a >> 16, (a >> 8) & 255, a & 255], cb = [b >> 16, (b >> 8) & 255, b & 255]; return ca.map((v, i) => Math.round(v + (cb[i] - v) * t)).reduce((s, v) => s * 256 + v, 0); };
 export function lightAt(hour) {

@@ -125,3 +125,9 @@ export function gupo(outdoor,city){
   decal(g,enamel(480,144,'#fff3c4',type=>type('과 일 · 잡 화',240,72,89,'#a52d1a',424)),1.28,.339,1.05,.88,.264);
   bakeStatic(g);
 }
+
+// The platform scenery already carries the 부산행 무궁화호 signs.
+export function departureBoard(room){
+  replace(room,'type31303a333020202020ed86b52020ec9dbc20202020ebb680ec82b0273549fff8e8',
+    enamel(1024,138,'#fff8e8',type=>type('10:30    무궁화    부산',512,69,89,'#273549',975)));
+}

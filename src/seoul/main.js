@@ -1,5 +1,5 @@
 import { landscape } from './landscape.js';
-import {sambo,arcadeSign,gupo,marketSign} from './facades.js';
+import {departureBoard,sambo,arcadeSign,gupo,marketSign} from './facades.js';
 import {stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
 import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
@@ -142,6 +142,7 @@ async function buildInterior(id) {
   if (id === 'school') await schoolPosters(room);
   if (id==='chinese') asawon(room,true);
   const updateSteam=id==='chinese'?setTables(room):null;
+  if(id==='station') departureBoard(room);
   if(id==='stationery') stationery(room);
   if(id==='store'){market(room);marketSign(room);}
   const updateArcade=id==="arcade" ? arcade(room) : null;
@@ -241,7 +242,7 @@ const briq = createBriquette(grids.out, makeRng(seed ^ 0xb71c));
 const briqMesh = await actor('briquette', 1.35); outdoor.add(briqMesh);
 const briqMats = []; briqMesh.traverse(m => { if (m.isMesh) briqMats.push(m.material); });
 const tiffinMesh = tiffinModel(); tiffinMesh.visible = false; scene.add(tiffinMesh);
-// [12-14] 도깨비불: 저녁(오후 6시 30분~)에만, 가짜 기차표 조각으로 유인 → 정체를 드러내면 근처 망태할배가 그 자리를 수색. 모형은 assets/cast/wisp.glb
+// [12-14] 도깨비불: 저녁(오후 8시~)에만, 가짜 기차표 조각으로 유인 → 정체를 드러내면 근처 망태할배가 그 자리를 수색. 모형은 assets/cast/wisp.glb
 const wisp = createWisp(grids.out, makeRng(seed ^ 0x3157), ['home', 'hospital', 'station'].map(id => doorOutside(byId(id))));
 const wispMesh = await actor('wisp', 0.6), wispFx = wispLure(TICKET[Math.floor(makeRng(seed ^ 9)() * TICKET.length)]);
 wispMesh.add(wispFx); wispMesh.visible = false; outdoor.add(wispMesh);
@@ -686,7 +687,7 @@ function frame(now) {
   bikeG.visible = riding && !ending;
   if (bikeG.visible) { bikeG.position.set(bike.x, heightAt(bike.x, bike.z), bike.z); bikeG.rotation.set(0, bike.yaw, bike.lean, 'YXZ'); }
   {
-    const hr = hourAt(playMinutes(now)), evening = Math.max(0, Math.min(1, (hr - 17.5) / 1.75)); // 오후 5시 반부터 저녁 소리로
+    const hr = hourAt(playMinutes(now)), evening = Math.max(0, Math.min(1, (hr - 19) / 1.75)); // 오후 7시부터 저녁 소리로
     if (trainHum) trainHum.vol = 0.3 + 0.7 * evening;
     sound.update({
       phase: !startTime ? 'idle' : game.escaped || game.hearts <= 0 || ending ? 'ended' : pausedAt ? 'paused' : 'play',

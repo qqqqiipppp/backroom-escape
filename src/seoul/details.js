@@ -70,6 +70,17 @@ export function asawon(root, inside=false) {
       tex.flipY=false;o.material=o.material.clone();o.material.map=tex;o.material.color.set(0xffffff);
     });return;
   }
+  // Cover the old dining-room name alongside the new menu.
+  root.traverse(o=>{
+    const name=o.material?.name||'';
+    if(name.startsWith('typeebb3b5eb9e98')||name.startsWith('typee7a68f20')){
+      const map=texture(768,160,g=>{
+        g.font='900 112px serif';g.fillStyle='#9c2319';g.fillText('아 사 원',384,80);
+      });
+      map.flipY=false;
+      o.material=o.material.clone();o.material.color.set(0xffffff);o.material.map=map;
+    }
+  });
   const menu=texture(1536,600,(g,rect)=>{
     rect('#201f39',0,0,1536,600);rect('#f6f2df',19,19,1498,562);
     rect('#ae2219',19,19,1498,101);rect('#125545',19,490,1498,91);
@@ -77,7 +88,7 @@ export function asawon(root, inside=false) {
     g.font='bold 55px serif';g.fillText('중 화 요 리     아 사 원',768,534);
     for(const x of [474,768,1223])rect('#696653',x,120,3,370);
     for(const y of [243,366])rect('#878574',19,y,1498,2);
-    const rows=[['짜장면','500'],['짬뽕','600'],['볶음밥','700'],['탕수육','2,500'],['군만두','800'],['난자완스','3,000']];
+    const rows=[['짜장면','700'],['짬뽕','900'],['볶음밥','1,000'],['탕수육','3,500'],['군만두','1,000'],['난자완스','4,000']];
     rows.forEach(([name,price],i)=>{
       const x=i<3?19:768,y=180+i%3*123;
       g.fillStyle='#162949';g.font='bold 72px "Noto Serif CJK KR",serif';
