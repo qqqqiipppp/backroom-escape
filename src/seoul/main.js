@@ -38,7 +38,8 @@ import { TIFFIN, canDrop, placeSpot, dropTiffin, nearTiffin, pickTiffin, tickTif
 import { tiffinModel, wispLure } from './props.js';
 import { createWisp, WISP } from './wisp.js'; // [12-14] 도깨비불
 import { createFriend, friendTalk, FRIEND_NPC } from './friend.js'; // [12-14] 동네 친구 철수
-import { makeCheolsu } from '../art/cheolsu.js';
+import { setTables } from './tables.js';
+import { makeCheolsu, makeMother, makeClerk } from '../art/cheolsu.js';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 if (TOUCH) document.body.classList.add('touch');
@@ -126,7 +127,7 @@ const streetMaterials = new Set();
 city.traverse(m => { if (m.isMesh) streetMaterials.add(m.material); });
 const interiors = {};
 const people = {
-  mom:['parent',1.48], grocer:['granny',1.48],
+  mom:[null,1.48], grocer:['granny',1.48],
   ticket:['ticket',1.62], guide:['stationer',1.65], cook:['delivery',1.75], doctor:['nurse',1.81],
 };
 const markers = {};
@@ -134,12 +135,12 @@ async function buildInterior(id) {
   if (interiors[id]) return interiors[id];
   const I = INTERIORS[id], npcs = npcsIn(id);
   const [model, ...actors] = await Promise.all([
-    loadModel('seoul/' + I.model), ...npcs.map(n => actor(...people[n.id])),
+    loadModel('seoul/' + I.model), ...npcs.map(n => n.id==='mom'?makeMother():n.id==='ticket'?actor(...people[n.id]).then(makeClerk):actor(...people[n.id])),
   ]);
   const g = new THREE.Group();
   const room = model.scene;
   if (id === 'school') await schoolPosters(room);
-  if (id==='chinese') asawon(room,true);
+  if (id==='chinese') {asawon(room,true);setTables(room);}
   if(id==='stationery') stationery(room);
   if(id==='store'){market(room);marketSign(room);}
   const updateArcade=id==="arcade" ? arcade(room) : null;
@@ -279,7 +280,7 @@ function updateStatus() {
   $('items').innerHTML = '';
   if (town.bike.owned) { const b = document.createElement('button'); b.className = 'bike' + (town.bike.riding ? ' on' : ''); b.innerHTML = `<span class="ico">🚲</span><span>${town.bike.riding ? '내리기' : '자전거'}<small class="hotkey"> (B)</small></span>`; b.onclick = e => { e.stopPropagation(); toggleBike(); }; $('items').append(b); }
   const tf = town.tiffin;
-  if (tf.owned) { const b = document.createElement('button'); b.className = 'tiffin' + (tf.at ? ' away' : ''); b.innerHTML = `<span class="ico"><svg viewBox="0 0 32 32" width="34" height="34"><path d="M9 9a7 6 0 0 1 14 0" fill="none" stroke="#c9ced3" stroke-width="3"/><rect x="4" y="10" width="24" height="18" rx="2" fill="#b9bec3" stroke="#6b7075" stroke-width="2"/><rect x="7" y="13" width="18" height="12" rx="1" fill="none" stroke="#7d8287" stroke-width="1.5"/><rect x="21" y="17" width="3" height="4" fill="#c9a24a"/></svg></span><span>${tf.at ? '놓아둠' : '철가방'}<small class="hotkey"> (G)</small></span>`; b.onclick = e => { e.stopPropagation(); useTiffin(); }; $('items').append(b); }
+  if (tf.owned) { const b = document.createElement('button'); b.className = 'tiffin' + (tf.at ? ' away' : ''); b.innerHTML = `<span class="ico"><svg viewBox="0 0 32 32" width="34" height="34"><path d="M8 10V5H24V10" stroke="#bdbcb3" fill="none" stroke-width="3"/><rect x="3" y="9" width="26" height="22" fill="#d4d0c0" stroke="#80817a" stroke-width="2"/><g font-size="9" font-weight="bold" fill="#9e221c"><text x="6" y="18">신</text><text x="6" y="27">속</text><text x="17" y="20">배</text><text x="17" y="29">달</text></g></svg></span><span>${tf.at ? '놓아둠' : '철가방'}<small class="hotkey"> (G)</small></span>`; b.onclick = e => { e.stopPropagation(); useTiffin(); }; $('items').append(b); }
   if (soot.active && !TOUCH) { const b = document.createElement('button'); b.className = 'wipe' + (wipeMode ? ' on' : ''); b.innerHTML = `<span class="ico">🧽</span><span>${wipeMode ? '그만' : '닦기'}<small class="hotkey"> (Q)</small></span>`; b.onclick = e => { e.stopPropagation(); soot.togglePc(); }; $('items').append(b); }
   drawParts();
 }
@@ -406,7 +407,7 @@ function updateMarkers(now) {
     }
     if(mk.token){
       mk.token.visible=here && !o.picked;
-      if(mk.token.visible)mk.token.position.y=.055+.015*Math.sin(now*.004);
+      if(mk.token.visible){mk.token.position.y=.055+.015*Math.sin(now*.004);mk.token.pulse(now);}
     }
   }
 }

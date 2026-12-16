@@ -1,58 +1,68 @@
-// 서울 소품 모형 (표시 전용 — 충돌·규칙과 무관). ChatGPT가 GLB로 바꿀 때는 이 함수만 바꾸면 됨
 import * as T from 'three';
-import { part, cyl, mat, contact } from '../art/kit.js';
+import {group,box,oval,drum,pack,add} from '../art/miniatures.js';
 
-// 1980년대 중국집 배달 철가방: 낡은 은색 상자, 위 손잡이, 앞쪽 여닫이 문(경첩), 작은 잠금쇠, 금속 테두리, 찍힌 자국·때
-// 원점 = 바닥 가운데, 앞문 = +z. 크기 약 42×38×30cm
-export function tiffinModel() {
-  const g = new T.Group(); g.name = 'tiffin';
-  const body = mat('metal', 0xb9bec3), rim = mat('metal', 0x8d9398), dark = mat('lam', 0x5d6266), brass = mat('metal', 0xc9a24a), grime = mat('lam', 0x7d7f7a);
-  const W = 0.42, H = 0.36, D = 0.3, y0 = 0.025;
-  const steel = canvasTex(512,384,(c,w,h)=>{
-    const shine=c.createLinearGradient(0,0,w,h);
-    ['#858b90','#e5e3d9','#a7b1bb','#f4f6ef','#8b9499'].forEach((color,i)=>shine.addColorStop(i/4,color));
-    c.fillStyle=shine;c.fillRect(0,0,w,h);
-    for(let i=0;i<1500;i++){
-      c.fillStyle=i%2?'#20263312':'#fff9e417';
-      c.fillRect((i*97)%w,(i*157)%h,12+i%127,.8);
+// Painted steel. Draw the four syllables as brush strokes, independent of device fonts.
+function steelSheet(marked){
+  const map=canvasTex(512,512,c=>{
+    let seed=913;
+    const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const wash=c.createLinearGradient(0,0,190,512);
+    ['#aba998','#dedbd0','#bab9ae','#d4d2c8','#918b78'].forEach((v,i)=>wash.addColorStop(i/4,v));
+    c.fillStyle=wash;c.fillRect(0,0,512,512);
+    for(let i=0;i<6800;i++){
+      c.fillStyle=i%2?'#ffffff14':'#433a2811';
+      c.fillRect(rnd()*512,rnd()*512,rnd()*59,.8);
     }
-    c.translate(w/2,h/2);
-    c.fillStyle=c.strokeStyle='#a52619';c.lineWidth=9;c.lineCap='round';
-    c.beginPath();c.arc(0,0,129,0,7);c.stroke();
-    c.beginPath();c.arc(0,4,84,0,Math.PI);c.fill();
-    c.fillRect(-38,85,76,10);
-    for(const x of [-40,0,40]){
-      c.beginPath();c.moveTo(x,-15);c.bezierCurveTo(x+32,-41,x-25,-54,x,-85);c.stroke();
+    if(marked){
+      function glyph(x,y,strokes){
+        c.save();c.translate(x,y);c.transform(1.52,-.12,-.07,1.48,0,0);
+        for(const pts of strokes){
+          c.fillStyle='#a1150d';c.beginPath();
+          for(let j=2;j<pts.length;j+=2){
+            const x0=pts[j-2],y0=pts[j-1],dx=pts[j]-x0,dy=pts[j+1]-y0;
+            for(let k=0;k<=24;k++){
+              const u=k/24,r=3.4+2.7*Math.sin(u*2.92)+rnd();
+              c.beginPath();c.ellipse(x0+dx*u,y0+dy*u,r,r*.77,-.6,0,7);c.fill();
+            }
+          }
+        }
+        c.restore();
+      }
+      glyph(74,43,[[37,9,29,24,9,41],[30,24,53,39],[75,5,75,56],[24,57,25,77,80,75]]);
+      glyph(74,177,[[42,5,32,18,12,27],[36,15,65,26],[40,29,40,42],[4,46,83,43],[18,60,68,57,66,83]]);
+      glyph(281,219,[[8,14,9,69,39,66,40,11],[11,39,39,36],[62,8,61,75],[61,39,81,37],[83,4,83,81]]);
+      glyph(281,352,[[46,7,11,10,11,33,47,30],[65,4,65,40],[65,21,83,19],[19,49,66,47,65,61,20,64,20,80,72,78]]);
     }
-    for(const x of [-228,228])for(const y of [-165,165]){
-      c.fillStyle='#596068';c.beginPath();c.arc(x,y,8,0,7);c.fill();
-      c.fillStyle='#f7f7ed';c.fillRect(x-4,y-4,8,3);
+    for(let i=0;i<5500;i++){
+      const x=rnd()*512,y=512*(1-rnd()**3);
+      c.fillStyle=i%3?'#55321452':'#fffbe456';
+      c.fillRect(x,y,rnd()*3,rnd()*3);
+    }
+    for(let i=0;i<165;i++){
+      const x=rnd()*512,y=rnd()*512;
+      c.strokeStyle=i%2?'#faf6e69a':'#4d453a59';c.lineWidth=rnd()*2;
+      c.beginPath();c.moveTo(x,y);c.lineTo(x+rnd()*47,y+rnd()*31-15);c.stroke();
     }
   });
-  const plate=new T.Mesh(new T.PlaneGeometry(.327,.244),mat('metal',0xffffff,steel));
-  plate.position.set(0,.205,.165);g.add(plate);
-  const lid=plate.clone();lid.rotation.x=-Math.PI/2;lid.position.set(0,.392,0);g.add(lid);
-  part(g, body, W, H, D, 0, y0 + H / 2, 0, 0.018);
-  for (const y of [y0 + 0.012, y0 + H - 0.006]) part(g, rim, W + 0.016, 0.022, D + 0.016, 0, y, 0, 0.008); // 위·아래 테두리
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) part(g, rim, 0.018, H, 0.018, sx * (W / 2 + 0.002), y0 + H / 2, sz * (D / 2 + 0.002), 0.006); // 모서리 덧댐
-  const door = new T.Group(); door.position.set(-W / 2 + 0.03, y0 + H / 2, D / 2 + 0.006); g.add(door); // 앞문 (왼쪽 경첩 기준)
-  part(door, body, W - 0.06, H - 0.06, 0.012, (W - 0.06) / 2, 0, 0, 0.006);
-  part(door, rim, W - 0.07, 0.012, 0.016, (W - 0.06) / 2, H / 2 - 0.05, 0, 0.004); // 문 위 주름
-  part(door, rim, W - 0.07, 0.012, 0.016, (W - 0.06) / 2, -H / 2 + 0.05, 0, 0.004);
-  for (const y of [-0.1, 0.1]) cyl(door, dark, 0.009, 0.009, 0.05, -0.006, y, 0.004, 10); // 경첩
-  part(door, brass, 0.04, 0.05, 0.016, W - 0.1, 0, 0.012, 0.006); // 잠금쇠
-  cyl(door, dark, 0.006, 0.006, 0.02, W - 0.1, -0.012, 0.024, 8, [Math.PI / 2, 0, 0]);
-  for (const sx of [-1, 1]) cyl(g, rim, 0.012, 0.014, 0.06, sx * 0.12, y0 + H + 0.03, 0, 10); // 손잡이 기둥
-  const handle = new T.Mesh(new T.TorusGeometry(0.12, 0.013, 8, 20, Math.PI), rim); handle.position.set(0, y0 + H + 0.06, 0); g.add(handle);
-  const grip = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.12, 10), dark); grip.rotation.z = Math.PI / 2; grip.position.set(0, y0 + H + 0.18, 0); g.add(grip);
-  // 생활감: 찍힌 자국(살짝 어두운 납작한 판)·바닥 때
-  for (const [x, y, z, w, h, ry] of [[0.09, 0.2, D / 2 + 0.0135, 0.05, 0.03, 0], [-W / 2 - 0.001, 0.14, 0.05, 0.06, 0.04, Math.PI / 2], [0.13, 0.3, -D / 2 - 0.001, 0.04, 0.035, Math.PI]]) {
-    const d = part(g, grime, w, h, 0.004, x, y0 + y, z, 0.002); d.rotation.y = ry; d.material = grime;
+  return new T.MeshStandardMaterial({map,metalness:.21,roughness:.66});
+}
+export function tiffinModel(){
+  const g=group();g.name='tiffin';
+  const rim=0x858379,edge=0xbcbab0,sheet=steelSheet(false),paint=steelSheet(true);
+  box(g,sheet,0,.194,0,.406,.382,.306);
+  for(const s of [-1,1]){
+    box(g,rim,0,.195+s*.187,0,.424,.015,.322);
+    box(g,rim,s*.205,.195,0,.014,.373,.316);
+    box(g,edge,s*.195,.194,.16,.018,.368,.018);
+    box(g,rim,s*.151,.418,0,.019,.075,.061);
+    box(g,edge,s*.15,.397,0,.053,.015,.083);
+    for(const h of [.035,.35])oval(g,0x615e56,s*.195,h,.171,.005,.005,.003);
+    add(g,new T.PlaneGeometry(.366,.348),paint,0,.19,s*.155).rotation.y=s===1?0:Math.PI;
+    add(g,new T.PlaneGeometry(.275,.333),paint,s*.213,.19,0).rotation.y=s*Math.PI/2;
   }
-  part(g, grime, W - 0.02, 0.012, D - 0.02, 0, y0 + 0.006, 0, 0.004);
-  contact(g, W + 0.08, D + 0.08, 0, 0.002, 0, 0.5);
-  g.traverse(m => { if (m.isMesh) m.castShadow = false; });
-  return g;
+  box(g,edge,0,.372,.165,.374,.014,.024);
+  drum(g,edge,0,.458,0,.018,.318).rotation.z=Math.PI/2;
+  pack(g);return g;
 }
 
 // 도깨비불 곁의 가짜 기차표 조각(진짜와 비슷하게, 번호는 ?) + 푸른 빛무리. 실시간 광원 없이 더하기 섞기 스프라이트만

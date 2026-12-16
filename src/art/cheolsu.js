@@ -1,113 +1,67 @@
-// 동네 친구 철수 (1980년대 후반 서울 골목 초등학생, 독창 캐릭터) — Three.js 모듈 모형. 나중에 GLB(assets/cast/cheolsu.glb)로 바꿀 때는
-// 같은 이름의 관절(Body·Head·ArmL·ArmR·LegL·LegR)과 makeCheolsu() → { root, pose(dt, state) }만 맞추면 됨 (src/seoul/friend.js는 모형을 모름)
-// 다른 서울 NPC처럼 큰 둥근 머리·매끈한 면·그린 얼굴. 키 약 1.3m: 검은 짧은 머리, 둥근 얼굴, 겨자색 반팔 셔츠(갈색 깃·명찰), 남색 반바지, 흰 양말, 흰 운동화
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as T from 'three';
-
-const std = (color, rough = 0.75) => new T.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
-function faceTex() { // 구 UV: u=0.25가 앞(+z). 눈·눈썹·웃는 입·볼 터치를 앞쪽에 그림
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-  const g = c.getContext('2d'); g.fillStyle = '#f2c49a'; g.fillRect(0, 0, 512, 256);
-  const cx = 128;
-  g.fillStyle = '#2a1c14'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * 24, 132, 6.5, 9, 0, 0, Math.PI * 2); g.fill(); } // 눈
-  g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * 24 + 2, 128, 2.2, 0, Math.PI * 2); g.fill(); } // 눈빛
-  g.strokeStyle = '#2a1c14'; g.lineWidth = 4.5; g.lineCap = 'round';
-  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 14, 112); g.quadraticCurveTo(cx + s * 24, 106, cx + s * 34, 111); g.stroke(); } // 눈썹 (장난기: 살짝 올라감)
-  g.lineWidth = 4; g.strokeStyle = '#8a3a2a'; g.beginPath(); g.moveTo(cx - 14, 160); g.quadraticCurveTo(cx, 174, cx + 15, 158); g.stroke(); // 웃는 입
-  g.fillStyle = 'rgba(235,120,110,.35)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * 38, 152, 10, 6, 0, 0, Math.PI * 2); g.fill(); } // 볼
-  g.fillStyle = 'rgba(160,90,60,.5)'; g.beginPath(); g.ellipse(cx, 146, 3.5, 2.5, 0, 0, Math.PI * 2); g.fill(); // 코
-  g.fillStyle='#ab6148';
-  for(const side of [-1,1])for(const [x,y] of [[33,147],[40,150],[44,145]]){
-    g.beginPath();g.arc(cx+side*x,y,1.35,0,7);g.fill();
+import {group,box,oval,drum,line,pack} from './miniatures.js';
+const skin=0xf6c78d, white=0xfff9ea, ink=0x321912, blue=0x81bbe5, navy=0x224168;
+function face(p,mom){
+  const hair=mom?0x46241a:0x56260f;
+  oval(p,skin,0,0,0,.203,.216,.186,32);
+  oval(p,skin,0,-.054,.025,.2,.17,.171,32);
+  oval(p,hair,0,.064,-.068,.236,.222,.192,28);
+  for(const s of [-1,1]){
+    oval(p,skin,s*.199,-.039,.012,.044,.049,.026);
+    oval(p,0xd98b65,s*.205,-.04,.035,.016,.023,.005);
+    const x=s*.084,y=mom?-.027:.001;
+    const eye=group(p,x,y,.174);eye.rotation.y=s*.4;
+    oval(eye,ink,0,0,0,.044,mom?.025:.059,.011,20);
+    oval(eye,white,0,-.002,.003,.041,mom?.021:.055,.011,20);
+    oval(eye,ink,mom?0:.004,0,.014,mom?.021:.012,mom?.022:.014,.006,16);
+    oval(eye,white,-.006,.008,.020,.005,.005,.002);
+    if(mom)line(eye,ink,.004,[-.045,.012,.012],[0,.023,.013],[.045,.012,.012]);
+    line(eye,hair,.0035,[-s*.04,.068,.001],[0,.084,0],[s*.032,.066,-.011]);
+    pack(eye);
+    if(mom){
+      oval(p,hair,s*.102,.175,.079,.151,.083,.116,24).rotation.z=-s*.59;
+      oval(p,hair,s*.194,.061,.003,.047,.111,.112,18);
+      oval(p,hair,s*.147,-.084,-.107,.095,.032,.075,18).rotation.z=s*.34;
+    }else{
+      oval(p,hair,s*.199,.082,-.026,.087,.119,.137,22);
+      oval(p,hair,s*.181,.054,.066,.025,.088,.04);
+    }
   }
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+  if(!mom){
+    oval(p,hair,.014,.209,.053,.246,.149,.185,32).rotation.z=.12;
+    for(let i=-3;i<=3;i++)oval(p,hair,i*.051,.139-.003*i*i,.181-.009*i*i,.041,.039,.037,16);
+  }
+  line(p,0xb9764d,.003,[-.008,-.036,.198],[.011,-.04,.21],[.005,-.054,.196]);
+  line(p,0x823d2a,.004,[-.038,-.106,.185],[.003,-.114,.186],[.038,-.102,.185]);
+  pack(p);
 }
-function tagTex() { // 명찰
-  const c = document.createElement('canvas'); c.width = 128; c.height = 48;
-  const g = c.getContext('2d'); g.fillStyle = '#fbfaf2'; g.fillRect(0, 0, 128, 48); g.strokeStyle = '#3a6ab0'; g.lineWidth = 4; g.strokeRect(2, 2, 124, 44);
-  g.fillStyle = '#222'; g.font = 'bold 28px "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('철수', 64, 26);
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
-}
 
-export function makeCheolsu() {
-  const root = new T.Group(); root.name = 'cheolsu';
-  const skin = std(0xf2c49a, 0.8), hair = std(0x15110f, 0.55), shirt = std(0xe3b23c), collar = std(0x7a4a26), shorts = std(0x24365e), sock = std(0xf4f2ea), sockLine = std(0xc8453a), shoe = std(0xf0eee6, 0.6), sole = std(0x5a5550), stripe = std(0x2f5fa8);
-  const mesh = (geo, m, x = 0, y = 0, z = 0, parent = root) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
-  const cap = (r, len, m, x, y, z, parent) => mesh(new T.CapsuleGeometry(r, len, 6, 12), m, x, y, z, parent);
-  // 다리 (엉덩이 관절): 맨다리 → 흰 양말(빨간 줄) → 운동화(파란 줄)
-  const legs = [-1, 1].map(s => {
-    const leg = new T.Group(); leg.name = s < 0 ? 'LegL' : 'LegR'; leg.position.set(s * 0.075, 0.47, 0); root.add(leg);
-    cap(0.048, 0.2, skin, 0, -0.17, 0, leg);
-    mesh(new T.CylinderGeometry(0.052, 0.05, 0.13, 12), sock, 0, -0.36, 0, leg);
-    mesh(new T.CylinderGeometry(0.053, 0.053, 0.018, 12), sockLine, 0, -0.31, 0, leg);
-    const sh = mesh(new T.CapsuleGeometry(0.058, 0.09, 4, 10), shoe, 0, -0.43, 0.03, leg); sh.rotation.x = Math.PI / 2; sh.scale.set(1, 1, 0.75);
-    mesh(new T.BoxGeometry(0.115, 0.022, 0.2), sole, 0, -0.465, 0.03, leg);
-    mesh(new T.BoxGeometry(0.004, 0.025, 0.08), stripe, s * 0.058, -0.43, 0.03, leg);
-    for(const z of [.036,.058,.08])
-      mesh(new T.BoxGeometry(.066,.006,.009),stripe,0,-.389,z,leg);
-    return leg;
-  });
-  // 반바지 · 셔츠(몸통)
-  const body = new T.Group(); body.name = 'Body'; root.add(body);
-  const pants = mesh(new T.CylinderGeometry(0.15, 0.16, 0.17, 16), shorts, 0, 0.5, 0, body); pants.scale.z = 0.72;
-  for (const s of [-1, 1]) { const p = mesh(new T.CylinderGeometry(0.07, 0.072, 0.1, 12), shorts, s * 0.075, 0.43, 0, body); p.scale.z = 0.9; }
-  const torso = mesh(new T.CapsuleGeometry(0.15, 0.17, 6, 16), shirt, 0, 0.71, 0, body); torso.scale.set(1, 1, 0.72);
-  mesh(new T.CylinderGeometry(0.152, 0.152, 0.03, 16), shorts, 0, 0.585, 0, body).scale.z = 0.73; // 허리
-  for (const s of [-1, 1]) { const k = mesh(new T.BoxGeometry(0.11, 0.012, 0.07), collar, s * 0.05, 0.86, 0.075, body); k.rotation.set(0.5, 0, s * 0.45); } // 깃
-  for (let i = 0; i < 3; i++) mesh(new T.SphereGeometry(0.009, 8, 6), collar, 0, 0.8 - i * 0.07, 0.111, body); // 단추
-  const tag = mesh(new T.PlaneGeometry(0.085, 0.032), new T.MeshBasicMaterial({ map: tagTex() }), 0.07, 0.77, 0.111, body); tag.rotation.y = 0.08; // 명찰
-  mesh(new T.CylinderGeometry(0.045, 0.05, 0.05, 12), skin, 0, 0.89, 0, body); // 목
-  // 팔 (어깨 관절): 반팔 소매 → 팔 → 손
-  const arms = [-1, 1].map(s => {
-    const arm = new T.Group(); arm.name = s < 0 ? 'ArmL' : 'ArmR'; arm.position.set(s * 0.175, 0.82, 0); root.add(arm);
-    const sl = mesh(new T.CylinderGeometry(0.058, 0.064, 0.11, 12), shirt, 0, -0.045, 0, arm); sl.rotation.z = s * 0.08;
-    mesh(new T.CylinderGeometry(.065,.065,.016,12),shorts,s*.004,-.093,0,arm).rotation.z=s*.08;
-    cap(0.038, 0.17, skin, s * 0.008, -0.2, 0, arm);
-    mesh(new T.SphereGeometry(0.046, 12, 10), skin, s * 0.01, -0.33, 0.005, arm);
-    arm.rotation.z = s * 0.12;
-    return arm;
-  });
-  // 머리: 둥근 얼굴(그린 얼굴) · 귀 · 검은 짧은 머리 (정수리 덮개 + 앞머리)
-  const head = new T.Group(); head.name = 'Head'; head.position.set(0, 1.08, 0); root.add(head);
-  const face = mesh(new T.SphereGeometry(0.2, 32, 20), new T.MeshStandardMaterial({ map: faceTex(), roughness: 0.8 }), 0, 0, 0, head); face.scale.set(1, 0.96, 0.95);
-  for (const s of [-1, 1]) mesh(new T.SphereGeometry(0.042, 12, 10), skin, s * 0.195, -0.01, 0, head).scale.set(0.6, 1, 1);
-  // 남자아이 짧은 머리: 정수리 덮개(이마 위까지) + 뒤통수(귀 높이까지, 옆은 귀 위) + 이마 위 짧은 앞머리
-  const top = mesh(new T.SphereGeometry(0.212, 28, 12, 0, Math.PI * 2, 0, Math.PI * 0.4), hair, 0, 0.004, -0.006, head); top.rotation.x = -0.12;
-  const back = mesh(new T.SphereGeometry(0.209, 20, 8, Math.PI, Math.PI, Math.PI * 0.28, Math.PI * 0.27), hair, 0, 0, 0, head); back.scale.set(1, 0.96, 0.95);
-  for (let i=-3;i<=3;i++){
-    const fringe=mesh(new T.SphereGeometry(.041,12,8),hair,
-      i*.041,.107+Math.abs(i)*.004,.154-i*i*.005,head);
-    fringe.scale.set(.83,1.27,.72);
-    fringe.rotation.set(-.48,0,i<2?-.49:.35);
+export function makeCheolsu(){
+  const root=group(), body=group(root), head=group(root,0,1.08),legs=[],arms=[];
+  root.name='Cheolsu';face(head,false);
+  drum(body,skin,0,.878,0,.063,.135);
+  oval(body,blue,0,.69,0,.156,.213,.113,24);
+  drum(body,blue,0,.632,0,.132,.181,.163,24).scale.z=.72;
+  drum(body,navy,0,.523,0,.149,.082,.151,24).scale.z=.72;
+  box(body,white,0,.756,.104,.032,.148,.012);
+  for(const s of [-1,1]){
+    box(body,white,s*.055,.837,.078,.096,.076,.037).rotation.z=s*.51;
+    const a=group(root,s*.158,.789,0),l=group(root,s*.082,.5,0);
+    arms.push(a);legs.push(l);
+    oval(a,blue,0,-.043,0,.065,.093,.071);
+    drum(a,white,0,-.107,0,.063,.025);
+    drum(a,skin,0,-.213,0,.041,.19,.035);
+    oval(a,skin,0,-.326,.009,.045,.058,.046);
+    oval(a,skin,-s*.03,-.318,.039,.018,.031,.019);
+    drum(l,navy,0,-.064,0,.078,.16,.081).scale.z=1.21;
+    drum(l,skin,0,-.255,0,.047,.24,.038);
+    drum(l,white,0,-.378,0,.044,.099);
+    oval(l,white,0,-.444,.028,.058,.052,.102);
+    oval(l,navy,0,-.481,.028,.061,.018,.105);
+    for(let j=0;j<2;j++)box(l,blue,0,-.401+j*.004,.07-j*.024,.065,.01,.012);
+    pack(l);pack(a);
   }
-  // 동네 야구단 모자. 앞머리를 살짝 덮도록 챙을 올린다.
-  const hat = new T.Group(); head.add(hat);
-  hat.position.y = .081; hat.rotation.set(-.13, -.13, -.065);
-  const red = std(0xc33e2a);
-  const crown = mesh(new T.SphereGeometry(.222,28,10,0,Math.PI*2,0,Math.PI/2),red,0,0,0,hat);
-  crown.scale.y = .72;
-  const bill = mesh(new T.SphereGeometry(1,24,8),shorts,0,.007,.18,hat);
-  bill.scale.set(.188,.015,.134);
-  mesh(new T.SphereGeometry(.019,10,6),sock,0,.16,0,hat);
-  const star = new T.Shape();
-  for(let i=0;i<10;i++){
-    const a=i*Math.PI/5, r=i%2?.023:.048;
-    star[i?'lineTo':'moveTo'](Math.sin(a)*r,Math.cos(a)*r);
-  }
-  star.closePath();
-  mesh(new T.ShapeGeometry(star),sock,0,.073,.204,hat).rotation.x=-.58;
-  // Canvas satchel with a contrasting flap and brass clasp.
-  const bag=std(0xa32f22), flap=std(0xd35031), brass=std(0xf5b642);
-  mesh(new RoundedBoxGeometry(.286,.274,.128,2,.032),bag,0,.732,-.145,body);
-  mesh(new RoundedBoxGeometry(.295,.139,.05,2,.023),flap,0,.798,-.197,body);
-  mesh(new RoundedBoxGeometry(.058,.048,.012,1,.006),brass,0,.73,-.224,body);
-  for(const side of [-1,1]){
-    const strap=mesh(new T.TorusGeometry(.123,.014,6,20),bag,side*.119,.766,-.035,body);
-    strap.rotation.y=Math.PI/2;
-    strap.scale.y=1.09;
-  }
-  root.traverse(o => { if (o.isMesh) o.castShadow = false; });
-
+  pack(body);
   // 움직임 (표시만): 걷기 팔다리 흔들기, 둘러보기, 바라보기, 손 흔들기, 숨쉬기
   let t = 0, wave = 0;
   function pose(dt, f) {
@@ -115,7 +69,7 @@ export function makeCheolsu() {
     const walking = f.state === 'walk', swing = walking ? Math.sin(f.phase) * 0.55 : 0;
     legs[0].rotation.x = swing; legs[1].rotation.x = -swing;
     body.position.y = walking ? Math.abs(Math.cos(f.phase)) * 0.018 : Math.sin(t * 2) * 0.004;
-    head.position.y = 1.08 + body.position.y;
+    head.position.y = 1.048 + body.position.y;
     wave = T.MathUtils.damp(wave, f.state === 'wave' ? 1 : 0, 8, dt);
     arms[0].rotation.x = -swing * 0.8; arms[0].rotation.z = -0.12;
     arms[1].rotation.x = swing * 0.8 * (1 - wave); arms[1].rotation.z = 0.12 + wave * (2.5 + 0.35 * Math.sin(t * 12)); // 오른손을 들어 흔듦
@@ -125,4 +79,79 @@ export function makeCheolsu() {
     head.rotation.z = f.state === 'talk' || f.state === 'watch' ? Math.sin(t * 1.5) * 0.05 : 0;
   }
   return { root, pose };
+}
+
+export function makeMother(){
+  const root=group(),p=group(root),head=group(p,0,1.192);
+  root.name='parent';face(head,true);
+  const silk=0xb7e0eb;
+  drum(p,skin,0,.992,0,.066,.14);
+  const profile=[[.01,.054],[.29,.054],[.288,.12],[.257,.39],[.191,.71],[.152,.83]];
+  const geo=new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),80);
+  const pos=geo.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=pos.getZ(i),f=1+.039*Math.cos(20*Math.atan2(x,z));
+    pos.setXYZ(i,x*f,pos.getY(i),z*f*.78);
+  }
+  geo.computeVertexNormals();
+  const skirt=new T.Mesh(geo,new T.MeshLambertMaterial({color:navy,side:T.DoubleSide}));root.add(skirt);
+  oval(p,silk,0,.861,0,.193,.151,.133,28);
+  drum(p,silk,0,.802,0,.185,.102,.194,24).scale.z=.72;
+  for(const s of [-1,1]){
+    oval(root,ink,s*.082,.044,.042,.068,.045,.122);
+    line(p,silk,.081,[s*.147,.921,0],[s*.223,.797,.053],[s*.151,.736,.172]);
+    oval(p,white,s*.154,.735,.171,.066,.066,.059);
+    oval(p,skin,s*.123,.735,.215,.044,.039,.054);
+    line(p,white,.016,[s*.067,.993,.048],[s*.046,.943,.11],[0,.895,.138]);
+  }
+  line(p,navy,.017,[.073,.99,.065],[.006,.9,.14],[-.061,.842,.141]);
+  for(const s of [-1,1]){
+    box(p,navy,-.05+s*.03,.796,.149,.038,.131,.014).rotation.z=s*.2;
+    oval(p,navy,-.047+s*.04,.853,.152,.052,.019,.02).rotation.z=s*.19;
+  }
+  box(p,0xedc878,0,.762,.231,.227,.112,.146);
+  box(p,0xf9d693,0,.815,.231,.235,.024,.151);
+  box(p,0x963c30,0,.766,.231,.022,.126,.155);
+  box(p,0x963c30,0,.757,.231,.237,.018,.154);
+  pack(p);let t=0;
+  root.tick=(dt,target)=>{
+    t+=dt;p.position.y=.004*Math.sin(t*2);head.rotation.z=.032*Math.sin(t*1.3);
+    if(target)root.rotation.y=Math.atan2(target.x-root.position.x,target.z-root.position.z);
+  };
+  return root;
+}
+
+export function makeClerk(root){
+  // Retain the uniform cap, visor and badge on the animated Head node.
+  const head=root.getObjectByName('Head'),geo=head.geometry.clone();
+  const {position:v,color:c}=geo.attributes,idx=geo.index,keep=[];
+  for(let i=0;i<idx.count;i+=3){
+    const a=idx.getX(i),b=idx.getX(i+1),d=idx.getX(i+2);
+    if(Math.min(v.getY(a),v.getY(b),v.getY(d))>.35&&
+       (c.getZ(a)>c.getX(a)||c.getX(a)>.8&&c.getY(a)<.6))keep.push(a,b,d);
+  }
+  geo.setIndex(keep);head.geometry=geo;
+  const p=group(head),hair=0x67241b,cream=0xffd9ae;
+  function cut(color,pts,z,depth,r=.007){
+    const shape=new T.Shape(pts.map(([x,y])=>new T.Vector2(x,y)));
+    const mesh=new T.Mesh(new T.ExtrudeGeometry(shape,{depth,bevelSegments:2,steps:1,bevelSize:r,bevelThickness:r}),new T.MeshLambertMaterial({color}));
+    mesh.position.z=z;p.add(mesh);return mesh;
+  }
+  cut(hair,[[-.195,.09],[-.178,.28],[-.102,.36],[.117,.383],[.183,.281],[.213,.062],[.184,.079],[.153,.055],[.127,.071],[.104,.049],[-.14,.051]],-.14,.14);
+  oval(p,hair,0,.264,-.006,.177,.14,.154,24);
+  const faceGeo=new T.LatheGeometry([[.002,.002],[.057,.029],[.108,.103],[.142,.183],[.144,.27],[.112,.347],[.005,.384]].map(([x,y])=>new T.Vector2(x,y)),28);
+  const faceMesh=new T.Mesh(faceGeo,new T.MeshLambertMaterial({color:cream}));
+  faceMesh.position.z=.025;faceMesh.scale.z=.95;p.add(faceMesh);
+  cut(hair,[[-.229,.199],[-.119,.343],[-.066,.367],[.112,.354],[.171,.267],[.15,.17],[.095,.307],[.03,.258],[.05,.302],[-.028,.248],[-.013,.309],[-.134,.196]],.112,.037,.004);
+  for(const s of [-1,1]){
+    const x=s*.079;
+    box(p,0x3d2924,x,.206,.17,.15,.097,.014).rotation.z=.057;
+    box(p,0xf7f8ff,x,.206,.18,.14,.087,.008).rotation.z=.057;
+    line(p,0xffffff,.003,[x-.047,.181,.186],[x+.023,.231,.186]);
+    line(p,0x412922,.005,[s*.151,.217,.169],[s*.158,.21,.045]);
+  }
+  box(p,ink,0,.208,.17,.026,.008,.009);
+  line(p,0xa56550,.003,[0,.153,.161],[-.011,.124,.163],[-.004,.114,.15]);
+  line(p,0x75362d,.003,[-.019,.076,.116],[0,.072,.118],[.019,.08,.119]);
+  pack(p);return root;
 }
