@@ -70,7 +70,7 @@ export function sambo(outdoor,city){
     for(let i=0;i<47;i++)rect('#ffffcd',i*71%382,102+i*53%380,4,4);
     c.fillStyle='#ef6741';c.beginPath();c.arc(109,261,84,0,7);c.fill();
     c.strokeStyle='#ffc348';c.lineWidth=14;c.beginPath();c.ellipse(109,261,122,22,-.55,0,7);c.stroke();
-    type('★  100원  ★',192,444,45,'#c0ffee',340);
+    type('50원 · 100원',192,444,45,'#c0ffee',340);
   }),-.23,1.49,.246,.78,1.03);
   for(const x of [-2.96,-2.11])decal(g,enamel(256,104,'#ffe4a1',type=>type('뽑 기',128,52,72,red,236)),x,.46,.939,.53,.214);
   bakeStatic(g);
