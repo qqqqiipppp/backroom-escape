@@ -1,4 +1,5 @@
 import { landscape } from './landscape.js';
+import { summerStreet,summerRoom,syncClocks,updateClocks } from './summer88.js';
 import { alley } from './alley88.js';
 import {seoulStation,departureBoard,sambo,arcadeSign,gupo,marketSign} from './facades.js';
 import {stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
@@ -129,6 +130,8 @@ const streetLabels = neighborsOutside.map((n,i)=>{
 const streetMaterials = new Set();
 city.traverse(m => { if (m.isMesh) streetMaterials.add(m.material); });
 alley(city);
+summerStreet(city);
+syncClocks(city);
 const interiors = {};
 const people = {
   mom:[null,1.48], grocer:['granny',1.48],
@@ -152,6 +155,8 @@ async function buildInterior(id) {
   const updateArcade=id==="arcade" ? arcade(room) : null;
   if(id==='arcade') arcadeSign(room);
   const fan=furnish(room,id);
+  summerRoom(room,id);
+  syncClocks(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   const prop = room.getObjectByName(I.action);
@@ -639,7 +644,9 @@ function drawMap() {
 // ---------- 시간대 ----------
 let lightT = 0;
 function applyLight(now) {
-  const L = lightAt(hourAt(playMinutes(now)));
+  const hour=hourAt(playMinutes(now));
+  updateClocks(hour);
+  const L = lightAt(hour);
   if (town.place === 'out' || ending?.outside) { scene.background = new THREE.Color(L.sky); scene.fog.color.setHex(L.sky); }
   sun.intensity = L.sun; sun.color.setHex(L.sunColor); hemi.intensity = L.amb;
   for (const m of streetMaterials) {
