@@ -140,7 +140,8 @@ async function buildInterior(id) {
   const g = new THREE.Group();
   const room = model.scene;
   if (id === 'school') await schoolPosters(room);
-  if (id==='chinese') {asawon(room,true);setTables(room);}
+  if (id==='chinese') asawon(room,true);
+  const updateSteam=id==='chinese'?setTables(room):null;
   if(id==='stationery') stationery(room);
   if(id==='store'){market(room);marketSign(room);}
   const updateArcade=id==="arcade" ? arcade(room) : null;
@@ -179,6 +180,7 @@ async function buildInterior(id) {
   let phase = 0;
   function animate(dt) {
     updateArcade?.(dt);
+    updateSteam?.(dt,P);
     actors.forEach((m,i) => {
       m.tick(dt,P);
       labels[i].visible = sameSpace(I,P,m.position.x,m.position.z);
