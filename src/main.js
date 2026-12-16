@@ -8,6 +8,7 @@ import { move, CELL } from './physics.js';
 import { setupTouch } from './touch.js';
 import { setupGame, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, LETTERS, sealed, furnitureOf, pick, reward, DIFF } from './game.js';
 import { THEMES } from './rooms.js';
+import { makeBroom } from './broom.js';
 import { makeRoomProp } from './room-props.js';
 import { makeDust } from './dust.js';
 import { makeBogus } from './bogus.js';
@@ -221,6 +222,7 @@ let doorUnlocked = false; // 탈출 문에 열쇠를 썼는지
 const lam = color => new THREE.MeshLambertMaterial({ color });
 const decalTex = name => { const t = new THREE.TextureLoader().load(`assets/decals/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; return t; };
 function itemMesh(item) {
+  if (item === 'broom') return makeBroom();
   if (item === 'doll' && makeDoll) return makeDoll(plushMaterial);
   const g = new THREE.Group();
   const add = (geo, color, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, lam(color)); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); g.add(m); return m; };
@@ -232,12 +234,6 @@ function itemMesh(item) {
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.04, 16), new THREE.MeshBasicMaterial({ color: 0xbb98ff }));
     lens.position.set(0, 0.05, 0.171);
     g.add(lens);
-  } else if (item === 'broom') { // 빗자루 0.31 × 1.15 × 0.17, 바닥에 눕힘
-    for(let i=0;i<21;i++)add(new THREE.CylinderGeometry(.007,.006,.208,6),i%2?0xb08047:0xdab775,(i-10)*.014,.165,.508,Math.PI/2);
-    add(new THREE.CylinderGeometry(0.0175, 0.0175, 0.94, 10), 0x915f3b, 0, 0.09, -0.12, Math.PI / 2);
-    add(new THREE.BoxGeometry(0.31, 0.17, 0.24), 0xdbb277, 0, 0.085, 0.47);
-    add(new THREE.BoxGeometry(0.3, 0.02, 0.055), 0x327d78, 0, 0.18, 0.36);
-    for (const x of [-0.09, -0.03, 0.03, 0.09]) add(new THREE.BoxGeometry(0.009, 0.004, 0.17), 0x9c7a48, x, 0.171, 0.5); // 솔 홈 (07)
   } else if (item === 'mousetrap') { // 상자형 쥐덫 0.28 × 0.16 × 0.35 (다치지 않고 가두는 덫)
     for(let i=-2;i<=2;i++)add(new THREE.BoxGeometry(.009,.004,.204),0x71452a,i*.038,.159,-.018);
     add(new THREE.BoxGeometry(0.28, 0.038, 0.35), 0x915f3b, 0, 0.019, 0);
