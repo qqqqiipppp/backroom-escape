@@ -1,5 +1,6 @@
 import { landscape } from './landscape.js';
-import {departureBoard,sambo,arcadeSign,gupo,marketSign} from './facades.js';
+import { alley } from './alley88.js';
+import {seoulStation,departureBoard,sambo,arcadeSign,gupo,marketSign} from './facades.js';
 import {stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
 import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
@@ -102,6 +103,7 @@ const outdoor = new THREE.Group(); scene.add(outdoor);
 const city = (await loadModel('seoul/seoul-town')).scene;
 city.position.set(TOWN.x,0,TOWN.z);
 asawon(city);
+seoulStation(city);
 landscape(city);
 outdoor.add(city);
 const updateShop = stationeryFront(outdoor,city);
@@ -126,6 +128,7 @@ const streetLabels = neighborsOutside.map((n,i)=>{
 });
 const streetMaterials = new Set();
 city.traverse(m => { if (m.isMesh) streetMaterials.add(m.material); });
+alley(city);
 const interiors = {};
 const people = {
   mom:[null,1.48], grocer:['granny',1.48],

@@ -127,7 +127,17 @@ export function gupo(outdoor,city){
 }
 
 // The platform scenery already carries the 부산행 무궁화호 signs.
+export function seoulStation(city){
+  replace(city,'title9',enamel(1536,316,'#203f62',(type,rect,c)=>{
+    c.strokeStyle='#fff6d8';c.lineWidth=13;c.beginPath();c.arc(172,156,85,0,Math.PI*2);c.stroke();
+    for(const y of [131,168])rect('#fff6d8',46,y,252,12);
+    type('서    울    역',837,116,165,'#fff6d8',916);
+    type('SEOUL   STATION',837,250,54,'#fff6d8',700);
+  }));
+}
 export function departureBoard(room){
+  replace(room,'typeeb8ba4202020ec98a8202020ec97ad243957fff6da',
+    enamel(960,164,'#243957',type=>type('서    울    역',480,82,125,'#fff6da',810)));
   replace(room,'type31303a333020202020ed86b52020ec9dbc20202020ebb680ec82b0273549fff8e8',
     enamel(1024,138,'#fff8e8',type=>type('10:30    무궁화    부산',512,69,89,'#273549',975)));
 }

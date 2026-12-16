@@ -1,5 +1,5 @@
 // 동네 친구 철수 (선택 NPC): 주택가 골목을 천천히 돌아다니며 멈춰 둘러보고, 플레이어가 오면 바라보고 손을 흔듦. 대화 중에는 멈춤
-// 역할: 지도 읽는 법 · 기차역 방향 · 모은 조각 수 · 아직 안 푼 곳 힌트 · 다 모으면 기차역으로. 대화하지 않아도 탈출 가능
+// 역할: 지도 읽는 법 · 서울역 방향 · 모은 조각 수 · 아직 안 푼 곳 힌트 · 다 모으면 서울역으로. 대화하지 않아도 탈출 가능
 // 시각 상태(state): walk · look(둘러보기) · watch(바라보기) · wave(손 흔들기) · talk · idle — 모형은 src/art/cheolsu.js
 import { gridFlow, nearestCell, cellPos, nextCell } from './move.js';
 import { CLUE_ORDER } from './layout.js';
@@ -50,11 +50,11 @@ export function createFriend(grid, rnd) {
   return f;
 }
 
-// 대화 (교과 문제 없음). 처음엔 지도 읽는 법, 그다음엔 모은 조각 수 + 진행 힌트, 다 모으면 기차역으로
+// 대화 (교과 문제 없음). 처음엔 지도 읽는 법, 그다음엔 모은 조각 수 + 진행 힌트, 다 모으면 서울역으로
 export function friendTalk(game, town) {
   const st = (town.npc.cheolsu ||= {}), n = pieces(game), total = CLUE_ORDER.length, title = FRIEND_NPC.label;
   st.n = (st.n || 0) + 1;
-  if (n >= total) return { title, text: `우아, 기차표 조각 ${total}개를 다 모았구나!\n기차역은 ${whereIs('station')}이야. 매표원한테 표 받고 기차 타!` };
-  if (st.n === 1) return { title, text: `안녕! 나는 철수야. 이 동네는 내가 제일 잘 알지!\n지도 보는 법: 하얀 세모가 너고, 뾰족한 쪽이 보는 방향이야.\n?는 아직 안 가 본 곳, 빨간 동그라미는 다 끝낸 곳!\n기차역은 ${whereIs('station')}이야.` };
-  return { title, text: `지금 기차표 조각 ${n}/${total}개 모았네!\n${progressHint(game, town)}${n >= total - 2 ? '\n조금만 더! 다 모으면 기차역으로 가자.' : ''}` };
+  if (n >= total) return { title, text: `우아, 기차표 조각 ${total}개를 다 모았구나!\n서울역은 ${whereIs('station')}이야. 매표원한테 표 받고 기차 타!` };
+  if (st.n === 1) return { title, text: `안녕! 나는 철수야. 이 동네는 내가 제일 잘 알지!\n지도 보는 법: 하얀 세모가 너고, 뾰족한 쪽이 보는 방향이야.\n?는 아직 안 가 본 곳, 빨간 동그라미는 다 끝낸 곳!\n서울역은 ${whereIs('station')}이야.` };
+  return { title, text: `지금 기차표 조각 ${n}/${total}개 모았네!\n${progressHint(game, town)}${n >= total - 2 ? '\n조금만 더! 다 모으면 서울역으로 가자.' : ''}` };
 }

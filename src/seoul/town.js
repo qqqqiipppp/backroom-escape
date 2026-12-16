@@ -40,7 +40,7 @@ export const mapName = (game, town, id) => (status(game, town, id) === 'unknown'
 export const mainOf = (game, id) => game.objects.find(o => o.room === id && o.kind !== 'furniture');
 export const pieces = game => clues(game).filter(o => o.solved).length; // 서로 다른 조각만 셈 (같은 건물 다시 풀어도 늘지 않음)
 
-// 기차역 최종 준비 보상 → finalPrep 표시
+// 서울역 최종 준비 보상 → finalPrep 표시
 export function onReward(game, o, r) { if (r?.reward?.type === 'item' && o.tool === 'finalPrep') game.flags.add('finalPrep'); }
 // (12-14) 사진관은 사진사 없이 재료·문제만으로 단서를 얻음 — 예전 extraSeal(인화 담당 대화) 조건은 없앰
 
@@ -59,9 +59,9 @@ export function progressHint(game, town) {
   if (loose) return `${byId(loose.room).name} 바닥에 ${loose.item}${josa(loose.item, '이', '가')} 떨어져 있어요. 주워야 조각 상자의 봉인이 풀려요.`;
   const left = CLUE_ORDER.filter(id => !mainOf(game, id)?.solved);
   if (!left.length) {
-    if (game.flags.has('npc')) return '기차표가 있어요! 기차역 승강장의 기차 문으로 가서 타요.';
-    if (game.flags.has('finalPrep')) return '조각을 다 모았어요! 기차역 매표원에게 표를 받아요.';
-    return `조각을 다 모았어요! 기차역(${whereIs('station')})에서 승차 준비 서류함을 정리해요.`;
+    if (game.flags.has('npc')) return '기차표가 있어요! 서울역 승강장의 기차 문으로 가서 타요.';
+    if (game.flags.has('finalPrep')) return '조각을 다 모았어요! 서울역 매표원에게 표를 받아요.';
+    return `조각을 다 모았어요! 서울역(${whereIs('station')})에서 승차 준비 서류함을 정리해요.`;
   }
   const target = left.find(id => town.entered.has(id)) || left[0];
   return `${byId(target).name}(${whereIs(target)})에 아직 기차표 조각이 남아 있어요.${left.length > 1 ? ` 남은 조각은 ${left.length}개예요.` : ''}`;
@@ -154,7 +154,7 @@ export function talk(npc, game, town) {
       if (!game.flags.has('finalPrep')) return { title, text: '조각은 다 모았네요! 역 안의 승차 준비 서류함을 먼저 정리해 줄래요?' };
       if (!game.flags.has('npc')) { game.flags.add('npc'); return { title, text: '발권 완료! 기차표를 받았어요.\n승강장으로 가서 기차에 타요.' }; }
       return { title, text: '승강장 기차 문으로 가서 타면 돼요.' };
-    case 'guide': return { title, text: `동네 길을 알려 줄게요.\n· 큰길 오른쪽(동쪽) 끝은 기차역, 왼쪽(서쪽) 끝은 국민학교예요.\n· 큰길 가운데 언덕 골목을 오르면 우리 집이 있는 주택가예요.\n· 지도에서 ?는 아직 안 가 본 곳이에요.\n${progressHint(game, town)}` };
+    case 'guide': return { title, text: `동네 길을 알려 줄게요.\n· 큰길 오른쪽(동쪽) 끝은 서울역, 왼쪽(서쪽) 끝은 국민학교예요.\n· 큰길 가운데 언덕 골목을 오르면 우리 집이 있는 주택가예요.\n· 지도에서 ?는 아직 안 가 본 곳이에요.\n${progressHint(game, town)}` };
     case 'heal': {
       if (st.used) return { title, text: '오늘 치료는 끝났어요. 조심해서 다녀요!' };
       if (game.hearts >= MAX_HEARTS) return { title, text: '어디 다친 데는 없네요! 다치면 그때 다시 와요.\n치료는 한 번만 할 수 있어요.' }; // 가득일 때는 쓰지 않음
@@ -165,7 +165,7 @@ export function talk(npc, game, town) {
       st.n = (st.n || 0) + 1;
       return { title, text: `자전거가 생겼구나! 하나 더 알려 줄까?\n${LIFE[(st.n - 1) % LIFE.length]}` };
     case 'bikeQuiz': // 리어카 아저씨: 문제를 맞히면 자전거 (한 판 한 번)
-      if (town.bike.owned) return { title, text: n === CLUE_ORDER.length ? '기차역은 큰길 오른쪽 끝이란다. 역 앞에서 자전거를 내리렴.' : '자전거는 잘 타고 있니? 넓은 길에서 타렴.\n길을 모르면 만물 문구상 주인에게 물어보렴.' };
+      if (town.bike.owned) return { title, text: n === CLUE_ORDER.length ? '서울역은 큰길 오른쪽 끝이란다. 역 앞에서 자전거를 내리렴.' : '자전거는 잘 타고 있니? 넓은 길에서 타렴.\n길을 모르면 만물 문구상 주인에게 물어보렴.' };
       return {title,offer:'bikeQuiz',text:`상식 퀴즈를 3개 맞히면 자전거를 주마. 지금까지 ${st.solved?.length||0}개 맞혔구나.`};
     case 'tiffin': { // 중국집 배달원: 철가방을 빌려줌 (한 판 하나, 중복 지급 없음)
       const t = town.tiffin;
@@ -190,7 +190,7 @@ export function dismount(town) { town.bike.riding = false; } // 내리면 바로
 
 // 추격자: 같은 장소에서만 쫓음. 보여야(거리·건물에 가리지 않음) 쫓고, 놓치면 잠시 수색 뒤 순찰
 // 건물 진입: 플레이어가 들어간 순간 한 번만 판단 — 추격 중 · 가까움 · 보임 · 진입 쿨타임 · 난이도 확률. 따라오면 들어오기 전 발소리 예고
-// 실내: 문 바로 옆(플레이어 곁)에 나타나지 않음, 못 찾으면 문으로 걸어 나감. 안전지대(우리 집·병원·기차역)는 그대로
+// 실내: 문 바로 옆(플레이어 곁)에 나타나지 않음, 못 찾으면 문으로 걸어 나감. 안전지대(우리 집·병원·서울역)는 그대로
 export const FOLLOW = { delay: 4, warnAt: 2.5, gap: 3, waitMax: 6, protect: 1.5, protectExit: 3, leaveSafe: 15, hitPad: 0.15, enterRange: 12, cooldown: 45, indoorGiveUp: 8, search: 5 };
 export function makeChaser(grid, at, opening=false, diff='mid') {
   const c = nearestCell(grid, at[0], at[1], 3); const [x, z] = cellPos(grid, c), t = chaseDiff(diff);
