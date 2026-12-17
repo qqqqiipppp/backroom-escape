@@ -379,7 +379,7 @@ function updateMonster(dt, sheltered) {
     const { m, rig } = e;
     if (sheltered && m.state === 'chase') { m.state = 'wander'; m.t = 0; }
     const repelled = !!m.repel;
-    stepMonster(m, dt, { lv, ok: monsterOk, toPlayer, lurkFlow, decoyFlow });
+    stepMonster(m, dt, { lv, ok: monsterOk, toPlayer, lurkFlow, decoyFlow, avoid: quietFlow });
     if (m.state !== e.last) {
       if (m.state === 'chase') warn('무언가 쫓아와요! 달려요!');
       if (m.state === 'lurk') warn('문밖에서 발소리가 들려요…');
@@ -575,6 +575,7 @@ function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐덫
 }
 // ---------- 복도 상식 퀴즈 (사용자 요청 12-09): 명화 액자·화분. 맞히면 보상 1번, 틀리면 30초 뒤 다른 문제 ----------
 let paintingIndex = 0, planterIndex = 0;
+let quietFlow = null; // 명화 액자·화분 퀴즈를 여는 동안: 학생 칸에서의 거리 → 괴물이 QUIET칸 안으로 오지 않음 (사용자 요청 12-17)
 cr.quiz.forEach(q => {
   const [dx, dy] = q.dir;
   const painting = q.look === 'painting';
@@ -594,6 +595,8 @@ function corridorQuiz(o) {
   o.q ||= triviaLeft.pop() || trivia[Math.floor(Math.random() * trivia.length)];
   if (!o.q) return closeUI();
   openUI();
+  const pc = Math.floor(camera.position.z / CELL) * lv.size + Math.floor(camera.position.x / CELL);
+  quietFlow = monsterOk[pc] ? flowField(lv, monsterOk, pc % lv.size, Math.floor(pc / lv.size)) : null;
   ui.askQuiz(title, o.q, { twoStep: false }, input => {
     if (isCorrect(o.q, input)) { o.done = true; const r = rewardText(reward(game)); updateStatus(); return { ok: true, reward: r }; }
     o.cool = performance.now() + 30000; o.q = null; // 30초 뒤 다른 문제
@@ -836,7 +839,7 @@ document.getElementById('restartBtn').addEventListener('click', e => {
 // 창을 열 때 PC는 마우스 잠금을 풀고, 닫을 때 다시 잠금
 function openUI() { inUI = true; if (!TOUCH) controls.unlock(); }
 function closeUI() {
-  inUI = false;
+  inUI = false; quietFlow = null;
   protectAfterUI();
   if (!TOUCH) controls.lock();
 }

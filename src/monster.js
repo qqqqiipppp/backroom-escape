@@ -10,6 +10,7 @@ const REPEL_TIME = 2, SLIDE_TIME = 0.24;
 const HEAR = 7;        // 이 칸 수 안에 학생이 복도에 있으면 추격
 const LOSE_TIME = 4;   // 학생이 방에 들어가거나 멀어진 뒤 추격을 포기하기까지(초)
 const LURK_TIME = 10, DECOY_TIME = 8;
+export const QUIET = 3; // 복도 상식 퀴즈(명화 액자·화분)를 푸는 동안 괴물이 들어오지 않는 거리(칸, 1칸 3m) (사용자 요청 12-17)
 
 // 괴물이 다닐 수 있는 칸: 바닥 && 방 안 아님 && 방 문 칸 아님
 export function walkable(lv) {
@@ -72,11 +73,16 @@ export function stepMonster(m, dt, ctx) {
   if (m.state === 'decoy' && flow[here] <= 1) return;
   if (m.state === 'lurk' && flow && flow[here] === 0) return; // 문 앞에서 기다림
 
+  // 조용한 자리(ctx.avoid: 퀴즈를 푸는 학생 칸에서의 거리): 그 안이면 멀어지는 쪽으로 물러나고, 밖이면 그 안으로 들어가는 칸은 고르지 않음
+  const av = ctx.avoid, fleeing = av && av[here] < QUIET;
+  if (av && m.next != null && m.next !== here && av[m.next] < QUIET && av[m.next] <= av[here]) m.next = here; // 이미 가까워지던 중이면 제 칸 가운데로 되돌아간 뒤 방향을 다시 고름 (벽 모서리를 가로지르지 않게)
   if (!m.next) { // 다음 칸 고르기
-    const nb = [here + 1, here - 1, here + N, here - N].filter(j => ctx.ok[j]);
+    let nb = [here + 1, here - 1, here + N, here - N].filter(j => ctx.ok[j]);
+    if (av && !fleeing) nb = nb.filter(j => !(av[j] < QUIET));
     if (!nb.length) return;
     let pick;
-    if (flow && flow[here] !== Infinity) pick = nb.reduce((a, b) => (flow[b] < flow[a] ? b : a));
+    if (fleeing) pick = nb.reduce((a, b) => ((av[b] === Infinity ? 1e9 : av[b]) > (av[a] === Infinity ? 1e9 : av[a]) ? b : a));
+    else if (flow && flow[here] !== Infinity) pick = nb.reduce((a, b) => (flow[b] < flow[a] ? b : a));
     else { // 배회: 되돌아가지 않는 쪽 무작위
       const fwd = nb.filter(j => j !== m.prev);
       const c = fwd.length ? fwd : nb;
@@ -85,7 +91,7 @@ export function stepMonster(m, dt, ctx) {
     m.next = pick;
   }
   const tx = (m.next % N + 0.5) * CELL, tz = (Math.floor(m.next / N) + 0.5) * CELL;
-  const dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz), step = SPEED[m.state] * dt;
+  const dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz), step = (fleeing ? SPEED.lurk : SPEED[m.state]) * dt;
   m.yaw = Math.atan2(dx, dz);
   if (d <= step) {
     m.x = tx; m.z = tz; m.prev = here;

@@ -113,3 +113,25 @@ test('토벌봉은 꺾인 복도와 막다른 길에서도 약 2초의 거리를
     assert.ok(hitAt >= 1.95 && hitAt <= 2.1, '재접근 시간 ' + hitAt);
   }
 });
+
+test('복도 상식 퀴즈(명화 액자·화분)를 푸는 동안 괴물은 학생 둘레 3칸(약 9m) 안으로 오지 않고, 이미 가까우면 물러남', async () => {
+  const { QUIET } = await import('../src/monster.js');
+  for (let seed = 1; seed <= 12; seed++) {
+    const lv = generateLevel(seed), ok = walkable(lv), N = lv.size;
+    const cells = [...ok.keys()].filter(i => ok[i]);
+    const p = cells[Math.floor(cells.length / 2)], avoid = flowField(lv, ok, p % N, Math.floor(p / N));
+    const ms = [1, 2, 3].map(k => createMonster(lv, ok, makeRng(seed * 10 + k)));
+    const near = cells.find(i => avoid[i] === 1); // 바로 옆 칸에서 시작하는 괴물 하나
+    Object.assign(ms[0], { cx: near % N, cy: Math.floor(near / N), x: (near % N + 0.5) * CELL, z: (Math.floor(near / N) + 0.5) * CELL, next: p, state: 'wander' }); // 이미 학생 칸으로 가던 중
+    const ctx = { lv, ok, toPlayer: NONE(N), avoid };
+    for (let i = 0; i < 1200; i++) { // 60초
+      for (const m of ms) stepMonster(m, 0.05, ctx);
+      { const c = Math.floor(ms[0].z / CELL) * N + Math.floor(ms[0].x / CELL); assert.ok(avoid[c] >= 1, `seed ${seed}: 가던 괴물이 학생 칸까지 들어옴`); }
+      if (i >= 120) for (const m of ms) { // 6초 뒤부터는 모두 밖
+        const c = Math.floor(m.z / CELL) * N + Math.floor(m.x / CELL);
+        assert.ok(avoid[c] >= QUIET, `seed ${seed} t=${(i * 0.05).toFixed(1)}: 괴물이 ${avoid[c]}칸 거리`);
+      }
+    }
+    for (const m of ms) { const c = Math.floor(m.z / CELL) * N + Math.floor(m.x / CELL); assert.equal(ok[c], 1); }
+  }
+});
