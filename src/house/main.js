@@ -19,8 +19,10 @@ import { PROTECT } from '../chase-tuning.js';
 import { makeGuardHud } from '../guard-hud.js';
 import { makeTilt } from './tilt.js';
 import { talk } from './npc.js';
+import { HOUSE_TRIVIA } from './trivia.js';
+import { makeTriviaQuiz } from '../trivia-session.js';
 import { dressHouse, hiddenBox, structureMat } from './dress.js';
-import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, sealed, furnitureOf, pick } from '../game.js';
+import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, sealed, furnitureOf, pick, reward } from '../game.js';
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
 import { sfx } from '../sound.js';
@@ -38,6 +40,7 @@ const params = new URLSearchParams(location.search);
 const rnd = makeRng(seed ^ 0x51ed);
 const arr = arrange(seed);
 const game = setupGameFrom(arr.spec, cfg.pack, seed, cfg.diff, { gameTheme: 'house', scope: cfg.scope });
+const guideQuiz = makeTriviaQuiz(HOUSE_TRIVIA);
 const Wd = makeWorld([...buildBoxes(), ...deviceBoxes(arr.spec)]);
 const body = makeBody(START.x, START.y, START.z);
 $('hud').textContent = `seed ${seed}`;
@@ -494,8 +497,27 @@ function interact() {
     return;
   }
   if (t.kind === 'pet') return petDoor();
-  if (t.role) { openUI(); const r = talk(t, game, npcState[t.id]); updateStatus(); return ui.message(r.title, r.text, '확인', closeUI); }
+  if (t.role) return talkToHouseNpc(t);
   investigate(t);
+}
+function talkToHouseNpc(npc) {
+  openUI();
+  const { title, text } = talk(npc, game, npcState[npc.id]);
+  updateStatus();
+  if (npc.id !== 'guide' || guideQuiz.passed) return ui.message(title, text, '확인', closeUI);
+  const offer = text + '\n\n상식 퀴즈 두 문제를 맞히면 보상을 받을 수 있어요.';
+  return ui.message(title, offer, '상식 퀴즈', () => ui.askExhibitQuiz({
+    title: '코스모 · 상식 퀴즈',
+    quiz: guideQuiz,
+    onClose: closeUI,
+    onPass: () => {
+      const result = reward(game);
+      updateStatus();
+      if (result === 'heart') return '두 문제를 맞혀 하트 1개를 받았어요!';
+      if (result === 'shield') return '두 문제를 맞혀 쉴드를 얻었어요!';
+      return '두 문제를 맞혔어요! 하트와 쉴드가 이미 가득 차 있어요.';
+    },
+  }), ['닫기', closeUI]);
 }
 $('act').addEventListener('click', e => { e.stopPropagation(); interact(); });
 $('ctxBtn').addEventListener('click', e => { e.stopPropagation(); useContext(); });

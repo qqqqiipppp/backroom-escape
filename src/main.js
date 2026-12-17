@@ -600,15 +600,10 @@ function corridorQuiz(o) {
   if (!o.q) return closeUI();
   openUI();
   quietHere();
-  ui.askQuiz(title, o.q, { twoStep: false }, input => {
+  ui.askQuiz(title, o.q, { twoStep: false, endOnWrong: true }, input => {
     if (isCorrect(o.q, input)) { o.done = true; const r = rewardText(reward(game)); updateStatus(); return { ok: true, reward: r }; }
     o.cool = performance.now() + 30000; o.q = null; // 30초 뒤 다른 문제
-    const quizBox = document.getElementById('panel').firstElementChild;
-    setTimeout(() => {
-      if (quizBox?.isConnected) { ui.close(); closeUI(); }
-      warn('아쉬워요! 30초 뒤에 다른 문제로 다시 도전할 수 있어요.', 2.6);
-    }, 900);
-    return { ok: false };
+    return { ok: false, message: '30초 뒤 다른 문제에 도전할 수 있어요.' };
   }, closeUI);
 }
 // 보상 문구 (game.reward 결과)
@@ -741,6 +736,7 @@ let exhibits, recordAudio;
   const avoid = [...notes.map(o => o.front), ...cr.webs, ...cr.dusts, ...cr.quiz, ...(armor ? [armor] : []), cellPt(bogusSpawn), cellPt(otterSpawn), ...monsters.map(e => e.m), { x: (lv.start.x + 0.5) * CELL, z: (lv.start.y + 0.5) * CELL }];
   exhibits = addAtticExhibits({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid, seed });
   if (exhibits.spot) avoid.push(exhibits.spot);
+  if (exhibits.pumpkinSpot) avoid.push(exhibits.pumpkinSpot);
   dressCorridor(scene, lv, CELL, WALL_H, roomWall, [...avoid, ...exhibits.displays], seed);
 }
 

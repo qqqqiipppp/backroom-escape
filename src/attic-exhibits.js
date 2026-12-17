@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { makeRng } from './maze.js';
 import { makeBalloonDog, makeRecordPlayer } from './exhibit-models.js';
-import { EXHIBIT_QUESTIONS, makeExhibitQuiz } from './attic-exhibit-quiz.js';
+import { EXHIBIT_QUESTIONS } from './attic-exhibit-quiz.js';
+import { makeTriviaQuiz } from './trivia-session.js';
+import { makePumpkin, PUMPKIN_RADIUS } from './pumpkin-model.js';
 
 const PANELS = [
   { id: 'friend', title: '친구의 초상', credit: '구본웅 · 《친구의 초상》 · 1935년', ratio: 621 / 756 },
@@ -63,7 +65,7 @@ function artPanel(panel, assetRoot) {
 
 // Centre the sculpture between four open corridor tiles. Their centre lines
 // remain free for roaming NPCs, even where the corridors cross.
-export function pickBalloonSpot(lv, cells, cell, avoid, seed) {
+export function pickSculptureSpot(lv, cells, cell, avoid, seed, other, separation = cell * 3) {
   const available = new Set(cells);
   const random = makeRng((seed ^ 0x1ed09) >>> 0);
   const n = lv.size;
@@ -71,6 +73,7 @@ export function pickBalloonSpot(lv, cells, cell, avoid, seed) {
   for (const i of cells) {
     if (![i+1, i+n, i+n+1].every(j => available.has(j))) continue;
     const x = (i % n + 1) * cell, z = (Math.floor(i/n) + 1) * cell;
+    if (other && Math.hypot(x - other.x, z - other.z) < separation) continue;
     const clearance = Math.min(...avoid.map(p => Math.hypot(p.x-x, p.z-z)));
     if (clearance < cell) continue;
     const approaches = [i-1,i+2,i+n-1,i+n+2,i-n,i-n+1,i+2*n,i+2*n+1]
@@ -82,12 +85,20 @@ export function pickBalloonSpot(lv, cells, cell, avoid, seed) {
   return { ...best, yaw: (Math.floor(random()*4)+.5)*Math.PI/2 };
 }
 
+// 기존 벌룬독의 시드별 위치를 유지한다.
+export const pickBalloonSpot = (lv, cells, cell, avoid, seed) =>
+  pickSculptureSpot(lv, cells, cell, avoid, seed);
+
 export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed }) {
   const assetRoot = new URL('../assets/exhibits/', import.meta.url);
   const displays = pickExhibitWalls(lv, cells, cell, roomWall, avoid, seed);
   const targets = [];
   let record;
-  const spot = pickBalloonSpot(lv, cells, cell, [...avoid, ...displays], seed);
+  const busy = [...avoid, ...displays];
+  const spot = pickBalloonSpot(lv, cells, cell, busy, seed);
+  const pumpkinSeed = (seed ^ 0x97a25b) >>> 0;
+  const pumpkinSpot = pickSculptureSpot(lv, cells, cell, busy, pumpkinSeed, spot) ||
+    pickSculptureSpot(lv, cells, cell, busy, pumpkinSeed, spot, cell * 2);
   for (const { x, z, wall: [dx, dz], panel } of displays) {
     const wallDistance = cell / 2 - .014;
     const group = artPanel(panel, assetRoot);
@@ -107,7 +118,7 @@ export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed
         lv.solids.push({x:front.x+dz*offset,z:front.z-dx*offset,r:.32});
       }
     }
-    targets.push({ ...panel, kind: 'exhibit', front, quiz: makeExhibitQuiz(EXHIBIT_QUESTIONS[panel.id]) });
+    targets.push({ ...panel, kind: 'exhibit', front, quiz: makeTriviaQuiz(EXHIBIT_QUESTIONS[panel.id]) });
   }
   if (spot) {
     const { x, z, yaw } = spot;
@@ -120,7 +131,18 @@ export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed
     }
     targets.push({ id:'balloon', kind:'exhibit', title:'벌룬독',
       credit:'제프 쿤스 · 《벌룬독》 · 1994–2000년', front:{x,z},
-      quiz:makeExhibitQuiz(EXHIBIT_QUESTIONS.balloon) });
+      quiz:makeTriviaQuiz(EXHIBIT_QUESTIONS.balloon) });
   }
-  return { targets, displays, spot, record, track: new URL('black-or-white.mp3', assetRoot).href };
+  if (pumpkinSpot) {
+    const { x, z, yaw } = pumpkinSpot;
+    const pumpkin = makePumpkin(assetRoot);
+    pumpkin.position.set(x, 0, z);
+    pumpkin.rotation.y = yaw;
+    scene.add(pumpkin);
+    lv.solids.push({ x, z, r: PUMPKIN_RADIUS });
+    targets.push({ id: 'pumpkin', kind: 'exhibit', title: '호박',
+      credit: '쿠사마 야요이 · 《호박》 · 1994년', front: { x, z },
+      quiz: makeTriviaQuiz(EXHIBIT_QUESTIONS.pumpkin) });
+  }
+  return { targets, displays, spot, pumpkinSpot, record, track: new URL('black-or-white.mp3', assetRoot).href };
 }

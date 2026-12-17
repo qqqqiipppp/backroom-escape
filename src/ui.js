@@ -155,6 +155,17 @@ export function askQuiz(title, q, view, check, onClose, next) {
   const submit = (input, reset, btn) => {
     const r = check(input);
     if (r.ok) return done(r);
+    if (view.endOnWrong && opts) {
+      const buttons = area.querySelectorAll('button.choice');
+      buttons.forEach(b => { b.disabled = true; });
+      buttons[rightIndex()]?.classList.add('rightChoice');
+      btn?.classList.add('triedChoice');
+      feedback(w.fb, false, `정답은 ‘${answerLabel()}’이에요. ${r.message || ''}`.trim());
+      if (q.explain) w.fb.append(el('div', 'explain', q.explain));
+      const next = w.primary('확인', () => { close(); onClose?.(); });
+      onKey = e => { if (e.key === 'Enter') next.click(); };
+      return;
+    }
     if (btn) { btn.disabled = true; btn.classList.add('triedChoice'); } // 고른 오답은 다시 누르지 않게
     feedback(w.fb, false, '다시 생각해 봐요.' + (q.hint ? `  힌트: ${q.hint}` : ''));
     reset?.();
@@ -190,7 +201,7 @@ export function askExhibitQuiz({ title, credit, quiz, onPass, onClose }) {
     const w = frame(title, onClose, { board: false, step: `맞힌 문제 ${quiz.correct}/2` });
     if (credit) w.body.append(el('p', 'explain', credit));
     const [question, options] = quiz.question;
-    w.body.append(el('div', 'q', question));
+    w.body.append(el('div', question.length > 70 ? 'q long' : 'q', question));
     const choices = el('div', 'choices');
     const buttons = options.map((option, index) => {
       const button = el('button', 'choice', `${index + 1}. ${option}`);
@@ -216,6 +227,7 @@ export function askExhibitQuiz({ title, credit, quiz, onPass, onClose }) {
         ? '정답이에요! 한 문제 더 맞혀 보세요.'
         : `정답은 ‘${result.solution}’이에요. 새 문제에 도전해 봐요.`;
       feedback(w.fb, result.right, text);
+      if (result.explain) w.fb.append(el('div', 'explain', result.explain));
       const next = result.passed
         ? w.primary('확인', () => { close(); onClose?.(); })
         : w.primary(result.right ? '다음 문제' : '새 문제', render);
@@ -268,6 +280,7 @@ export function askArmorQuiz(questions, { onClose, onPass, onRetry }) {
       buttons.forEach(b => { b.disabled = true; });
       buttons[q.answer].classList.add('rightChoice');
       feedback(w.fb, correct, correct ? '정답이에요!' : '정답은 ‘' + q.options[q.answer] + '’입니다.');
+      if (q.explain) w.fb.append(el('div', 'explain', q.explain));
       const last = index + 1 === questions.length;
       if (last && score >= pass) rewardColor = onPass();
       next = w.primary(last ? '결과 보기' : '다음 문제', () => last ? showScore() : showQuestion(index + 1));
