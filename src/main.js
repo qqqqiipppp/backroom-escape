@@ -1,6 +1,7 @@
 import {walls,polish} from './interiors.js';
 import * as THREE from 'three';
 import { makePainting, makePlanter } from './gallery.js';
+import { addAtticExhibits } from './attic-exhibits.js';
 import { dressCorridor } from './attic-dress.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { generateLevel, isWall, makeRng } from './maze.js';
@@ -28,7 +29,7 @@ import { isCorrect } from './questions.js';
 import { getConfig } from './session-config.js';
 const { sfx } = sound;
 import { walkable, flowField, createMonster, stepMonster, repelMonster, alertLurk, banish, doorOutside, MONSTER_HIT_RANGE } from './monster.js?v=armor';
-import * as ui from './ui.js?v=answer-board';
+import * as ui from './ui.js?v=attic-exhibits';
 import { makeObject, makeTable, makeNote, makeSeal, makeDecor, makeSetRoom, makeRockingHorse, roomPoint } from './objects.js';
 import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMice, makeTrap, WEB_SLOW, DUST_HURT } from './creatures.js';
 import { dollForDifficulty } from './doll-variants.js';
@@ -607,6 +608,43 @@ function corridorQuiz(o) {
 // 보상 문구 (game.reward 결과)
 const rewardText = r => r === 'heart' ? `하트 1개를 받았어요. (${game.hearts}/${MAX_HEARTS})` : r === 'shield' ? '쉴드를 얻었어요! 괴물에 한 번 닿아도 막아 줘요.' : '하트와 쉴드가 이미 가득 차 있어요.';
 
+
+function syncRecordAudio() {
+  if (!recordAudio) return;
+  recordAudio.muted = sound.isMuted();
+  recordAudio.volume = sound.getVolume('bgm') * .74;
+}
+
+function playExhibitRecord() {
+  recordAudio ||= new Audio(exhibits.track);
+  syncRecordAudio();
+  recordAudio.currentTime = 0;
+  recordAudio.play().catch(() => warn('음원을 재생하지 못했어요. 전축을 다시 조사해 봐요.', 3));
+}
+
+function exhibitQuiz(exhibit) {
+  const title = exhibit.title + ' · 상식 퀴즈';
+  const isRecord = exhibit.id === 'record';
+  if (exhibit.quiz.passed) {
+    if (isRecord) playExhibitRecord();
+    return ui.message(exhibit.title, isRecord
+      ? '〈Black or White〉를 다시 재생해요.'
+      : `${exhibit.credit}\n\n이미 보상을 받았어요.`, '확인', closeUI);
+  }
+  return ui.askExhibitQuiz({
+    title, credit: exhibit.credit, quiz: exhibit.quiz, onClose: closeUI,
+    onPass: () => {
+      if (isRecord) {
+        playExhibitRecord();
+        return '두 문제를 맞혔어요! 〈Black or White〉가 재생돼요.';
+      }
+      const text = rewardText(reward(game));
+      updateStatus();
+      return text;
+    },
+  });
+}
+
 // ---------- 갑옷 아저씨와 토벌봉 ----------
 const armorSpeech = document.getElementById('armorDialogue'), speechPoint = new THREE.Vector3();
 let baton = null, lastArmorQuestions = [];
@@ -689,11 +727,14 @@ const notes = [];
     }
   });
 }
+let exhibits, recordAudio;
 // 6-A: 복도 벽 아래 마모 띠 · 일부 빈 벽의 생활 흔적 (쪽지·거미줄·퀴즈·갑옷·NPC·괴물 출현 지점 둘레는 생략)
 {
   const cellPt = i => ({ x: (i % lv.size + 0.5) * CELL, z: (Math.floor(i / lv.size) + 0.5) * CELL });
   const avoid = [...notes.map(o => o.front), ...cr.webs, ...cr.dusts, ...cr.quiz, ...(armor ? [armor] : []), cellPt(bogusSpawn), cellPt(otterSpawn), ...monsters.map(e => e.m), { x: (lv.start.x + 0.5) * CELL, z: (lv.start.y + 0.5) * CELL }];
-  dressCorridor(scene, lv, CELL, WALL_H, roomWall, avoid, seed);
+  exhibits = addAtticExhibits({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid, seed });
+  if (exhibits.spot) avoid.push(exhibits.spot);
+  dressCorridor(scene, lv, CELL, WALL_H, roomWall, [...avoid, ...exhibits.displays], seed);
 }
 
 // ---------- 진행 상태 표시 ----------
@@ -826,6 +867,7 @@ function investigate(o) {
   if (o.kind === 'note') return ui.storyNote(o.n + 1, NOTE_TEXT.length, NOTE_TEXT[o.n], closeUI);
   if (o.kind === 'web' || o.kind === 'dust' || o.kind === 'trap') return useOnCreature(o);
   if (o.kind === 'quiz') return corridorQuiz(o);
+  if (o.kind === 'exhibit') return exhibitQuiz(o);
   if (o.kind === 'final') {
     if (!game.items.has('key')) return ui.message('탈출 문', '문이 잠겨 있어요.\n열쇠가 필요해요.', '확인', closeUI);
     const got = clues(game).filter(c => c.solved).length;
@@ -943,6 +985,12 @@ function targetObject() {
   for (const d of cr.dusts) if (d.state !== 'scatter') consider(d, d.x, d.z, 0.7);
   if (trap) consider(trap, trap.x, trap.z, 0.7);
   for (const q of cr.quiz) consider(q, q.front.x, q.front.z, COS25);
+  for (const o of exhibits.targets) {
+    if (Math.hypot(o.front.x - camera.position.x, o.front.z - camera.position.z) < bestD &&
+        corridorSight(monsterOk, lv.size, o.front.x, o.front.z, camera.position.x, camera.position.z)) {
+      consider(o, o.front.x, o.front.z, COS25);
+    }
+  }
   for (const p of pickups) { // 바닥의 아이템은 조금 더 너그럽게(아래를 내려다보기 어려움)
     toObj.set(p.x - camera.position.x, 0, p.z - camera.position.z);
     const d = toObj.length();
@@ -1053,7 +1101,8 @@ const vel = { x: 0, z: 0 }; // 걷기 속도 (가속·감속)
 const timeEl = document.getElementById('timeText');
 let mapT = 0;
 function frame(now) {
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
+  const elapsed = Math.max(0, (now - last) / 1000); last = now;
+  const dt = Math.min(0.05, elapsed);
 
   const active = canInteract();
   if (!active) pad.lookX = pad.lookY = 0;
@@ -1116,6 +1165,13 @@ function frame(now) {
     listener: { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: Math.atan2(-fwd.x, -fwd.z) },
   });
 
+  if (recordAudio && !recordAudio.paused) {
+    if (game.escaped || game.hearts <= 0) recordAudio.pause();
+    else syncRecordAudio();
+  }
+
+  // LP timing follows the audio clock even when physics caps long frames.
+  exhibits.record?.update(recordAudio, elapsed);
   // 조사할 수 있는 오브젝트 표시
   const t = active ? interactionTarget(now) : null;
   poseBaton(now, dt, t?.kind === 'repel');
@@ -1141,6 +1197,11 @@ function frame(now) {
   if (t?.kind === 'repel') label = '밀어내기';
   else if (t?.kind === 'armor') label = '말 걸기';
   else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
+  else if (t?.kind === 'exhibit') {
+    const replay = t.id === 'record' && t.quiz.passed;
+    label = replay ? '전축 다시 듣기' : t.title + ' 조사하기';
+    if (TOUCH) label = replay ? '다시 듣기' : t.id === 'record' ? '전축 조사' : '작품 조사';
+  }
   if (actBtn.textContent !== label) {
     actBtn.textContent = label;
     promptEl.textContent = `E · ${label}`;
@@ -1171,7 +1232,7 @@ function frame(now) {
   if (!NORENDER) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, armor, get baton() { return baton; }, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
+if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, armor, exhibits, get recordAudio() { return recordAudio; }, get baton() { return baton; }, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
 
 const NORENDER = params.has('debug') && params.has('norender'); // 자동 플레이 검증용: 그리기 생략
 function resize() {

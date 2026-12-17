@@ -184,6 +184,51 @@ export function askQuiz(title, q, view, check, onClose, next) {
   }
 }
 
+
+export function askExhibitQuiz({ title, credit, quiz, onPass, onClose }) {
+  function render() {
+    const w = frame(title, onClose, { board: false, step: `맞힌 문제 ${quiz.correct}/2` });
+    if (credit) w.body.append(el('p', 'explain', credit));
+    const [question, options] = quiz.question;
+    w.body.append(el('div', 'q', question));
+    const choices = el('div', 'choices');
+    const buttons = options.map((option, index) => {
+      const button = el('button', 'choice', `${index + 1}. ${option}`);
+      button.type = 'button';
+      button.onclick = () => submit(index);
+      return button;
+    });
+    choices.append(...buttons);
+    w.body.append(choices);
+
+    let submitted = false;
+    function submit(index) {
+      if (submitted) return;
+      submitted = true;
+      const result = quiz.answer(index);
+      buttons.forEach((button, i) => {
+        button.disabled = true;
+        if (options[i] === result.solution) button.classList.add('rightChoice');
+        else if (i === index) button.classList.add('triedChoice');
+      });
+      w.box.querySelector('.step').textContent = `맞힌 문제 ${result.correct}/2`;
+      const text = result.passed ? onPass() : result.right
+        ? '정답이에요! 한 문제 더 맞혀 보세요.'
+        : `정답은 ‘${result.solution}’이에요. 새 문제에 도전해 봐요.`;
+      feedback(w.fb, result.right, text);
+      const next = result.passed
+        ? w.primary('확인', () => { close(); onClose?.(); })
+        : w.primary(result.right ? '다음 문제' : '새 문제', render);
+      onKey = event => { if (event.key === 'Enter') next.click(); };
+    }
+    onKey = event => {
+      const i = Number(event.key) - 1;
+      if (Number.isInteger(i) && i >= 0 && i < buttons.length) buttons[i].click();
+    };
+  }
+  render();
+}
+
 export function askArmorQuiz(questions, { onClose, onPass, onRetry }) {
   const title = '갑옷 아저씨 · 상식 퀴즈', pass = 2;
   let score = 0, rewardColor = null;
