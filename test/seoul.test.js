@@ -162,12 +162,12 @@ test('자전거: 한 번 얻음, 밖에서만·넓은 곳에서만 탐, 건물�
   assert.ok(!blocked(OUT, wall.x, wall.z, BIKE.r) && wall.z > 35.6, '큰 지연에도 건물을 지나가지 않음');
 });
 
-test('시간대: 0·5·10·15·20분 → 오후 4·5·6·7시·초저녁, 그 뒤 유지 · 가로등·밝기', () => {
-  assert.deepEqual([0, 5, 10, 15, 20, 35].map(hourAt), [16, 17, 18, 19, 19.75, 19.75]);
-  assert.ok(hourAt(2.5) > 16 && hourAt(2.5) < 17, '부드럽게');
-  assert.equal(lightAt(16).lamps, 0); assert.equal(lightAt(19.75).lamps, 1);
-  assert.ok(lightAt(19.75).amb >= 0.6, '초저녁에도 탐색 가능한 밝기');
-  assert.ok(lightAt(18.5).lamps > 0 && lightAt(18.5).lamps < 1);
+test('시간대 (1988년 8월 서머타임): 0·5·10·15·20분 → 오후 5시 30분·6시 30분·7시 30분·8시 30분·9시 15분, 그 뒤 유지 · 가로등·밝기', () => {
+  assert.deepEqual([0, 5, 10, 15, 20, 35].map(hourAt), [17.5, 18.5, 19.5, 20.5, 21.25, 21.25]);
+  assert.ok(hourAt(2.5) > 17.5 && hourAt(2.5) < 18.5, '부드럽게');
+  assert.equal(lightAt(17.5).lamps, 0); assert.equal(lightAt(21.25).lamps, 1);
+  assert.ok(lightAt(21.25).amb >= 0.6, '초저녁에도 탐색 가능한 밝기');
+  assert.ok(lightAt(20).lamps > 0 && lightAt(20).lamps < 1);
 });
 
 test('기차표: 조각 7개면 거부, 같은 건물 다시 풀어도 조각 안 늘어남, 사진관은 사진사 없이 풂, 발권만으로 끝나지 않고 탑승해야 끝', () => {

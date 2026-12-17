@@ -40,10 +40,10 @@ test('가까이 오면 바라보고 손 흔들기(20초에 한 번), 대화 중�
   assert.ok(seen.has('walk'), '자율 행동 재개');
 });
 
-test('대화: 처음엔 지도 읽는 법·기차역 방향, 그다음 모은 조각 수·안 푼 곳 힌트, 다 모으면 기차역으로', () => {
+test('대화: 처음엔 지도 읽는 법·서울역 방향, 그다음 모은 조각 수·안 푼 곳 힌트, 다 모으면 서울역으로', () => {
   const g = mk(3), town = makeTown();
   const a = friendTalk(g, town).text;
-  assert.match(a, /지도/); assert.match(a, /기차역은/);
+  assert.match(a, /지도/); assert.match(a, /서울역은/);
   const b = friendTalk(g, town).text;
   assert.match(b, /0\/8/); assert.match(b, /남아 있어요/);
   for (const o of g.objects.filter(o => o.kind === 'clue').slice(0, 7)) o.solved = true;

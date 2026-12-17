@@ -63,11 +63,11 @@ test('구멍가게 할머니: 자전거를 주지 않고 리어카 아저씨를 
 test('문방구 주인: 길 안내 + 주요 건물 방향 + 진행에 맞는 힌트', () => {
   const g = mk(4), town = makeTown(), gd = role('guide');
   const t0 = talk(gd, g, town).text;
-  assert.match(t0, /기차역/); assert.match(t0, /국민학교/); assert.match(t0, /지도에서/);
+  assert.match(t0, /서울역/); assert.match(t0, /국민학교/); assert.match(t0, /지도에서/);
   const f = g.objects.find(o => o.kind === 'furniture'); f.solved = true;
   assert.match(talk(gd, g, town).text, new RegExp(f.item), '두고 온 재료를 먼저 알려 줌');
   for (const o of g.objects) { o.solved = true; o.picked = true; }
-  assert.match(progressHint(g, town), /기차역/);
+  assert.match(progressHint(g, town), /서울역/);
   assert.match(whereIs('station'), /오른쪽/); assert.match(whereIs('school'), /왼쪽/);
 });
 

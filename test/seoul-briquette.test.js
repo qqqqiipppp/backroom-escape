@@ -50,8 +50,8 @@ test('연탄 괴물: 가까이 보이면 다가와 부딪힘 → 물러남, 10~1
   assert.equal(c.mode, 'roam', '멀어지면 바로 포기');
 });
 
-test('저녁 교대: 오후 6시 30분(조정 가능)부터 연탄 괴물은 멀어져 안 보일 때 서서히 사라짐', () => {
-  assert.equal(SHIFT.hour, 18.5); assert.ok(!isEvening(hourAt(12))); assert.ok(isEvening(hourAt(13)));
+test('저녁 교대: 오후 8시(서머타임, 조정 가능) = 플레이 12분 30초부터 연탄 괴물은 멀어져 안 보일 때 서서히 사라짐', () => {
+  assert.equal(SHIFT.hour, 20); assert.equal(hourAt(12.5), SHIFT.hour, '교대 시점은 그대로 플레이 12분 30초'); assert.ok(!isEvening(hourAt(12))); assert.ok(isEvening(hourAt(13)));
   const b = createBriquette(grid, makeRng(5), [30, 41]);
   const p = { x: 31.5, z: 41, place: 'out' };
   b.step(1 / 30, p, false); assert.equal(b.mode, 'leave');
