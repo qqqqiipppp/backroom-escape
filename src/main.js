@@ -575,7 +575,11 @@ function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐덫
 }
 // ---------- 복도 상식 퀴즈 (사용자 요청 12-09): 명화 액자·화분. 맞히면 보상 1번, 틀리면 30초 뒤 다른 문제 ----------
 let paintingIndex = 0, planterIndex = 0;
-let quietFlow = null; // 명화 액자·화분 퀴즈를 여는 동안: 학생 칸에서의 거리 → 괴물이 QUIET칸 안으로 오지 않음 (사용자 요청 12-17)
+let quietFlow = null; // 명화 액자·화분·전시(전축·그림) 창을 여는 동안: 학생 칸에서의 거리 → 괴물이 QUIET칸 안으로 오지 않음 (사용자 요청 12-17)
+function quietHere() { // 창을 닫으면 closeUI에서 풀림
+  const pc = Math.floor(camera.position.z / CELL) * lv.size + Math.floor(camera.position.x / CELL);
+  quietFlow = monsterOk[pc] ? flowField(lv, monsterOk, pc % lv.size, Math.floor(pc / lv.size)) : null;
+}
 cr.quiz.forEach(q => {
   const [dx, dy] = q.dir;
   const painting = q.look === 'painting';
@@ -595,8 +599,7 @@ function corridorQuiz(o) {
   o.q ||= triviaLeft.pop() || trivia[Math.floor(Math.random() * trivia.length)];
   if (!o.q) return closeUI();
   openUI();
-  const pc = Math.floor(camera.position.z / CELL) * lv.size + Math.floor(camera.position.x / CELL);
-  quietFlow = monsterOk[pc] ? flowField(lv, monsterOk, pc % lv.size, Math.floor(pc / lv.size)) : null;
+  quietHere();
   ui.askQuiz(title, o.q, { twoStep: false }, input => {
     if (isCorrect(o.q, input)) { o.done = true; const r = rewardText(reward(game)); updateStatus(); return { ok: true, reward: r }; }
     o.cool = performance.now() + 30000; o.q = null; // 30초 뒤 다른 문제
@@ -628,6 +631,7 @@ function playExhibitRecord() {
 function exhibitQuiz(exhibit) {
   const title = exhibit.title + ' · 상식 퀴즈';
   const isRecord = exhibit.id === 'record';
+  quietHere();
   if (exhibit.quiz.passed) {
     if (isRecord) playExhibitRecord();
     return ui.message(exhibit.title, isRecord
