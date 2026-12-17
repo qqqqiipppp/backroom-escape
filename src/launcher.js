@@ -7,14 +7,12 @@ import { parseUrl, choose, validate, validateUnit, gradeOptions, semOptions, sub
 import { plan, scopeOf, SCOPE_NAME } from './learning.js';
 
 const DIFF_TEXT = { hard: ['어려워요', '어려운 문제가 많아요'], mid: ['할만해요', '보통 문제가 많아요'], easy: ['쉬워요', '쉬운 문제가 많아요'] };
-const TOUCH = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id);
 const startEl = $('start'), box = $('unitBox'), startBtn = $('startBtn'), whyEl = $('startWhy'), brief = $('brief');
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // 뒤로 가기로 돌아온 페이지(bfcache)는 이전 게임 상태가 살아 있으므로 새로 엶 → 다시 선택부터
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
-if (!TOUCH) $('startHelp').innerHTML = 'WASD로 걷고 마우스로 둘러봐요. Shift를 누르면 달려요.<br>조사하기 E · 손전등 F · 인형 G';
 
 const url = parseUrl(location.search, GAME_THEMES);
 const fixed = url.pack; // QR 링크(?pack=)로 들어온 단원
