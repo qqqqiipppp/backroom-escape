@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>대탈출! 새 주소</title>
+</head>
+<body>
+  <p>대탈출!이 새 주소로 이동했어요.</p>
+  <a id="destination" href="https://qqqqiipppp.github.io/big-escape/">새 주소에서 열기</a>
+  <script>
+    const next = "https://qqqqiipppp.github.io/big-escape/" + location.search + location.hash;
+    document.getElementById('destination').href = next;
+    location.replace(next);
+  </script>
+</body>
+</html>
